@@ -22,8 +22,14 @@ export interface ToastContextValue {
   /**
    * Shows one toast; a new call replaces the current one. With an action the
    * toast stays 5s and the action runs once, immediately, then dismisses it.
+   * Returns the toast's id for {@link ToastContextValue.dismissToast}.
    */
-  showToast: (message: string, options?: ToastOptions | undefined) => void;
+  showToast: (message: string, options?: ToastOptions | undefined) => number;
+  /**
+   * Takes down the toast with this id if it is still the one showing, e.g.
+   * an undo whose page has closed; a newer toast stays.
+   */
+  dismissToast: (id: number) => void;
   /**
    * A page that covers the tab bar with its own bottom bar reports where the
    * toast should sit instead (px from the viewport bottom); null puts it
@@ -60,6 +66,9 @@ export function ToastProvider(props: ToastProviderProps) {
   const [open, setOpen] = useState(false);
   const [bottomOffset, setBottomOffset] = useState<number | null>(null);
   const timerRef = useRef<number | null>(null);
+  const lastIdRef = useRef(0);
+  /** The id of the toast on screen, null once it is going away. */
+  const shownIdRef = useRef<number | null>(null);
   const presence = usePresence(open);
 
   const clearTimer = useCallback(() => {
@@ -73,28 +82,49 @@ export function ToastProvider(props: ToastProviderProps) {
 
   const showToast = useCallback(
     (message: string, options?: ToastOptions | undefined) => {
+      const id = lastIdRef.current + 1;
+
+      lastIdRef.current = id;
+      shownIdRef.current = id;
       clearTimer();
       setToast({ message, options });
       setOpen(true);
       timerRef.current = window.setTimeout(
         () => {
+          shownIdRef.current = null;
           setOpen(false);
           timerRef.current = null;
         },
         options ? ACTION_DURATION_MS : NOTICE_DURATION_MS,
       );
+
+      return id;
+    },
+    [clearTimer],
+  );
+
+  const dismissToast = useCallback(
+    (id: number) => {
+      if (shownIdRef.current !== id) {
+        return;
+      }
+
+      shownIdRef.current = null;
+      clearTimer();
+      setOpen(false);
     },
     [clearTimer],
   );
 
   const runAction = useCallback(() => {
+    shownIdRef.current = null;
     clearTimer();
     setOpen(false);
     toast?.options?.onAction();
   }, [clearTimer, toast]);
 
   return (
-    <ToastContext value={{ setBottomOffset, showToast }}>
+    <ToastContext value={{ dismissToast, setBottomOffset, showToast }}>
       {props.children}
       {toast === null || !presence.isMounted
         ? null

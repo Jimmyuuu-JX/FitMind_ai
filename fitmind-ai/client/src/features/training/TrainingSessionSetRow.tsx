@@ -61,6 +61,15 @@ export function TrainingSessionSetRow(props: TrainingSessionSetRowProps) {
   const offset = props.canDelete ? (dragOffset ?? openOffset) : 0;
   const isRevealed = offset < 0;
   const hasDelta = props.delta.weight !== null || props.delta.reps !== null;
+  // 「删除」 waits just past the right edge and slides in with the row, so the
+  // two never overlap: stacked, the red bled through the row's edges.
+  const slide = {
+    transform: `translateX(${offset}px)`,
+    transition:
+      dragOffset === null
+        ? `transform ${MOTION.quickMs}ms ${MOTION.standard}`
+        : "none",
+  };
 
   return (
     <div
@@ -84,10 +93,11 @@ export function TrainingSessionSetRow(props: TrainingSessionSetRowProps) {
           cursor: "pointer",
           ...TYPE.body,
           fontWeight: 600,
+          left: "100%",
           position: "absolute",
-          right: 0,
           top: 0,
           width: REVEAL_WIDTH,
+          ...slide,
         }}
         tabIndex={isRevealed ? 0 : -1}
         type="button"
@@ -162,11 +172,9 @@ export function TrainingSessionSetRow(props: TrainingSessionSetRowProps) {
           minHeight: 52,
           position: "relative",
           touchAction: "pan-y",
-          transform: `translateX(${offset}px)`,
-          transition:
-            dragOffset === null
-              ? `transform ${MOTION.quickMs}ms ${MOTION.standard}`
-              : "none",
+          // A drag must not select the row's numbers.
+          userSelect: "none",
+          ...slide,
         }}
       >
         <button

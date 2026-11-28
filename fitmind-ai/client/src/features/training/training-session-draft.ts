@@ -60,6 +60,17 @@ export interface TrainingSessionInitialDraft {
   workoutId?: string | undefined;
 }
 
+/**
+ * A card's id comes from its exercise. Each exercise is in a session once,
+ * so this keeps ids unique; a swapped card takes its new exercise's id.
+ *
+ * @param exerciseId - Dictionary exercise id
+ * @returns Draft card id
+ */
+export function getDraftExerciseId(exerciseId: string): string {
+  return `exercise-${exerciseId}`;
+}
+
 export function createDraftExercise(
   exercise: DictionaryExercise,
   categoryLabel: string,
@@ -69,7 +80,7 @@ export function createDraftExercise(
     candidateExercises: [],
     exercise,
     exerciseId: exercise.id,
-    id: `exercise-${exercise.id}`,
+    id: getDraftExerciseId(exercise.id),
     inputName: null,
     isExpanded: false,
     loadType: getExerciseLoadType(exercise),

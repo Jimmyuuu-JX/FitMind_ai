@@ -108,11 +108,13 @@ export function findNextSet(
     exercise.sets.some((setDraft) => setDraft.id === sourceSetId),
   );
 
-  if (exerciseIndex < 0) {
-    return null;
-  }
-
-  for (let index = exerciseIndex; index < draftExercises.length; index += 1) {
+  // The set that started the rest may have been deleted since; the next set
+  // is then the first one still to do.
+  for (
+    let index = Math.max(0, exerciseIndex);
+    index < draftExercises.length;
+    index += 1
+  ) {
     const exercise = draftExercises[index];
 
     if (!exercise) {

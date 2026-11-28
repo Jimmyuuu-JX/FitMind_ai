@@ -206,3 +206,32 @@ function getValidSetVolumeKg(setDraft: DraftSet): number {
 
   return weightKg * Number.parseInt(setDraft.reps, 10);
 }
+
+export interface EnteredSessionDataInput {
+  completedSetCount: number;
+  exerciseCount: number;
+  /** Editing a saved workout: its done sets were there before. */
+  isEditingSaved: boolean;
+  /** Built from what the lifter said or typed. */
+  isImport: boolean;
+  isNoteChanged: boolean;
+  /** Any change made on the page since it opened. */
+  isTouched: boolean;
+}
+
+/**
+ * Whether 放弃 asks first (docs/UI_SPEC.md 4.2.6): something the lifter put
+ * in would be lost. A session the system prefilled and nobody touched has
+ * nothing of theirs; an import is theirs from the start.
+ *
+ * @param input - What the page holds
+ * @returns True when discarding needs a confirmation
+ */
+export function hasEnteredSessionData(input: EnteredSessionDataInput): boolean {
+  return (
+    input.isTouched ||
+    input.isNoteChanged ||
+    (!input.isEditingSaved && input.completedSetCount > 0) ||
+    (input.isImport && input.exerciseCount > 0)
+  );
+}

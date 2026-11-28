@@ -6,6 +6,7 @@ import {
 } from "./exercise-display";
 import {
   createDraftExercise,
+  getDraftExerciseId,
   type DraftExercise,
 } from "./training-session-draft";
 import {
@@ -110,7 +111,7 @@ function createUnlistedExercise(
     categoryLabel: "",
     exercise: null,
     exerciseId,
-    id: `exercise-${exerciseId}`,
+    id: getDraftExerciseId(exerciseId),
     inputName: null,
     isExpanded: false,
     loadType: "weighted",

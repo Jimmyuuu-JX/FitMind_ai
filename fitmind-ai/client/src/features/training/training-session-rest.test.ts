@@ -106,9 +106,18 @@ describe("findNextSet", () => {
     });
   });
 
-  it("is null when everything after is done or the set is gone", () => {
+  it("is null when everything after is done", () => {
     expect(findNextSet(draft, "b1")).toBeNull();
-    expect(findNextSet(draft, "missing")).toBeNull();
+  });
+
+  // Deleting the set just ticked must not blank the rest bar's 「下一组」.
+  it("is the first open set when the ticked set was deleted", () => {
+    expect(findNextSet(draft, "deleted")).toEqual({
+      exerciseName: "杠铃深蹲",
+      reps: "4",
+      setNumber: 3,
+      weightKg: "102.5",
+    });
   });
 });
 

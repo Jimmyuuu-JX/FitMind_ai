@@ -266,8 +266,23 @@ test("按计划练 starts with the plan's exercises, sets and reps, and says whi
     ),
   );
 
+  // The picker's own list failed to load, as on a flaky network: plan names
+  // must still be matched against the whole library.
+  let isLibraryDown = true;
+  await page.route("**/api/exercises**", (route) =>
+    isLibraryDown
+      ? route.fulfill(jsonData("library unavailable", 500))
+      : route.fallback(),
+  );
+  const libraryFailed = page.waitForResponse(
+    (response) =>
+      response.url().includes("/api/exercises") && response.status() === 500,
+  );
+
   await page.goto("/");
+  await libraryFailed;
   await expect(page.getByText("按计划练", { exact: true })).toBeVisible();
+  isLibraryDown = false;
   await page.getByRole("button", { name: "开始训练" }).click();
 
   await expect(
@@ -367,6 +382,16 @@ test("the stepper moves weight by 2.5 and reps by 1, takes typed numbers, and la
     ["100", "5"],
     ["107.5", "8"],
   ]);
+
+  // Enter goes back to the big number and keeps focus there.
+  await repsInput.press("Enter");
+  await expect(
+    repsStepper.getByRole("button", { name: /^次数 8 次/ }),
+  ).toBeFocused();
+
+  // Ticking the set being adjusted closes the stepper.
+  await squat.getByRole("button", { name: "完成第 1 组" }).click();
+  await expect(repsStepper).toHaveCount(0);
 });
 
 test("ticking a set starts the rest, the bar adjusts and turns sun at 0, and the last set adds nothing", async ({
@@ -463,9 +488,21 @@ test("swiping a set left deletes it and 撤销 puts it back exactly; deleting an
   // A short drag snaps back; a long one shows 删除.
   await swipeLeft(row(squat, 2), 20);
   // Hidden from assistive tech until revealed, so found by its label.
-  await expect(
-    squat.locator('button[aria-label="删除第 2 组"]'),
-  ).toHaveAttribute("aria-hidden", "true");
+  const hiddenDelete = squat.locator('button[aria-label="删除第 2 组"]');
+
+  await expect(hiddenDelete).toHaveAttribute("aria-hidden", "true");
+  // At rest 「删除」 waits past the row's right edge: stacked under the row,
+  // its red bled through the row's edges.
+  await expect
+    .poll(async () => {
+      const rowBox = await row(squat, 2).boundingBox();
+      const deleteBox = await hiddenDelete.boundingBox();
+
+      return rowBox && deleteBox
+        ? Math.round(deleteBox.x - (rowBox.x + rowBox.width))
+        : null;
+    })
+    .toBe(0);
   await swipeLeft(row(squat, 2), 120);
   await squat.getByRole("button", { name: "删除第 2 组" }).click();
 
@@ -511,6 +548,70 @@ test("swiping a set left deletes it and 撤销 puts it back exactly; deleting an
   await expect(
     squat.getByRole("button", { name: "取消完成第 2 组" }),
   ).toBeVisible();
+});
+
+test("a swapped card takes its new exercise, so adding the old one back is a card of its own", async ({
+  page,
+}) => {
+  await installTrainingApp(page);
+  await startBlankSession(page);
+  await addExercise(page, "杠铃深蹲");
+
+  await card(page, "杠铃深蹲")
+    .getByRole("button", { name: "杠铃深蹲的操作" })
+    .click();
+  await page
+    .getByRole("dialog", { name: "杠铃深蹲" })
+    .getByRole("button", { name: /^换动作/ })
+    .click();
+  const library = page.getByRole("dialog", { name: "换动作" });
+
+  await library.getByRole("textbox", { name: "搜索动作名称" }).fill("杠铃划船");
+  await library.getByRole("button", { exact: true, name: "杠铃划船" }).click();
+  await expect(card(page, "杠铃划船")).toBeVisible();
+
+  await addExercise(page, "杠铃深蹲");
+  await card(page, "杠铃深蹲")
+    .getByRole("button", { name: "杠铃深蹲的操作" })
+    .click();
+  await page
+    .getByRole("dialog", { name: "杠铃深蹲" })
+    .getByRole("button", { name: /^删掉这个动作/ })
+    .click();
+
+  await expect(
+    page.getByRole("status").filter({ hasText: "已删掉杠铃深蹲" }),
+  ).toBeVisible();
+  await expect(card(page, "杠铃深蹲")).toHaveCount(0);
+  await expect(card(page, "杠铃划船")).toHaveCount(1);
+});
+
+test("closing the page takes its 撤销 with it", async ({ page }) => {
+  await installTrainingApp(page);
+  await startBlankSession(page);
+  await addExercise(page, "杠铃深蹲");
+  await addExercise(page, "杠铃划船");
+
+  await card(page, "杠铃划船")
+    .getByRole("button", { name: "杠铃划船的操作" })
+    .click();
+  await page
+    .getByRole("dialog", { name: "杠铃划船" })
+    .getByRole("button", { name: /^删掉这个动作/ })
+    .click();
+  const undo = page.getByRole("status").filter({ hasText: "已删掉杠铃划船" });
+
+  await expect(undo).toBeVisible();
+  await (await openSessionMenu(page))
+    .getByRole("button", { name: /^放弃这次训练/ })
+    .click();
+  await page
+    .getByRole("dialog", { name: "放弃这次训练？" })
+    .getByRole("button", { name: "放弃", exact: true })
+    .click();
+  await expect(sessionPage(page)).toHaveCount(0);
+  // Well inside the toast's own 5 seconds.
+  await expect(undo).toHaveCount(0, { timeout: 1500 });
 });
 
 test("the set number opens warm-up, effort, copy and delete", async ({

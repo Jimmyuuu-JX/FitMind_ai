@@ -7,6 +7,7 @@ import {
   formatSessionClock,
   getExerciseProgress,
   getSessionProgress,
+  hasEnteredSessionData,
 } from "./training-session-progress";
 
 function createSet(overrides: Partial<DraftSet> = {}): DraftSet {
@@ -137,5 +138,49 @@ describe("formatSessionClock", () => {
     expect(formatSessionClock(728)).toBe("12:08");
     expect(formatSessionClock(4311)).toBe("1:11:51");
     expect(formatSessionClock(-5)).toBe("00:00");
+  });
+});
+
+describe("hasEnteredSessionData", () => {
+  const untouched = {
+    completedSetCount: 0,
+    exerciseCount: 2,
+    isEditingSaved: false,
+    isImport: false,
+    isNoteChanged: false,
+    isTouched: false,
+  };
+
+  it("lets an untouched prefilled session go without asking", () => {
+    expect(hasEnteredSessionData(untouched)).toBe(false);
+  });
+
+  it("asks once anything was changed, ticked or noted", () => {
+    expect(hasEnteredSessionData({ ...untouched, isTouched: true })).toBe(true);
+    expect(hasEnteredSessionData({ ...untouched, completedSetCount: 1 })).toBe(
+      true,
+    );
+    expect(hasEnteredSessionData({ ...untouched, isNoteChanged: true })).toBe(
+      true,
+    );
+  });
+
+  // An import whose sets still need reps has nothing ticked, but it is what
+  // the lifter dictated or typed.
+  it("asks for an import even before anything is ticked", () => {
+    expect(hasEnteredSessionData({ ...untouched, isImport: true })).toBe(true);
+    expect(
+      hasEnteredSessionData({ ...untouched, exerciseCount: 0, isImport: true }),
+    ).toBe(false);
+  });
+
+  it("does not count a saved workout's own done sets", () => {
+    expect(
+      hasEnteredSessionData({
+        ...untouched,
+        completedSetCount: 3,
+        isEditingSaved: true,
+      }),
+    ).toBe(false);
   });
 });

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { PlannedWorkoutExercise } from "../assistant/planned-workout-api";
 import type { ExercisePickerProps } from "./ExercisePicker";
-import type { DictionaryExercise } from "./dictionary-api";
+import { searchExercises, type DictionaryExercise } from "./dictionary-api";
 
 import { ActionSheet } from "../../components/ActionSheet";
 import { Button } from "../../components/Button";
@@ -45,6 +45,7 @@ import { TrainingSessionTimeEditor } from "./TrainingSessionTimeEditor";
 import {
   createDraftExercise,
   getCompletedValidSetCount,
+  getDraftExerciseId,
   getExerciseLoadType,
   isDraftSetValid,
   type DraftExercise,
@@ -75,6 +76,7 @@ import {
 import {
   formatSessionClock,
   getSessionProgress,
+  hasEnteredSessionData,
 } from "./training-session-progress";
 import {
   adjustRest,
@@ -146,13 +148,15 @@ interface StepperTarget extends SetTarget {
  */
 export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
   const { theme } = useTheme();
-  const { setBottomOffset, showToast } = useToast();
+  const { dismissToast, setBottomOffset, showToast } = useToast();
   const reducedMotion = usePrefersReducedMotion();
   const [draftExercises, setDraftExercises] = useState<DraftExercise[]>([]);
   const [duplicateNotice, setDuplicateNotice] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [appendNotice, setAppendNotice] = useState<string | null>(null);
   const [planNotice, setPlanNotice] = useState<string | null>(null);
+  /** 「按计划练」 waits for the full library before laying out the plan. */
+  const [isPlanLoading, setIsPlanLoading] = useState(false);
   const [draftDurationMin, setDraftDurationMin] = useState<number | null>(null);
   const [draftEndedAt, setDraftEndedAt] = useState<string | null>(null);
   const [draftNote, setDraftNote] = useState("");
@@ -193,6 +197,8 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
   /** Bumped on every opening, so history from an earlier visit is dropped. */
   const visitRef = useRef(0);
   const requestedRef = useRef(new Set<string>());
+  /** The 「撤销」 toast this page raised last. */
+  const undoToastRef = useRef<number | null>(null);
   /** Rest bar plus bottom bar; undo toasts float just above it. */
   const footerRef = useRef<HTMLDivElement | null>(null);
   const latestRef = useRef({
@@ -251,22 +257,61 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
     setDraftStartedAt(initial?.startedAt ?? now.toISOString());
 
     if (!initial && props.planExercises && props.planExercises.length > 0) {
-      const plan = buildPlanDraft(props.planExercises, exercises);
+      const planExercises = props.planExercises;
+      const visit = visitRef.current;
 
-      setDraftExercises(plan.entries.map((entry) => entry.draft));
-      setPlanNotice(
-        plan.missingCount > 0
-          ? `${plan.missingCount} 个计划动作没在动作库里找到`
-          : null,
-      );
+      // Plan names are matched against the whole library: the picker's list
+      // holds only its last search. That list is the fallback offline.
+      setIsPlanLoading(true);
+      void searchExercises({})
+        .catch(() => exercises)
+        .then((library) => {
+          if (visit !== visitRef.current) {
+            return;
+          }
 
-      for (const entry of plan.entries) {
-        prefillExercise(entry.draft, entry.plan);
-      }
+          const plan = buildPlanDraft(planExercises, library);
+          const planned = plan.entries.map((entry) => entry.draft);
+
+          setIsPlanLoading(false);
+          // Keep anything added while the library was on its way.
+          setDraftExercises((currentValue) => [
+            ...planned,
+            ...currentValue.filter(
+              (item) =>
+                !planned.some((draft) => draft.exerciseId === item.exerciseId),
+            ),
+          ]);
+          setPlanNotice(
+            plan.missingCount > 0
+              ? `${plan.missingCount} 个计划动作没在动作库里找到`
+              : null,
+          );
+
+          for (const entry of plan.entries) {
+            prefillExercise(entry.draft, entry.plan);
+          }
+        });
     }
     // The open effect reads the latest library, mode and token through
     // `latestRef`; it must not re-run (and wipe the draft) when they change.
   }, [props.initialDraft, props.isOpen, props.planExercises]);
+
+  // An undo belongs to this visit: once the page closes there is nothing
+  // left for it to put back.
+  useEffect(() => {
+    if (props.isOpen) {
+      return;
+    }
+
+    const id = undoToastRef.current;
+
+    undoToastRef.current = null;
+
+    if (id !== null) {
+      dismissToast(id);
+    }
+  }, [dismissToast, props.isOpen]);
 
   // The live clock keeps running while the page is minimized.
   useEffect(() => {
@@ -374,10 +419,14 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
     mode === "edit_existing" ? "编辑训练" : (currentExercise?.name ?? "训练中");
   const durationText =
     draftDurationMin === null ? "未记录时长" : `${draftDurationMin} 分钟`;
-  const hasUnsavedData =
-    isTouched ||
-    draftNote.trim() !== (props.initialDraft?.note ?? "").trim() ||
-    (mode !== "edit_existing" && completedValidSetCount > 0);
+  const hasUnsavedData = hasEnteredSessionData({
+    completedSetCount: completedValidSetCount,
+    exerciseCount: draftExercises.length,
+    isEditingSaved: mode === "edit_existing",
+    isImport: props.initialDraft?.source === "intake",
+    isNoteChanged: draftNote.trim() !== (props.initialDraft?.note ?? "").trim(),
+    isTouched,
+  });
   const abandonLabel = mode === "edit_existing" ? "放弃修改" : "放弃这次训练";
   const menuExerciseIndex = exerciseMenu
     ? draftExercises.findIndex((item) => item.id === exerciseMenu.exerciseId)
@@ -520,7 +569,7 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
             </TrainingSessionReveal>
           ) : null}
 
-          {draftExercises.length === 0 ? (
+          {isPlanLoading ? null : draftExercises.length === 0 ? (
             <TrainingSessionEmptyState />
           ) : (
             <div>
@@ -862,7 +911,16 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
 
   /** Direct edits that can be taken back get a 「撤销」 toast. */
   function showUndo(message: string, onUndo: () => void): void {
-    showToast(message, { actionLabel: "撤销", onAction: onUndo });
+    const visit = visitRef.current;
+
+    undoToastRef.current = showToast(message, {
+      actionLabel: "撤销",
+      onAction: () => {
+        if (visit === visitRef.current) {
+          onUndo();
+        }
+      },
+    });
   }
 
   function closeStepper(): void {
@@ -972,6 +1030,7 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
               categoryLabel: getDisplayExerciseCategoryLabel(exercise),
               exercise,
               exerciseId: exercise.id,
+              id: getDraftExerciseId(exercise.id),
               loadType: getExerciseLoadType(exercise),
               matchStatus: "matched",
               name: getExerciseDisplayName(exercise),
@@ -1132,6 +1191,11 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
       toggleDraftSetCompleted(currentValue, exerciseId, setId),
     );
 
+    // Ticking the set being adjusted ends its adjusting.
+    if (willComplete && stepper?.open && stepper.setId === setId) {
+      closeStepper();
+    }
+
     if (!isActiveSession) {
       return;
     }
@@ -1245,6 +1309,7 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
     setDraftExercises([]);
     setAppendNotice(null);
     setPlanNotice(null);
+    setIsPlanLoading(false);
     setIsVoiceSheetOpen(false);
     setDuplicateNotice(null);
     setDraftDurationMin(null);

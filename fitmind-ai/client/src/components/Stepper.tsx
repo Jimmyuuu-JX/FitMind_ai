@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { useTheme } from "../theme/ThemeContext";
@@ -38,6 +38,9 @@ export function Stepper(props: StepperProps) {
   const { colors } = theme;
   const presence = usePresence(props.open);
   const [isTyping, setIsTyping] = useState(false);
+  // Enter swaps the field back for the big number; focus follows it there
+  // instead of dropping to the page.
+  const refocusValue = useRef(false);
   const [wasOpen, setWasOpen] = useState(props.open);
   const [lastLabel, setLastLabel] = useState(props.label);
 
@@ -121,6 +124,10 @@ export function Stepper(props: StepperProps) {
             onFocus={(event) => event.currentTarget.select()}
             onKeyDown={(event) => {
               if (event.key === "Enter") {
+                // Otherwise the same Enter lands on the refocused number and
+                // opens the field again.
+                event.preventDefault();
+                refocusValue.current = true;
                 setIsTyping(false);
               }
             }}
@@ -143,6 +150,12 @@ export function Stepper(props: StepperProps) {
           <button
             aria-label={`${props.quantity} ${shown} ${props.unit}，点按输入`}
             onClick={() => setIsTyping(true)}
+            ref={(node) => {
+              if (node && refocusValue.current) {
+                refocusValue.current = false;
+                node.focus();
+              }
+            }}
             style={{
               alignItems: "baseline",
               background: "transparent",
