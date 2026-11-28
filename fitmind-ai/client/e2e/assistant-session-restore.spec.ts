@@ -80,7 +80,7 @@ test("a conversation survives a reload and 新对话 starts over", async ({
   await page.goto("/");
   await page.getByRole("button", { name: "教练", exact: true }).click();
   await page.getByRole("textbox").last().fill(QUESTION);
-  await page.getByRole("button", { name: "发送追问" }).click();
+  await page.getByRole("button", { name: "发送", exact: true }).click();
   await expect(page.getByText(ANSWER).first()).toBeVisible();
   expect(sessionReads).toHaveLength(0);
 
@@ -101,7 +101,8 @@ test("a conversation survives a reload and 新对话 starts over", async ({
 
   await page.reload();
   await page.getByRole("button", { name: "教练", exact: true }).click();
-  await expect(page.getByRole("button", { name: "发送追问" })).toBeVisible();
+  // Back to the page before the first question.
+  await expect(page.getByText("想问什么都可以")).toBeVisible();
   await expect(page.getByText(ANSWER)).toHaveCount(0);
   // 新对话 forgot the session, so the next load reads nothing back.
   expect(sessionReads).toHaveLength(readsBeforeNewConversation);

@@ -1,17 +1,62 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { AssistantChatPanel } from "./AssistantChatPanel";
+import { ActionSheet } from "../../components/ActionSheet";
+import { Button } from "../../components/Button";
+import { ListGroup, ListRow } from "../../components/ListGroup";
+import { PageHeader } from "../../components/PageHeader";
+import { useToast } from "../../components/ToastProvider";
+import { useTheme } from "../../theme/ThemeContext";
+import { TYPE } from "../../theme/tokens";
+import { getAthleteProfile } from "../profile/athlete-profile-api";
+import type { DictionaryExercise } from "../training/dictionary-api";
+import { AssistantComposer } from "./AssistantComposer";
 import { AssistantCurrentPlanCard } from "./AssistantCurrentPlanCard";
-import { AssistantInsightDashboard } from "./AssistantInsightDashboard";
-import { AssistantSavedInsightsPanel } from "./AssistantSavedInsightsPanel";
+import { AssistantMessageList } from "./AssistantMessageList";
+import { AssistantSavedAnswersPage } from "./AssistantSavedAnswersPage";
 import { AssistantWeeklyReportDigest } from "./AssistantWeeklyReportDigest";
-import type { AssistantPromptSuggestion } from "./assistant-types";
-import { useAssistantChat } from "./use-assistant-chat";
+import {
+  buildAssistantRequestPayload,
+  buildClarificationChoiceMessage,
+  type AssistantClarificationChoice,
+} from "./assistant-request-payload";
+import {
+  buildAssistantInsightCopyText,
+  isAssistantMessageSaveEligible,
+} from "./assistant-saved-insights";
+import {
+  buildCoachSuggestions,
+  getWaitingLabel,
+  type CoachSuggestion,
+} from "./assistant-suggestions";
+import type {
+  AssistantChatMessage,
+  AssistantMode,
+  AssistantPlanDraft,
+  AssistantPlanPreferencesWire,
+} from "./assistant-types";
+import { isWeeklyPlanCreationRequest } from "./assistant-weekly-plan-entry";
+import {
+  UNFINISHED_ANSWER_MESSAGE,
+  useAssistantChat,
+} from "./use-assistant-chat";
 import type { UseCurrentPlanResult } from "./use-current-plan";
+import { useEvidenceDetails } from "./use-evidence-details";
+import { useSavedAnswers } from "./use-saved-answers";
+import {
+  DEFAULT_PLAN_PREFERENCES,
+  preferencesFromProfile,
+} from "./assistant-plan-preferences";
+import { WeeklyPlanSetup } from "./WeeklyPlanSetup";
 
 export interface AssistantWorkspaceProps {
+  /** First character of the nickname, for the page header avatar. */
+  avatarText: string;
   currentPlan: UseCurrentPlanResult;
-  refreshSignal: number;
+  /** Exercise library entries the app already loaded, to name evidence. */
+  exercises: DictionaryExercise[];
+  /** Whether the 教练 tab is the one on screen. */
+  isActive: boolean;
+  onOpenProfile: () => void;
   selectedExerciseId?: string | null | undefined;
   selectedExerciseName?: string | null | undefined;
   token: string | null;
@@ -19,65 +64,447 @@ export interface AssistantWorkspaceProps {
   userId?: string | null | undefined;
 }
 
+interface PlanSetupState {
+  /** The sentence the user tapped or typed; it becomes their message. */
+  question: string;
+  profileState: "missing" | "error";
+  preferences: AssistantPlanPreferencesWire;
+}
+
 /**
- * 教练 tab under its page header, in the design's order: 本周计划 → 主动训练洞察 →
- * 已保存洞察 → 快捷问题 → 对话 → 输入框.
+ * The 教练 tab (docs/UI_SPEC.md 4.6), chat first.
  *
- * @param props - Auth token, plan state, refresh signal, and focused exercise
+ * Before the first question: the page header, the weekly report, the weekly
+ * plan card, the coach's greeting, suggested questions and the saved answers
+ * entry. Once a conversation is under way: a compact header with 新对话, the
+ * plan folded into one line, and the thread. The input bar stays at the
+ * bottom throughout.
+ *
+ * @param props - Auth, plan state, the focused exercise, and header wiring
  * @returns Assistant tab element
  */
 export function AssistantWorkspace(props: AssistantWorkspaceProps) {
+  const { theme } = useTheme();
+  const { showToast } = useToast();
   const chat = useAssistantChat(props.token, props.userId ?? null);
+  const evidence = useEvidenceDetails(props.token, props.exercises);
+  const saved = useSavedAnswers(props.token);
   const currentPlan = props.currentPlan;
-  const [promptSuggestion, setPromptSuggestion] =
-    useState<AssistantPromptSuggestion>({
-      message: "",
-      mode: "next_training_focus",
+  const [draft, setDraft] = useState("");
+  const [savingIds, setSavingIds] = useState<Set<string>>(() => new Set());
+  const [acceptingPlanIds, setAcceptingPlanIds] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [acceptedPlanIds, setAcceptedPlanIds] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [planSetup, setPlanSetup] = useState<PlanSetupState | null>(null);
+  const [isReadingProfile, setIsReadingProfile] = useState(false);
+  const [isSavedPageOpen, setIsSavedPageOpen] = useState(false);
+  const threadEndRef = useRef<HTMLDivElement | null>(null);
+  const inConversation = chat.messages.length > 0;
+  const isBusy = chat.isStreaming || isReadingProfile;
+  const selectedExercise =
+    props.selectedExerciseId && props.selectedExerciseName
+      ? { id: props.selectedExerciseId, name: props.selectedExerciseName }
+      : null;
+  const suggestions = buildCoachSuggestions(selectedExercise);
+  const failure = getFailure(chat);
+  const waitingLabel = getWaitingLabel(chat.status);
+
+  // Keep the newest message in view as the thread grows.
+  const lastMessage = chat.messages.at(-1);
+  useEffect(() => {
+    if (props.isActive && lastMessage) {
+      threadEndRef.current?.scrollIntoView({ block: "end" });
+    }
+  }, [props.isActive, lastMessage?.id, lastMessage?.text.length, lastMessage]);
+
+  function send(
+    question: string,
+    mode: AssistantMode,
+    extras: {
+      exerciseId?: string | undefined;
+      planPreferences?: AssistantPlanPreferencesWire | undefined;
+    } = {},
+  ): void {
+    void chat.sendMessage(
+      buildAssistantRequestPayload({
+        message: question,
+        mode,
+        planPreferences: extras.planPreferences,
+        selectedExerciseId: extras.exerciseId,
+        sessionId: chat.sessionId,
+      }),
+    );
+  }
+
+  /**
+   * 「帮我排一下下周计划」: with a training profile the plan is asked for
+   * straight away from it; without one (or when it cannot be read) the
+   * settings sheet opens first.
+   */
+  async function startWeeklyPlan(question: string): Promise<void> {
+    if (!props.token || isBusy) {
+      return;
+    }
+
+    setIsReadingProfile(true);
+
+    try {
+      const state = await getAthleteProfile(props.token);
+
+      if (state.profile) {
+        send(question, "next_week_plan", {
+          planPreferences: preferencesFromProfile(state.profile),
+        });
+      } else {
+        setPlanSetup({
+          preferences: DEFAULT_PLAN_PREFERENCES,
+          profileState: "missing",
+          question,
+        });
+      }
+    } catch {
+      setPlanSetup({
+        preferences: DEFAULT_PLAN_PREFERENCES,
+        profileState: "error",
+        question,
+      });
+    } finally {
+      setIsReadingProfile(false);
+    }
+  }
+
+  function handleSuggestion(suggestion: CoachSuggestion): void {
+    if (isBusy) {
+      return;
+    }
+
+    if (suggestion.mode === "next_week_plan") {
+      void startWeeklyPlan(suggestion.label);
+      return;
+    }
+
+    send(suggestion.label, suggestion.mode, {
+      exerciseId: suggestion.exerciseId,
     });
-  // Saving a reply happens in the chat panel but is displayed by the saved
-  // insights card above it, so the refresh key lives here.
-  const [savedInsightsRefreshKey, setSavedInsightsRefreshKey] = useState(0);
+  }
+
+  function handleSubmit(): void {
+    const question = draft.trim();
+
+    if (question.length === 0 || isBusy) {
+      return;
+    }
+
+    setDraft("");
+
+    if (isWeeklyPlanCreationRequest(question)) {
+      void startWeeklyPlan(question);
+      return;
+    }
+
+    send(question, "auto");
+  }
+
+  /**
+   * Answers a pending clarification by submitting the tapped option.
+   *
+   * The choice outranks any exercise the analysis tab still has selected, so
+   * tapping a candidate cannot send a stale id.
+   */
+  function handleClarificationChoice(
+    choice: AssistantClarificationChoice,
+  ): void {
+    if (chat.isStreaming) {
+      return;
+    }
+
+    void chat.sendMessage(
+      buildAssistantRequestPayload({
+        choice,
+        message: buildClarificationChoiceMessage(choice),
+        // The clarification carries the entity, not the intent: let the
+        // server re-route the continuation as it would a typed answer.
+        mode: "auto",
+        selectedExerciseId: props.selectedExerciseId,
+        sessionId: chat.sessionId,
+      }),
+    );
+  }
+
+  async function handleSave(message: AssistantChatMessage): Promise<void> {
+    if (!isAssistantMessageSaveEligible(message)) {
+      return;
+    }
+
+    const messageId = message.messageId;
+    setSavingIds((current) => new Set(current).add(messageId));
+    const didSave = await saved.save(messageId);
+    setSavingIds((current) => {
+      const next = new Set(current);
+      next.delete(messageId);
+      return next;
+    });
+
+    if (!didSave) {
+      showToast("没收藏上，稍后再试");
+    }
+  }
+
+  async function handleCopy(message: AssistantChatMessage): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(
+        buildAssistantInsightCopyText(message),
+      );
+      showToast("已复制");
+    } catch {
+      showToast("没复制上，稍后再试");
+    }
+  }
+
+  async function handleAcceptPlan(
+    message: AssistantChatMessage,
+    editedPlan: AssistantPlanDraft,
+  ): Promise<void> {
+    const planKey = message.id;
+    setAcceptingPlanIds((current) => new Set(current).add(planKey));
+
+    try {
+      // The button turning into 已设为本周计划 is the confirmation.
+      if (await currentPlan.accept(editedPlan, message.messageId)) {
+        setAcceptedPlanIds((current) => new Set(current).add(planKey));
+      } else {
+        showToast("接受计划失败，请稍后再试");
+      }
+    } finally {
+      setAcceptingPlanIds((current) => {
+        const next = new Set(current);
+        next.delete(planKey);
+        return next;
+      });
+    }
+  }
+
+  const planCard = (
+    <AssistantCurrentPlanCard
+      actionError={currentPlan.actionError}
+      isCompact={inConversation}
+      isMutating={currentPlan.isMutating}
+      onAbandon={currentPlan.abandon}
+      onArchive={currentPlan.archive}
+      onRefresh={currentPlan.refresh}
+      plan={currentPlan.plan}
+      status={currentPlan.status}
+    />
+  );
 
   return (
-    <section style={workspaceStyle}>
-      <AssistantWeeklyReportDigest token={props.token} />
-      <AssistantCurrentPlanCard
-        actionError={currentPlan.actionError}
-        isMutating={currentPlan.isMutating}
-        onAbandon={currentPlan.abandon}
-        onArchive={currentPlan.archive}
-        onRefresh={currentPlan.refresh}
-        plan={currentPlan.plan}
-        status={currentPlan.status}
+    <section style={{ display: "grid", gap: 16, paddingBottom: 80 }}>
+      {inConversation ? (
+        <header
+          style={{
+            alignItems: "center",
+            backgroundColor: theme.colors.bg,
+            display: "flex",
+            justifyContent: "space-between",
+            margin: "0 -20px",
+            padding: "max(8px, env(safe-area-inset-top, 0px)) 8px 8px 20px",
+            position: "sticky",
+            top: 0,
+            zIndex: 5,
+          }}
+        >
+          <h1 style={{ color: theme.colors.ink, ...TYPE.heading, margin: 0 }}>
+            教练
+          </h1>
+          <Button
+            disabled={chat.isStreaming}
+            onClick={chat.clearConversation}
+            variant="text"
+          >
+            新对话
+          </Button>
+        </header>
+      ) : (
+        <PageHeader
+          avatarText={props.avatarText}
+          onOpenProfile={props.onOpenProfile}
+          title="教练"
+        />
+      )}
+
+      {inConversation ? (
+        <>
+          {planCard}
+          <AssistantMessageList
+            evidence={evidence}
+            failure={failure}
+            isMessageSaved={(message) =>
+              typeof message.messageId === "string" &&
+              saved.savedMessageIds.has(message.messageId)
+            }
+            isMessageSaving={(message) =>
+              typeof message.messageId === "string" &&
+              savingIds.has(message.messageId)
+            }
+            isPlanAccepted={(message) => acceptedPlanIds.has(message.id)}
+            isPlanAccepting={(message) => acceptingPlanIds.has(message.id)}
+            isSending={chat.isStreaming}
+            messages={chat.messages}
+            onAcceptPlan={(message, plan) =>
+              void handleAcceptPlan(message, plan)
+            }
+            onClarificationChoice={handleClarificationChoice}
+            onCopy={(message) => void handleCopy(message)}
+            onRetry={() => void chat.retryLast()}
+            onSave={(message) => void handleSave(message)}
+            waitingLabel={waitingLabel}
+          />
+          {/* Scrolled to with room for the input bar and the tab bar. */}
+          <div
+            ref={threadEndRef}
+            style={{
+              scrollMarginBottom:
+                "calc(168px + env(safe-area-inset-bottom, 0px))",
+            }}
+          />
+        </>
+      ) : (
+        <>
+          <AssistantWeeklyReportDigest token={props.token} />
+          {planCard}
+          <div
+            style={{
+              display: "grid",
+              gap: 8,
+              justifyItems: "center",
+              padding: "16px 0 4px",
+              textAlign: "center",
+            }}
+          >
+            <img
+              alt=""
+              height={56}
+              src="/icons/icon-192.png"
+              style={{ borderRadius: "28%" }}
+              width={56}
+            />
+            <strong style={{ color: theme.colors.ink, ...TYPE.conclusion }}>
+              想问什么都可以
+            </strong>
+            <span style={{ color: theme.colors.ink3, ...TYPE.body }}>
+              我会先看你的训练记录再回答
+            </span>
+          </div>
+          <div aria-label="建议问题" role="group">
+            <ListGroup>
+              {suggestions.map((suggestion) => (
+                <ListRow
+                  key={suggestion.label}
+                  onClick={() => handleSuggestion(suggestion)}
+                  title={suggestion.label}
+                />
+              ))}
+            </ListGroup>
+          </div>
+          {saved.items.length > 0 ? (
+            <ListGroup>
+              <ListRow
+                onClick={() => setIsSavedPageOpen(true)}
+                title="收藏的回答"
+                trailing={`${saved.items.length}`}
+              />
+            </ListGroup>
+          ) : null}
+        </>
+      )}
+
+      <AssistantComposer
+        isActive={props.isActive}
+        isStreaming={chat.isStreaming}
+        message={draft}
+        onChangeMessage={setDraft}
+        onStop={chat.abort}
+        onSubmit={handleSubmit}
       />
-      <AssistantInsightDashboard
-        onPromptSelect={setPromptSuggestion}
-        refreshSignal={props.refreshSignal}
-        selectedExerciseId={props.selectedExerciseId}
-        selectedExerciseName={props.selectedExerciseName}
-        token={props.token}
-      />
-      <AssistantSavedInsightsPanel
-        refreshKey={savedInsightsRefreshKey}
-        token={props.token}
-      />
-      <AssistantChatPanel
-        chat={chat}
-        onAcceptPlan={currentPlan.accept}
-        onInsightSaved={() =>
-          setSavedInsightsRefreshKey((currentValue) => currentValue + 1)
+
+      <ActionSheet
+        footer={
+          <Button
+            disabled={chat.isStreaming}
+            onClick={() => {
+              if (planSetup) {
+                send(planSetup.question, "next_week_plan", {
+                  planPreferences: planSetup.preferences,
+                });
+                setPlanSetup(null);
+              }
+            }}
+            size="lg"
+            style={{ width: "100%" }}
+            variant="primary"
+          >
+            开始排计划
+          </Button>
         }
-        onPromptSuggestionChange={setPromptSuggestion}
-        promptSuggestion={promptSuggestion}
-        selectedExerciseId={props.selectedExerciseId}
-        selectedExerciseName={props.selectedExerciseName}
-        token={props.token}
+        onClose={() => setPlanSetup(null)}
+        open={planSetup !== null}
+        showCloseButton
+        title="排下周计划"
+      >
+        {planSetup ? (
+          <WeeklyPlanSetup
+            disabled={chat.isStreaming}
+            onChange={(preferences) =>
+              setPlanSetup((current) =>
+                current ? { ...current, preferences } : current,
+              )
+            }
+            profileState={planSetup.profileState}
+            value={planSetup.preferences}
+          />
+        ) : null}
+      </ActionSheet>
+
+      <AssistantSavedAnswersPage
+        onClose={() => setIsSavedPageOpen(false)}
+        open={isSavedPageOpen}
+        saved={saved}
       />
     </section>
   );
 }
 
-const workspaceStyle: React.CSSProperties = {
-  display: "grid",
-  gap: 12,
-};
+/**
+ * The answer that stopped before it finished, if the thread ends in one: a
+ * failed stream, or one stopped by hand before the server confirmed it.
+ */
+function getFailure(
+  chat: ReturnType<typeof useAssistantChat>,
+): { messageId: string; text: string } | null {
+  const last = chat.messages.at(-1);
+
+  if (
+    !last ||
+    last.role !== "assistant" ||
+    last.isStreaming ||
+    chat.isStreaming
+  ) {
+    return null;
+  }
+
+  if (chat.status === "error") {
+    return {
+      messageId: last.id,
+      text: chat.errorMessage ?? UNFINISHED_ANSWER_MESSAGE,
+    };
+  }
+
+  if (chat.status === "idle" && last.messageId === undefined) {
+    return { messageId: last.id, text: UNFINISHED_ANSWER_MESSAGE };
+  }
+
+  return null;
+}

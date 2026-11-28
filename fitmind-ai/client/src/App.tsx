@@ -72,7 +72,6 @@ export function App() {
   const [selectedProgressExerciseName, setSelectedProgressExerciseName] =
     useState<string | null>(null);
   const [analysisRefreshSignal, setAnalysisRefreshSignal] = useState(0);
-  const [assistantRefreshSignal, setAssistantRefreshSignal] = useState(0);
   // 今天 asks 记录 to open one workout's detail; the nonce lets the same
   // workout be opened again.
   const [historyOpenRequest, setHistoryOpenRequest] = useState<{
@@ -286,10 +285,12 @@ export function App() {
       </section>
 
       <section style={tabSectionStyle(activeTab === "assistant")}>
-        {pageHeader("教练")}
         <AssistantWorkspace
+          avatarText={avatarText}
           currentPlan={currentPlan}
-          refreshSignal={assistantRefreshSignal}
+          exercises={exerciseSearch.exercises}
+          isActive={activeTab === "assistant"}
+          onOpenProfile={openProfile}
           selectedExerciseId={selectedProgressExerciseId}
           selectedExerciseName={selectedProgressExerciseName}
           token={auth.token}
@@ -337,7 +338,6 @@ export function App() {
       currentPlan.refresh(),
     ]);
     setAnalysisRefreshSignal((currentValue) => currentValue + 1);
-    setAssistantRefreshSignal((currentValue) => currentValue + 1);
   }
 
   async function handleDeleteWorkout(workoutId: string): Promise<boolean> {
@@ -346,7 +346,6 @@ export function App() {
     if (wasDeleted) {
       await trainingSummary.refresh();
       setAnalysisRefreshSignal((currentValue) => currentValue + 1);
-      setAssistantRefreshSignal((currentValue) => currentValue + 1);
     }
 
     return wasDeleted;

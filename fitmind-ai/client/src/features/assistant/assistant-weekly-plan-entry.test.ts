@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  isWeeklyPlanCreationRequest,
-  WEEKLY_PLAN_GENERATION_MESSAGE,
-} from "./assistant-weekly-plan-entry";
+import { isWeeklyPlanCreationRequest } from "./assistant-weekly-plan-entry";
 
 describe("assistant weekly-plan entry", () => {
   it.each([
@@ -21,8 +18,4 @@ describe("assistant weekly-plan entry", () => {
       expect(isWeeklyPlanCreationRequest(message)).toBe(false);
     },
   );
-
-  it("uses one stable generation message after setup", () => {
-    expect(WEEKLY_PLAN_GENERATION_MESSAGE).toContain("本周设置");
-  });
 });

@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 
-import { Badge } from "../../components/Badge";
 import { Card } from "../../components/Card";
 import { IconButton } from "../../components/IconButton";
 import { useTheme } from "../../theme/ThemeContext";
+import { TYPE } from "../../theme/tokens";
 import {
   dismissWeeklyReportDigest,
   getWeeklyReportDigest,
@@ -69,14 +69,17 @@ export function AssistantWeeklyReportDigest(
     <Card>
       <section style={containerStyle}>
         <div style={contentStyle}>
-          <div style={titleRowStyle}>
-            <h3 style={titleStyle}>{digest.title}</h3>
-            <Badge tone="accent">本周周报</Badge>
-          </div>
-          <p style={summaryStyle(theme)}>{digest.summary}</p>
-          <time dateTime={digest.generated_at} style={metaStyle(theme)}>
-            {formatDigestMeta(digest)}
-          </time>
+          <span style={{ color: theme.colors.ink3, ...TYPE.caption }}>
+            本周周报 · {formatDigestMeta(digest)}
+          </span>
+          <h3
+            style={{ color: theme.colors.ink, ...TYPE.conclusion, margin: 0 }}
+          >
+            {digest.title}
+          </h3>
+          <p style={{ color: theme.colors.ink2, ...TYPE.body, margin: 0 }}>
+            {digest.summary}
+          </p>
         </div>
         <IconButton
           disabled={isDismissing}
@@ -89,8 +92,15 @@ export function AssistantWeeklyReportDigest(
   );
 }
 
+/** 第 47 周 · 11月17日–11月23日, read straight from the date-only keys. */
 function formatDigestMeta(digest: WeeklyReportDigest): string {
-  return `第 ${digest.iso_week} 周 · ${digest.week_start_date} 至 ${digest.week_end_date}`;
+  return `第 ${digest.iso_week} 周 · ${formatDateKey(digest.week_start_date)}–${formatDateKey(digest.week_end_date)}`;
+}
+
+function formatDateKey(dateKey: string): string {
+  const [, month, day] = dateKey.split("-");
+
+  return month && day ? `${Number(month)}月${Number(day)}日` : dateKey;
 }
 
 const containerStyle: React.CSSProperties = {
@@ -105,36 +115,3 @@ const contentStyle: React.CSSProperties = {
   gap: 6,
   minWidth: 0,
 };
-
-const titleRowStyle: React.CSSProperties = {
-  alignItems: "center",
-  display: "flex",
-  flexWrap: "wrap",
-  gap: 8,
-};
-
-const titleStyle: React.CSSProperties = {
-  fontSize: 15,
-  lineHeight: 1.4,
-  margin: 0,
-};
-
-function summaryStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    color: theme.colors.ink,
-    fontSize: 13,
-    lineHeight: 1.6,
-    margin: 0,
-  };
-}
-
-function metaStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    color: theme.colors.ink3,
-    fontSize: 11,
-  };
-}

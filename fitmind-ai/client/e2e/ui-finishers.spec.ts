@@ -300,7 +300,9 @@ test("expired plan reads as expired and archives as completed", async ({
   await expect(page.getByRole("heading", { name: "计划回顾" })).toBeVisible();
   await expect(page.getByText("已过期", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "本周计划" })).toHaveCount(0);
-  await expect(page.getByText("2025-12-22 ~ 2025-12-28").last()).toBeVisible();
+  await expect(
+    page.getByText("12月22日 ~ 12月28日 · 已练 1/1 个动作 · 组数完成 75%"),
+  ).toBeVisible();
 
   await page.getByRole("button", { name: "归档", exact: true }).click();
 

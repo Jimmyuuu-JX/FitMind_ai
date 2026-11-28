@@ -367,10 +367,13 @@ test("boundary layout: auth, long history, assistant answer/plan, and profile fi
 
     await page.getByRole("button", { name: "教练", exact: true }).click();
     await page.getByRole("textbox").last().fill("给我边界回答");
-    await page.getByRole("button", { name: "发送追问" }).click();
+    await page.getByRole("button", { name: "发送", exact: true }).click();
     await expect(page.getByText(LONG_ANSWER)).toBeVisible();
     expect(await horizontalOverflow(page)).toBe(false);
 
+    // In a conversation the coach page has a compact header without the
+    // avatar, so 我的 is reached from another tab.
+    await page.getByRole("button", { name: "记录", exact: true }).click();
     await page.getByRole("button", { name: "我的", exact: true }).click();
     await expect(page.getByText(LONG_NAME, { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "训练备忘录" }).click();

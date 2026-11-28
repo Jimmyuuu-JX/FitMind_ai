@@ -1,6 +1,10 @@
 import type { Page, Route } from "@playwright/test";
 
-import { installApiMocks, type ApiMocks } from "./mock-api";
+import {
+  installApiMocks,
+  type ApiMockOptions,
+  type ApiMocks,
+} from "./mock-api";
 
 export function jsonData(data: unknown, status = 200) {
   return {
@@ -16,8 +20,12 @@ export function jsonData(data: unknown, status = 200) {
 
 export async function installEmptyAuthenticatedApp(
   page: Page,
+  options: Omit<ApiMockOptions, "authenticated"> = {},
 ): Promise<ApiMocks> {
-  const mocks = await installApiMocks(page, { authenticated: true });
+  const mocks = await installApiMocks(page, {
+    ...options,
+    authenticated: true,
+  });
 
   await page.route("**/api/workouts?**", (route) =>
     route.fulfill(jsonData({ items: [], next_cursor: null })),
@@ -33,9 +41,6 @@ export async function installEmptyAuthenticatedApp(
   );
   await page.route("**/api/training/muscle-load?**", (route) =>
     route.fulfill(jsonData(emptyMuscleLoad(route))),
-  );
-  await page.route("**/api/training/assistant-insights?**", (route) =>
-    route.fulfill(jsonData(emptyAssistantInsights(route))),
   );
   await page.route("**/api/training/recommendation-context?**", (route) =>
     route.fulfill(jsonData({ recent_workouts: [], recommendation: null })),
@@ -107,26 +112,5 @@ function emptyMuscleLoad(route: Route) {
       total_weighted_volume: 0,
       workout_count: 0,
     },
-  };
-}
-
-function emptyAssistantInsights(route: Route) {
-  return {
-    cards: [],
-    evidence: {
-      calculation_rules: [],
-      calculation_sources: [],
-      set_count: 0,
-      workout_count: 0,
-    },
-    limitations: [],
-    overview: {
-      set_count: 0,
-      top_exercise_name: null,
-      top_muscle_group_name: null,
-      total_volume: 0,
-      workout_count: 0,
-    },
-    range: requestRange(route),
   };
 }

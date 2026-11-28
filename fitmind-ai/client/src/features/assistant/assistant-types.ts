@@ -60,11 +60,6 @@ export interface AssistantPlanPreferencesWire {
   focus_areas?: AssistantPlanFocusArea[] | undefined;
 }
 
-export interface AssistantPromptSuggestion {
-  message: string;
-  mode: AssistantMode;
-}
-
 export type AssistantStreamEvent =
   | {
       type: "state";
@@ -204,6 +199,13 @@ export interface AssistantMessageFaithfulness {
   status: "verified" | "flagged";
   checkedNumbers: number;
   unverifiedClaimCount: number;
+  /** The numbers the server could not match to the user's records. */
+  unverifiedClaims: string[];
+}
+
+/** Set only on answers the server stopped at the medical boundary. */
+export interface AssistantMessageSafety {
+  boundary: "medical_boundary";
 }
 
 export type AssistantMessageRole = "user" | "assistant";
@@ -254,6 +256,7 @@ export interface AssistantChatMessage {
   agentTrace?: AssistantAgentTrace | undefined;
   plan?: AssistantPlanDraft | undefined;
   faithfulness?: AssistantMessageFaithfulness | undefined;
+  safety?: AssistantMessageSafety | undefined;
   clarification?: AssistantClarification | undefined;
 }
 
@@ -363,4 +366,5 @@ export interface AssistantStructuredOutput {
         unverifiedClaims?: string[] | undefined;
       }
     | undefined;
+  safety?: { boundary?: string | undefined } | undefined;
 }

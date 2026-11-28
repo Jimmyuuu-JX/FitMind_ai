@@ -1,12 +1,10 @@
-/** Message sent after the user confirms the structured weekly-plan settings. */
-export const WEEKLY_PLAN_GENERATION_MESSAGE =
-  "请按我确认的本周设置生成可编辑训练计划";
-
 /**
  * Detects a direct request to create a weekly plan.
  *
- * The client uses this only to open the same structured setup shown by the
- * AI 周计划 card. Broader plan discussion stays in ordinary chat routing.
+ * The coach page uses this only to send a typed request down the same plan
+ * flow as the 「帮我排一下下周计划」 suggestion: plan from the training profile,
+ * or open the settings sheet when there is none. Broader plan discussion stays
+ * in ordinary chat routing.
  */
 export function isWeeklyPlanCreationRequest(message: string): boolean {
   const normalized = message

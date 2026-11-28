@@ -1,6 +1,8 @@
-import { Badge } from "../../components/Badge";
+import { Button } from "../../components/Button";
+import { MOTION } from "../../components/motion";
 import { useTheme } from "../../theme/ThemeContext";
-import { AssistantAgentTrace } from "./AssistantAgentTrace";
+import { getToneColors, TYPE } from "../../theme/tokens";
+import { AssistantEvidenceRow } from "./AssistantEvidenceRow";
 import { AssistantPlanCard } from "./AssistantPlanCard";
 import type { AssistantClarificationChoice } from "./assistant-request-payload";
 import { isAssistantMessageSaveEligible } from "./assistant-saved-insights";
@@ -8,8 +10,12 @@ import type {
   AssistantChatMessage,
   AssistantPlanDraft,
 } from "./assistant-types";
+import type { UseEvidenceDetailsResult } from "./use-evidence-details";
 
 export interface AssistantMessageBubbleProps {
+  evidence: UseEvidenceDetailsResult;
+  /** Set on the answer that stopped before it finished. */
+  failureText?: string | null | undefined;
   isSaved?: boolean | undefined;
   isSaving?: boolean | undefined;
   isPlanAccepting?: boolean | undefined;
@@ -23,126 +29,185 @@ export interface AssistantMessageBubbleProps {
   onClarificationChoice?:
     | ((choice: AssistantClarificationChoice) => void)
     | undefined;
-  onCopyInsight?: ((message: AssistantChatMessage) => void) | undefined;
-  onSaveInsight?: ((message: AssistantChatMessage) => void) | undefined;
+  onCopy?: ((message: AssistantChatMessage) => void) | undefined;
+  /** Present only when the failed question can be sent again. */
+  onRetry?: (() => void) | undefined;
+  onSave?: ((message: AssistantChatMessage) => void) | undefined;
+  /** What the dots say while this answer has no text yet. */
+  waitingLabel?: string | null | undefined;
 }
 
 /**
- * One chat message.
+ * One message in the thread (docs/UI_SPEC.md 4.6.2).
  *
- * The design's bubble is deliberately bare: neon green right-aligned for the
- * user, inset left-aligned for the coach. The faithfulness badge stays because
- * it is the only place the app shows that an answer's numbers were checked;
- * everything else the answer carries (agent trace, evidence, sources,
- * limitations) collapses into one 查看依据 row so it costs no vertical space
- * until asked for.
+ * Yours is a primary bubble on the right. The coach's answer sits on the page
+ * with no bubble; under it come the evidence capsule, 收藏 / 复制, and the plan
+ * draft when there is one.
  *
- * @param props - The message plus its save / plan action state
+ * @param props - The message plus its evidence, save and plan state
  * @returns Message element
  */
 export function AssistantMessageBubble(props: AssistantMessageBubbleProps) {
   const { message } = props;
   const { theme } = useTheme();
-  const isAssistant = message.role === "assistant";
-  const showDebugMetadata =
-    import.meta.env.DEV && import.meta.env.VITE_ASSISTANT_DEBUG === "true";
-  const isAwaitingFirstToken = message.isStreaming && !message.text;
+  const enter = `fmViewIn ${MOTION.enterMs}ms ${MOTION.easeOut} both`;
 
-  if (isAwaitingFirstToken) {
+  if (message.role === "user") {
     return (
-      <div style={columnStyle(false)}>
-        <div style={typingBubbleStyle(theme)}>教练正在输入…</div>
+      <div
+        data-role="user-message"
+        style={{
+          animation: enter,
+          display: "flex",
+          justifyContent: "flex-end",
+        }}
+      >
+        <p
+          style={{
+            backgroundColor: theme.colors.primary,
+            borderRadius: "20px 20px 6px 20px",
+            color: theme.colors.onPrimary,
+            ...TYPE.body,
+            margin: 0,
+            maxWidth: "85%",
+            padding: "10px 14px",
+            whiteSpace: "pre-wrap",
+            wordBreak: "break-word",
+          }}
+        >
+          {message.text}
+        </p>
       </div>
     );
   }
 
-  const hasFooter =
-    isAssistant &&
-    (Boolean(message.faithfulness) ||
-      isAssistantMessageSaveEligible(message) ||
-      message.isStreaming);
+  const isWaiting = message.isStreaming && message.text.length === 0;
+  const isFinished = !message.isStreaming && !props.failureText;
+  const paragraphs = message.text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+  const dangerTone = getToneColors(theme, "danger");
 
   return (
-    <article style={columnStyle(!isAssistant)}>
-      <div style={bubbleStyle(theme, isAssistant)}>{message.text}</div>
+    <article
+      data-role="coach-answer"
+      style={{ animation: enter, display: "grid", gap: 12 }}
+    >
+      {message.safety ? (
+        <p
+          style={{
+            backgroundColor: dangerTone.background,
+            borderRadius: theme.radius.control,
+            color: dangerTone.text,
+            ...TYPE.body,
+            fontWeight: 600,
+            margin: 0,
+            padding: "10px 14px",
+          }}
+        >
+          这类情况先看医生
+        </p>
+      ) : null}
 
-      {message.clarification?.kind === "exercise" &&
-      message.clarification.options.length > 0 ? (
-        <div style={candidateRowStyle}>
-          {message.clarification.options.map((option) => (
-            <button
-              disabled={props.isSending}
-              key={option.exerciseId}
-              onClick={() =>
-                props.onClarificationChoice?.({ kind: "exercise", option })
-              }
-              style={candidateStyle(theme, props.isSending ?? false)}
-              type="button"
+      {isWaiting ? (
+        <div
+          aria-live="polite"
+          role="status"
+          style={{ display: "grid", gap: 6 }}
+        >
+          <span aria-hidden="true" style={{ display: "flex", gap: 6 }}>
+            {[0, 1, 2].map((index) => (
+              <span
+                key={index}
+                style={{
+                  animation: `fmDot 1.2s ${MOTION.standard} ${index * 0.2}s infinite`,
+                  backgroundColor: theme.colors.ink3,
+                  borderRadius: theme.radius.full,
+                  height: 8,
+                  width: 8,
+                }}
+              />
+            ))}
+          </span>
+          <span style={{ color: theme.colors.ink3, ...TYPE.caption }}>
+            {props.waitingLabel}
+          </span>
+        </div>
+      ) : null}
+
+      {paragraphs.length > 0 ? (
+        <div style={{ display: "grid", gap: 8 }}>
+          {paragraphs.map((paragraph, index) => (
+            <p
+              key={index}
+              style={{
+                color: theme.colors.ink,
+                ...TYPE.body,
+                margin: 0,
+                whiteSpace: "pre-wrap",
+                wordBreak: "break-word",
+              }}
             >
-              {option.exerciseName}
-            </button>
+              {paragraph}
+            </p>
           ))}
         </div>
       ) : null}
 
-      {message.clarification?.kind === "date_range" &&
+      {props.failureText ? (
+        <div style={{ alignItems: "center", display: "flex", gap: 4 }}>
+          <span style={{ color: theme.colors.danger, ...TYPE.caption }}>
+            {props.failureText}
+          </span>
+          {props.onRetry ? (
+            <Button onClick={props.onRetry} variant="text">
+              再试一次
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+
+      {isFinished &&
+      message.clarification !== undefined &&
       message.clarification.options.length > 0 ? (
-        <div style={candidateRowStyle}>
-          {message.clarification.options.map((option) => (
-            <button
-              disabled={props.isSending}
-              key={`${option.startDate}-${option.endDate}`}
-              onClick={() =>
-                props.onClarificationChoice?.({ kind: "date_range", option })
-              }
-              style={candidateStyle(theme, props.isSending ?? false)}
-              type="button"
-            >
-              {option.label}
-            </button>
-          ))}
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+          {message.clarification.kind === "exercise"
+            ? message.clarification.options.map((option) => (
+                <Button
+                  disabled={props.isSending}
+                  key={option.exerciseId}
+                  onClick={() =>
+                    props.onClarificationChoice?.({ kind: "exercise", option })
+                  }
+                  variant="secondary"
+                >
+                  {option.exerciseName}
+                </Button>
+              ))
+            : message.clarification.options.map((option) => (
+                <Button
+                  disabled={props.isSending}
+                  key={`${option.startDate}-${option.endDate}`}
+                  onClick={() =>
+                    props.onClarificationChoice?.({
+                      kind: "date_range",
+                      option,
+                    })
+                  }
+                  variant="secondary"
+                >
+                  {option.label}
+                </Button>
+              ))}
         </div>
       ) : null}
 
-      {hasFooter ? (
-        <div style={footerStyle}>
-          {message.isStreaming ? <Badge tone="neutral">生成中</Badge> : null}
-          {!message.isStreaming && message.faithfulness ? (
-            <Badge
-              tone={
-                message.faithfulness.status === "verified"
-                  ? "success"
-                  : "warning"
-              }
-            >
-              {message.faithfulness.status === "verified"
-                ? "✓ 数据已核对"
-                : `⚠ ${message.faithfulness.unverifiedClaimCount} 处待核`}
-            </Badge>
-          ) : null}
-          {isAssistantMessageSaveEligible(message) ? (
-            <>
-              <button
-                disabled={props.isSaving || props.isSaved}
-                onClick={() => props.onSaveInsight?.(message)}
-                style={textButtonStyle(theme, props.isSaved ?? false)}
-                type="button"
-              >
-                {props.isSaved ? "✓ 已保存" : "☆ 保存为洞察"}
-              </button>
-              <button
-                onClick={() => props.onCopyInsight?.(message)}
-                style={textButtonStyle(theme, false)}
-                type="button"
-              >
-                复制
-              </button>
-            </>
-          ) : null}
-        </div>
+      {isFinished ? (
+        <AssistantEvidenceRow evidence={props.evidence} message={message} />
       ) : null}
 
-      {isAssistant && message.plan ? (
+      {isFinished && message.plan ? (
         <AssistantPlanCard
           isAccepted={props.isPlanAccepted}
           isAccepting={props.isPlanAccepting}
@@ -155,262 +220,20 @@ export function AssistantMessageBubble(props: AssistantMessageBubbleProps) {
         />
       ) : null}
 
-      {isAssistant ? (
-        <AssistantMessageBasis
-          message={message}
-          showDebugMetadata={showDebugMetadata}
-        />
+      {isFinished && isAssistantMessageSaveEligible(message) ? (
+        <div style={{ display: "flex", gap: 4, marginLeft: -16 }}>
+          <Button
+            disabled={props.isSaving || props.isSaved}
+            onClick={() => props.onSave?.(message)}
+            variant="text"
+          >
+            {props.isSaved ? "已收藏" : props.isSaving ? "收藏中…" : "收藏"}
+          </Button>
+          <Button onClick={() => props.onCopy?.(message)} variant="text">
+            复制
+          </Button>
+        </div>
       ) : null}
     </article>
   );
-}
-
-/**
- * Collapsed 查看依据 row holding everything traceable about one answer.
- *
- * @param props - The message and whether to expose dev-only routing metadata
- * @returns Details element, or null when the answer carries no basis
- */
-function AssistantMessageBasis(props: {
-  message: AssistantChatMessage;
-  showDebugMetadata: boolean;
-}) {
-  const { message } = props;
-  const { theme } = useTheme();
-  const hasEvidence =
-    (message.evidence?.toolNames.length ?? 0) > 0 ||
-    (message.evidence?.workoutIds.length ?? 0) > 0 ||
-    (message.evidence?.setIds.length ?? 0) > 0;
-  const hasSources = (message.sources?.length ?? 0) > 0;
-  const hasLimitations = (message.limitations?.length ?? 0) > 0;
-  const hasTrace = Boolean(message.agentTrace);
-
-  if (!hasEvidence && !hasSources && !hasLimitations && !hasTrace) {
-    return null;
-  }
-
-  return (
-    <details style={basisStyle(theme)}>
-      <summary style={basisSummaryStyle(theme)}>查看依据</summary>
-      <div style={basisBodyStyle}>
-        {props.showDebugMetadata && message.intent ? (
-          <div style={basisLineStyle(theme)}>Intent: {message.intent}</div>
-        ) : null}
-        {hasTrace && message.agentTrace ? (
-          <AssistantAgentTrace trace={message.agentTrace} />
-        ) : null}
-        {hasEvidence ? (
-          <ul style={basisListStyle(theme)}>
-            {message.evidence?.toolNames.length ? (
-              <li>工具：{message.evidence.toolNames.join("、")}</li>
-            ) : null}
-            {message.evidence?.workoutIds.length ? (
-              <li>训练：{message.evidence.workoutIds.length} 条</li>
-            ) : null}
-            {message.evidence?.setIds.length ? (
-              <li>组数：{message.evidence.setIds.length} 条</li>
-            ) : null}
-            {message.evidence?.calculationRules.length ? (
-              <li>规则：{message.evidence.calculationRules.join("、")}</li>
-            ) : null}
-          </ul>
-        ) : null}
-        {hasSources ? (
-          <div style={basisBlockStyle}>
-            <strong style={basisLabelStyle(theme)}>知识来源</strong>
-            <ul style={basisListStyle(theme)}>
-              {message.sources?.map((source) => (
-                <li key={source.id}>
-                  <strong>{source.title}</strong>：{source.chunkText}
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-        {hasLimitations ? (
-          <div style={basisBlockStyle}>
-            <strong style={basisLabelStyle(theme)}>边界</strong>
-            <ul style={basisListStyle(theme)}>
-              {message.limitations?.map((limitation) => (
-                <li key={limitation}>{limitation}</li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-      </div>
-    </details>
-  );
-}
-
-function columnStyle(isUser: boolean): React.CSSProperties {
-  return {
-    alignItems: isUser ? "flex-end" : "flex-start",
-    display: "flex",
-    flexDirection: "column",
-    gap: 4,
-  };
-}
-
-/**
- * Design's chat bubble.
- *
- * The user bubble is a primary fill. The coach bubble is a sunk fill with a
- * hairline border in light mode, so it keeps an edge on the cream page.
- *
- * @param theme - Active theme tokens
- * @param isAssistant - Whether the coach authored the message
- * @returns Bubble style
- */
-function bubbleStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-  isAssistant: boolean,
-): React.CSSProperties {
-  return {
-    background: isAssistant ? theme.colors.sunk : theme.colors.primary,
-    border:
-      isAssistant && !theme.isDark
-        ? `1px solid ${theme.colors.line}`
-        : "1px solid transparent",
-    borderRadius: isAssistant ? "14px 14px 14px 4px" : "14px 14px 4px 14px",
-    color: isAssistant ? theme.colors.ink : theme.colors.onPrimary,
-    fontSize: 13,
-    lineHeight: 1.6,
-    maxWidth: "85%",
-    padding: "10px 12px",
-    whiteSpace: "pre-wrap",
-    wordBreak: "break-word",
-  };
-}
-
-function typingBubbleStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    backgroundColor: theme.colors.sunk,
-    border: theme.isDark
-      ? "1px solid transparent"
-      : `1px solid ${theme.colors.line}`,
-    borderRadius: "14px 14px 14px 4px",
-    color: theme.colors.ink2,
-    fontSize: 13,
-    padding: "10px 12px",
-  };
-}
-
-/** Candidate options sit under the coach bubble, aligned with it. */
-const candidateRowStyle: React.CSSProperties = {
-  display: "flex",
-  flexWrap: "wrap",
-  gap: 6,
-  maxWidth: "85%",
-  padding: "0 4px",
-};
-
-/**
- * One clarification candidate.
- *
- * Reuses the quick-prompt capsule shape so the answer to "which exercise?"
- * looks like the other one-tap prompts rather than a novel control.
- *
- * @param theme - Active theme tokens
- * @param isDisabled - Whether a turn is already in flight
- * @returns Capsule button style
- */
-function candidateStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-  isDisabled: boolean,
-): React.CSSProperties {
-  return {
-    backgroundColor: theme.colors.line,
-    border: "none",
-    borderRadius: theme.radius.full,
-    color: theme.colors.ink,
-    cursor: isDisabled ? "not-allowed" : "pointer",
-    fontSize: 12,
-    fontWeight: 600,
-    opacity: isDisabled ? 0.45 : 1,
-    padding: "8px 12px",
-  };
-}
-
-const footerStyle: React.CSSProperties = {
-  alignItems: "center",
-  display: "flex",
-  flexWrap: "wrap",
-  gap: 10,
-  padding: "0 4px",
-};
-
-function textButtonStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-  isDone: boolean,
-): React.CSSProperties {
-  return {
-    background: "transparent",
-    border: "none",
-    color: isDone ? theme.colors.primary : theme.colors.ink3,
-    cursor: isDone ? "default" : "pointer",
-    fontSize: 11,
-    padding: 0,
-  };
-}
-
-function basisStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    backgroundColor: theme.colors.sunk,
-    borderRadius: 12,
-    marginTop: 2,
-    padding: "9px 12px",
-    width: "100%",
-  };
-}
-
-function basisSummaryStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    color: theme.colors.ink2,
-    cursor: "pointer",
-    fontSize: 11,
-    fontWeight: 700,
-  };
-}
-
-const basisBodyStyle: React.CSSProperties = {
-  display: "grid",
-  gap: 10,
-  marginTop: 10,
-};
-
-const basisBlockStyle: React.CSSProperties = {
-  display: "grid",
-  gap: 4,
-};
-
-function basisLabelStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return { color: theme.colors.ink2, fontSize: 11, fontWeight: 700 };
-}
-
-function basisLineStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return { color: theme.colors.ink3, fontSize: 11, fontWeight: 700 };
-}
-
-function basisListStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    color: theme.colors.ink3,
-    display: "grid",
-    fontSize: 11,
-    gap: 4,
-    lineHeight: 1.6,
-    margin: 0,
-    paddingLeft: "1rem",
-  };
 }

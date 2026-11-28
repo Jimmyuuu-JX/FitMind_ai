@@ -30,53 +30,48 @@ export function isAssistantMessageSaveEligible(
   );
 }
 
-export function getAssistantInsightTypeLabel(
-  type: AssistantSavedInsightType | string | undefined,
-): string {
-  switch (type) {
-    case "weekly_report":
-      return "本周训练报告";
-    case "plateau_diagnosis":
-      return "平台期诊断";
-    case "next_week_plan":
-      return "下周训练草案";
-    default:
-      return "训练洞察";
-  }
-}
-
+/**
+ * What 复制 puts on the clipboard for an answer: the answer itself, then its
+ * sources and limits in plain Chinese. Tool names and internal labels stay out.
+ *
+ * @param message - A saveable coach answer
+ * @returns Plain text
+ */
 export function buildAssistantInsightCopyText(
   message: AssistantChatMessage,
 ): string {
-  const sourceLines =
-    message.sources && message.sources.length > 0
-      ? message.sources.map((source) =>
-          source.category
-            ? `- ${source.title} (${source.category})`
-            : `- ${source.title}`,
-        )
-      : ["- 无"];
-  const limitationLines =
-    message.limitations && message.limitations.length > 0
-      ? message.limitations.map((limitation) => `- ${limitation}`)
-      : ["- 无"];
+  const sourceLines = (message.sources ?? []).map(
+    (source) => `参考：${source.title}`,
+  );
+  const limitationLines = message.limitations ?? [];
 
-  return [
-    "FitMind Insight",
-    `类型：${getAssistantInsightTypeLabel(message.intent)}`,
-    "",
-    "总结：",
-    message.text,
-    "",
-    "Evidence:",
-    `- 训练：${message.evidence?.workoutIds.length ?? 0}`,
-    `- 组数：${message.evidence?.setIds.length ?? 0}`,
-    `- 工具：${message.evidence?.toolNames.join("、") || "无"}`,
-    "",
-    "Sources:",
-    ...sourceLines,
-    "",
-    "限制：",
-    ...limitationLines,
-  ].join("\n");
+  return [message.text, ...sourceLines, ...limitationLines]
+    .filter((line) => line.trim().length > 0)
+    .join("\n\n");
+}
+
+/**
+ * Full text of a saved answer: the answer as it was shown, from the stored
+ * snapshot, falling back to the summary for snapshots that lack it.
+ *
+ * @param item - One saved answer
+ * @returns Text to show and copy
+ */
+export function getSavedAnswerText(item: {
+  structured_snapshot: unknown;
+  summary: string;
+}): string {
+  const snapshot = item.structured_snapshot;
+
+  if (
+    typeof snapshot === "object" &&
+    snapshot !== null &&
+    "message_text" in snapshot &&
+    typeof snapshot.message_text === "string" &&
+    snapshot.message_text.trim().length > 0
+  ) {
+    return snapshot.message_text;
+  }
+
+  return item.summary;
 }

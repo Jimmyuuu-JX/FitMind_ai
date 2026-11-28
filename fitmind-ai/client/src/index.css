@@ -134,6 +134,18 @@
   }
 }
 
+/* fm-dot: the coach's three waiting dots light up in turn. */
+@keyframes fmDot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.3;
+  }
+  30% {
+    opacity: 1;
+  }
+}
+
 /* Reduced motion: every animation and transition switches directly. */
 @media (prefers-reduced-motion: reduce) {
   @keyframes fmjelly {
@@ -214,6 +226,13 @@
     from,
     to {
       opacity: 1;
+    }
+  }
+
+  @keyframes fmDot {
+    from,
+    to {
+      opacity: 0.6;
     }
   }
 

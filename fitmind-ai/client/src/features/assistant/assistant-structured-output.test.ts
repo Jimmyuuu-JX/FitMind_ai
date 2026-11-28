@@ -149,7 +149,27 @@ describe("mergeStructuredOutputIntoMessage", () => {
 
     expect(result[0]?.faithfulness?.status).toBe("flagged");
     expect(result[0]?.faithfulness?.unverifiedClaimCount).toBe(2);
+    expect(result[0]?.faithfulness?.unverifiedClaims).toEqual(["999", "42"]);
     expect(result[0]?.faithfulness?.checkedNumbers).toBe(5);
+  });
+
+  it("keeps the medical-boundary marker and nothing else", () => {
+    const messages: AssistantChatMessage[] = [
+      { id: "assistant-1", role: "assistant", text: "回答" },
+      { id: "assistant-2", role: "assistant", text: "回答" },
+    ];
+
+    const marked = mergeStructuredOutputIntoMessage(messages, "assistant-1", {
+      intent: "unsupported",
+      safety: { boundary: "medical_boundary" },
+    });
+    const unknown = mergeStructuredOutputIntoMessage(messages, "assistant-2", {
+      intent: "unsupported",
+      safety: { boundary: "something_else" },
+    });
+
+    expect(marked[0]?.safety).toEqual({ boundary: "medical_boundary" });
+    expect(unknown[1]?.safety).toBeUndefined();
   });
 
   it("ignores an unchecked / unknown faithfulness status", () => {

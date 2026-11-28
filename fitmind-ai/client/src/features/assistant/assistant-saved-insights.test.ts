@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildAssistantInsightCopyText,
+  getSavedAnswerText,
   isAssistantMessageSaveEligible,
 } from "./assistant-saved-insights";
 import type { AssistantChatMessage } from "./assistant-types";
@@ -82,13 +83,28 @@ describe("assistant saved insight helpers", () => {
       ],
     });
 
-    expect(text).toContain("类型：下周训练草案");
-    expect(text).toContain("训练：1");
-    expect(text).toContain("组数：2");
-    expect(text).toContain("Volume Landmarks");
-    expect(text).toContain("Draft only.");
+    expect(text).toBe(
+      [
+        "Keep next week conservative.",
+        "参考：Volume Landmarks",
+        "Draft only.",
+      ].join("\n\n"),
+    );
     expect(text).not.toContain("workout-1");
-    expect(text).not.toContain("set-1");
+    expect(text).not.toContain("get_weekly_training_report");
+    expect(text).not.toMatch(/Evidence|Sources|Insight/);
+  });
+
+  it("shows a saved answer's full text, falling back to its summary", () => {
+    expect(
+      getSavedAnswerText({
+        structured_snapshot: { message_text: "完整回答" },
+        summary: "摘要",
+      }),
+    ).toBe("完整回答");
+    expect(
+      getSavedAnswerText({ structured_snapshot: null, summary: "摘要" }),
+    ).toBe("摘要");
   });
 
   it("refuses to save a message that is still asking for clarification", () => {

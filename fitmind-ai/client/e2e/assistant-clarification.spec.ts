@@ -91,20 +91,21 @@ test("ambiguous exercise offers candidates and answering one resolves it", async
   await page.getByRole("button", { name: "教练", exact: true }).click();
 
   await page.getByRole("textbox").last().fill("卧推最近有没有进步");
-  await page.getByRole("button", { name: "发送追问" }).click();
+  await page.getByRole("button", { name: "发送", exact: true }).click();
   await expect(page.getByText(AMBIGUOUS_ANSWER)).toBeVisible();
 
   // ER-1C: the clarification turn carries empty evidence. It must not render
-  // an Evidence block full of empty bullets.
+  // an evidence line or block for it.
   const emptyBullets = page.locator("li", {
     hasText: /^(工具|训练|组数|规则)：$/,
   });
   await expect(emptyBullets).toHaveCount(0);
+  await expect(page.getByText(/数字已核对|处数字待核/)).toHaveCount(0);
 
-  // ER-1C: a half-answer must not be saveable as an insight.
-  await expect(page.getByRole("button", { name: "☆ 保存为洞察" })).toHaveCount(
-    0,
-  );
+  // ER-1C: a half-answer must not be saveable.
+  await expect(
+    page.getByRole("button", { name: "收藏", exact: true }),
+  ).toHaveCount(0);
 
   // ER-1D: candidates render and answering one continues the turn.
   const candidate = page.getByRole("button", { name: "杠铃卧推" });

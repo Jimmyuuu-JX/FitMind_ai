@@ -3,6 +3,7 @@ import type {
   AssistantClarification,
   AssistantMessageEvidence,
   AssistantMessageFaithfulness,
+  AssistantMessageSafety,
   AssistantMessageSource,
   AssistantPlanDraft,
   AssistantPlanStrategy,
@@ -25,7 +26,16 @@ function normalizeFaithfulness(
     status: faithfulness.status,
     checkedNumbers: faithfulness.checkedNumbers ?? 0,
     unverifiedClaimCount: faithfulness.unverifiedClaims?.length ?? 0,
+    unverifiedClaims: faithfulness.unverifiedClaims ?? [],
   };
+}
+
+function normalizeSafety(
+  output: AssistantStructuredOutput,
+): AssistantMessageSafety | undefined {
+  return output.safety?.boundary === "medical_boundary"
+    ? { boundary: "medical_boundary" }
+    : undefined;
 }
 
 /**
@@ -212,6 +222,7 @@ export function mergeStructuredOutputIntoMessage(
           limitations: output.answer?.limitations ?? [],
           messageId: output.message_id ?? message.messageId,
           plan: normalizePlan(output),
+          safety: normalizeSafety(output),
           sources: normalizeSources(output),
         }
       : message,

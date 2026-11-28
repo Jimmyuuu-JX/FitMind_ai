@@ -1,9 +1,14 @@
 import { useState } from "react";
 
+import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
+import { Icon } from "../../components/Icon";
+import { MOTION } from "../../components/motion";
+import { Pill } from "../../components/Pill";
+import { Skeleton } from "../../components/Skeleton";
 import { useToast } from "../../components/ToastProvider";
 import { useTheme } from "../../theme/ThemeContext";
-import { getToneColors, type SemanticTone } from "../../theme/tokens";
+import { NUMERIC, TYPE, type SemanticTone } from "../../theme/tokens";
 import type {
   PlanAdherence,
   PlanAdherenceExercise,
@@ -21,6 +26,8 @@ export interface AssistantCurrentPlanCardProps {
   status: CurrentPlanStatus;
   isMutating: boolean;
   actionError: string | null;
+  /** During a conversation the card folds into one tappable line. */
+  isCompact?: boolean | undefined;
   onAbandon: () => Promise<boolean>;
   onArchive: () => Promise<boolean>;
   onRefresh: () => Promise<boolean>;
@@ -38,12 +45,14 @@ const STATUS_TONE: Record<PlanAdherenceStatus, SemanticTone> = {
   missed: "neutral",
 };
 
+type ThemeValue = ReturnType<typeof useTheme>["theme"];
+
 /**
- * Persistent weekly-plan card at the top of the assistant page: the active plan
- * plus planned-vs-performed adherence.
+ * The weekly plan card at the top of the coach page (docs/UI_SPEC.md 4.6.4):
+ * the active plan and how much of it the real workouts have covered.
  *
- * The design keeps the card collapsed to its one-line summary and puts the
- * exercise rows behind 展开, so the page can open on the insight cards.
+ * During a conversation it folds into one line, 「本周计划 · 已练 3/5」, that
+ * opens the full card in place.
  *
  * @param props - The current plan, load status, and archive/abandon actions
  * @returns The plan card (with loading / empty / error states)
@@ -53,11 +62,16 @@ export function AssistantCurrentPlanCard(props: AssistantCurrentPlanCardProps) {
   const { showToast } = useToast();
   const { plan, status } = props;
   const [isExpanded, setIsExpanded] = useState(false);
+  const [isUnfolded, setIsUnfolded] = useState(false);
 
   if (status === "loading" && !plan) {
     return (
       <Card>
-        <p style={mutedStyle(theme)}>正在加载本周计划…</p>
+        <div style={bodyStyle}>
+          <p style={captionStyle(theme)}>正在加载本周计划…</p>
+          <Skeleton height={20} width="60%" />
+          <Skeleton height={14} />
+        </div>
       </Card>
     );
   }
@@ -66,65 +80,178 @@ export function AssistantCurrentPlanCard(props: AssistantCurrentPlanCardProps) {
     return (
       <Card>
         <div style={bodyStyle}>
-          <p style={errorStyle(theme)}>
-            {props.actionError ?? "本周计划加载失败，可稍后重试。"}
+          <p style={{ ...captionStyle(theme), color: theme.colors.danger }}>
+            {props.actionError ?? "本周计划没加载出来，你的训练记录都还在。"}
           </p>
-          <button
+          <Button
             onClick={() => void props.onRefresh()}
-            style={retryButtonStyle(theme)}
-            type="button"
+            style={{ justifySelf: "start", marginLeft: -16 }}
+            variant="text"
           >
             重试加载本周计划
-          </button>
+          </Button>
         </div>
       </Card>
     );
   }
 
-  if (!plan) {
-    return (
-      <Card>
-        <div style={bodyStyle}>
-          <h3 style={titleStyle}>本周计划</h3>
-          <p style={mutedStyle(theme)}>
-            还没有本周计划。让助手生成下周训练草案后，点草案上的「设为本周计划」，这里就会显示目标动作和完成进度。
-          </p>
-        </div>
-      </Card>
-    );
-  }
-
-  const adherence: PlanAdherence = plan.adherence ?? EMPTY_PLAN_ADHERENCE;
-  const setAdherencePct = Math.round(adherence.set_adherence_ratio * 100);
+  const adherence: PlanAdherence = plan?.adherence ?? EMPTY_PLAN_ADHERENCE;
   const isExpired =
+    plan !== null &&
     classifyPlanLifecycle({
       endDate: plan.endDate,
       today: getLocalPlanToday(),
     }) === "expired";
-  const expiredTone = getToneColors(theme, "warning");
+  const title = isExpired ? "计划回顾" : "本周计划";
+
+  if (props.isCompact && !isUnfolded) {
+    return (
+      <button
+        aria-expanded={false}
+        onClick={() => setIsUnfolded(true)}
+        style={foldedRowStyle(theme)}
+        type="button"
+      >
+        <span style={{ ...TYPE.body, fontWeight: 600 }}>
+          {title}
+          <span
+            style={{ color: theme.colors.ink3, fontWeight: 400, ...NUMERIC }}
+          >
+            {plan
+              ? ` · 已练 ${adherence.trained_exercise_count}/${adherence.planned_exercise_count}`
+              : " · 还没有"}
+          </span>
+        </span>
+        <span style={{ color: theme.colors.ink4, display: "inline-flex" }}>
+          <Icon name="chevron-down" size={16} />
+        </span>
+      </button>
+    );
+  }
+
+  const foldButton = props.isCompact ? (
+    <Button
+      aria-expanded
+      disabled={props.isMutating}
+      onClick={() => setIsUnfolded(false)}
+      variant="text"
+    >
+      收起本周计划
+    </Button>
+  ) : null;
+
+  if (!plan) {
+    return (
+      <div style={unfoldStyle(props.isCompact)}>
+        <Card>
+          <div style={bodyStyle}>
+            <h3 style={titleStyle(theme)}>本周计划</h3>
+            <p style={captionStyle(theme)}>
+              还没有本周计划。问教练排一个，点草案上的「设为本周计划」就会出现在这里。
+            </p>
+            {foldButton}
+          </div>
+        </Card>
+      </div>
+    );
+  }
+
+  const setAdherencePct = Math.round(adherence.set_adherence_ratio * 100);
 
   return (
-    <Card>
-      <div style={bodyStyle}>
-        <div style={headerRowStyle}>
-          <div style={titleRowStyle}>
-            <h3 style={titleStyle}>{isExpired ? "计划回顾" : "本周计划"}</h3>
-            {isExpired ? (
-              <span
-                style={{
-                  ...statusChipStyle,
-                  backgroundColor: expiredTone.background,
-                  borderColor: expiredTone.border,
-                  color: expiredTone.text,
-                }}
-              >
-                已过期
-              </span>
-            ) : null}
+    <div style={unfoldStyle(props.isCompact)}>
+      <Card>
+        <div style={bodyStyle}>
+          <div style={headerRowStyle}>
+            <div style={titleRowStyle}>
+              <h3 style={titleStyle(theme)}>{title}</h3>
+              {isExpired ? <Pill tone="warning">已过期</Pill> : null}
+            </div>
           </div>
+
+          <span style={{ ...captionStyle(theme), ...NUMERIC }}>
+            {formatPlanDate(plan.startDate)} ~ {formatPlanDate(plan.endDate)} ·
+            已练 {adherence.trained_exercise_count}/
+            {adherence.planned_exercise_count} 个动作 · 组数完成{" "}
+            {setAdherencePct}%
+          </span>
+
+          <div
+            aria-hidden="true"
+            style={{
+              backgroundColor: theme.colors.sunk,
+              borderRadius: theme.radius.full,
+              height: 6,
+              overflow: "hidden",
+            }}
+          >
+            <div
+              style={{
+                backgroundColor: theme.colors.primary,
+                height: "100%",
+                transition: `width ${MOTION.quickMs}ms ${MOTION.standard}`,
+                width: `${Math.min(100, Math.max(0, setAdherencePct))}%`,
+              }}
+            />
+          </div>
+
+          {isExpanded ? (
+            <div
+              style={{
+                animation: `fmViewIn ${MOTION.quickMs}ms ${MOTION.standard} both`,
+                display: "grid",
+                gap: 12,
+              }}
+            >
+              {plan.plan.sessions && plan.plan.sessions.length > 0 ? (
+                plan.plan.sessions.map((session) => (
+                  <section key={session.session_index} style={listStyle}>
+                    <span style={captionStyle(theme)}>
+                      {session.title} · 约 {session.estimated_duration_minutes}{" "}
+                      分钟
+                    </span>
+                    {session.exercises.map((plannedExercise, index) => {
+                      const exerciseAdherence = adherence.exercises.find(
+                        (item) =>
+                          item.exercise_name.trim().toLowerCase() ===
+                          plannedExercise.exercise_name.trim().toLowerCase(),
+                      );
+                      return exerciseAdherence ? (
+                        <PlanAdherenceRow
+                          exercise={exerciseAdherence}
+                          key={`${plannedExercise.exercise_name}-${index}`}
+                        />
+                      ) : null;
+                    })}
+                  </section>
+                ))
+              ) : (
+                <div style={listStyle}>
+                  {adherence.exercises.map((exercise, index) => (
+                    <PlanAdherenceRow
+                      exercise={exercise}
+                      key={`${exercise.exercise_name}-${index}`}
+                    />
+                  ))}
+                </div>
+              )}
+              {adherence.extra_exercise_count > 0 ? (
+                <span style={captionStyle(theme)}>
+                  另有 {adherence.extra_exercise_count} 个计划外动作也练了。
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+
+          {props.actionError ? (
+            <p style={{ ...captionStyle(theme), color: theme.colors.danger }}>
+              {props.actionError}
+            </p>
+          ) : null}
+
           <div style={actionRowStyle}>
             {isExpired ? (
-              <button
+              <Button
                 disabled={props.isMutating}
                 onClick={() => {
                   void props.onArchive().then((didArchive) => {
@@ -135,13 +262,19 @@ export function AssistantCurrentPlanCard(props: AssistantCurrentPlanCardProps) {
                     );
                   });
                 }}
-                style={archiveButtonStyle(theme, props.isMutating)}
-                type="button"
+                variant="secondary"
               >
                 归档
-              </button>
+              </Button>
             ) : null}
-            <button
+            <Button
+              disabled={props.isMutating}
+              onClick={() => setIsExpanded((currentValue) => !currentValue)}
+              variant="text"
+            >
+              {isExpanded ? "收起" : "展开"}
+            </Button>
+            <Button
               disabled={props.isMutating}
               onClick={() => {
                 void props.onAbandon().then((didAbandon) => {
@@ -154,84 +287,15 @@ export function AssistantCurrentPlanCard(props: AssistantCurrentPlanCardProps) {
                   );
                 });
               }}
-              style={abandonButtonStyle(theme, props.isMutating)}
-              type="button"
+              variant="danger"
             >
               放弃计划
-            </button>
-            <button
-              disabled={props.isMutating}
-              onClick={() => setIsExpanded((currentValue) => !currentValue)}
-              style={toggleButtonStyle(theme, props.isMutating)}
-              type="button"
-            >
-              {isExpanded ? "收起" : "展开"}
-            </button>
+            </Button>
+            {foldButton}
           </div>
         </div>
-
-        <span style={metaStyle(theme)}>
-          {plan.startDate} ~ {plan.endDate} · 动作{" "}
-          {adherence.trained_exercise_count}/{adherence.planned_exercise_count}{" "}
-          已练 · 组数依从 {setAdherencePct}%
-        </span>
-
-        {isExpanded ? (
-          <>
-            {plan.plan.sessions && plan.plan.sessions.length > 0 ? (
-              <div style={sessionListStyle}>
-                {plan.plan.sessions.map((session) => (
-                  <section
-                    key={session.session_index}
-                    style={sessionStyle(theme)}
-                  >
-                    <div style={sessionHeaderStyle}>
-                      <strong>{session.title}</strong>
-                      <span style={metaStyle(theme)}>
-                        约 {session.estimated_duration_minutes} 分钟
-                      </span>
-                    </div>
-                    <div style={listStyle}>
-                      {session.exercises.map((plannedExercise, index) => {
-                        const exerciseAdherence = adherence.exercises.find(
-                          (item) =>
-                            item.exercise_name.trim().toLowerCase() ===
-                            plannedExercise.exercise_name.trim().toLowerCase(),
-                        );
-                        return exerciseAdherence ? (
-                          <PlanAdherenceRow
-                            exercise={exerciseAdherence}
-                            key={`${plannedExercise.exercise_name}-${index}`}
-                          />
-                        ) : null;
-                      })}
-                    </div>
-                  </section>
-                ))}
-              </div>
-            ) : (
-              <div style={listStyle}>
-                {adherence.exercises.map((exercise, index) => (
-                  <PlanAdherenceRow
-                    exercise={exercise}
-                    key={`${exercise.exercise_name}-${index}`}
-                  />
-                ))}
-              </div>
-            )}
-            {adherence.extra_exercise_count > 0 ? (
-              <span style={metaStyle(theme)}>
-                另有 {adherence.extra_exercise_count} 个计划外动作也练了。
-              </span>
-            ) : null}
-          </>
-        ) : null}
-
-        {props.actionError ? (
-          <p style={errorStyle(theme)}>{props.actionError}</p>
-        ) : null}
-      </div>
-    </Card>
+      </Card>
+    </div>
   );
 }
 
@@ -244,45 +308,58 @@ const EMPTY_PLAN_ADHERENCE: PlanAdherence = {
   exercises: [],
 };
 
-function retryButtonStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    background: "transparent",
-    border: `1px solid ${theme.colors.lineStrong}`,
-    borderRadius: 8,
-    color: theme.colors.primary,
-    cursor: "pointer",
-    fontSize: 11,
-    fontWeight: 700,
-    justifySelf: "start",
-    padding: "6px 10px",
-  };
+/**
+ * 11月24日 from the plan's date-only `YYYY-MM-DD`, without going through
+ * `Date`, so no time zone can shift it.
+ */
+function formatPlanDate(dateKey: string): string {
+  const [, month, day] = dateKey.split("-");
+
+  return month && day ? `${Number(month)}月${Number(day)}日` : dateKey;
 }
 
 function PlanAdherenceRow(props: { exercise: PlanAdherenceExercise }) {
   const { theme } = useTheme();
   const { exercise } = props;
-  const tone = getToneColors(theme, STATUS_TONE[exercise.status]);
 
   return (
-    <div style={rowStyle(theme)}>
-      <span style={exerciseNameStyle(theme)}>{exercise.exercise_name}</span>
-      <div style={rowMetaStyle}>
-        <span
-          style={{
-            ...statusChipStyle,
-            backgroundColor: tone.background,
-            borderColor: tone.border,
-            color: tone.text,
-          }}
-        >
+    <div
+      style={{
+        alignItems: "center",
+        borderTop: `1px solid ${theme.colors.line}`,
+        display: "flex",
+        gap: 8,
+        justifyContent: "space-between",
+        minHeight: 44,
+      }}
+    >
+      <span
+        style={{
+          color: theme.colors.ink,
+          ...TYPE.body,
+          minWidth: 0,
+          overflow: "hidden",
+          textOverflow: "ellipsis",
+          whiteSpace: "nowrap",
+        }}
+      >
+        {exercise.exercise_name}
+      </span>
+      <span
+        style={{
+          alignItems: "center",
+          display: "flex",
+          flex: "0 0 auto",
+          gap: 8,
+        }}
+      >
+        <Pill tone={STATUS_TONE[exercise.status]}>
           {STATUS_LABEL[exercise.status]}
-        </span>
-        <span style={setsStyle(theme)}>
+        </Pill>
+        <span style={{ color: theme.colors.ink2, ...TYPE.caption, ...NUMERIC }}>
           {exercise.performed_sets}/{exercise.planned_sets} 组
         </span>
-      </div>
+      </span>
     </div>
   );
 }
@@ -292,30 +369,8 @@ const bodyStyle: React.CSSProperties = {
   gap: 12,
 };
 
-const sessionListStyle: React.CSSProperties = {
-  display: "grid",
-  gap: 8,
-};
-
-function sessionStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    border: `1px solid ${theme.colors.line}`,
-    borderRadius: 10,
-    overflow: "hidden",
-  };
-}
-
-const sessionHeaderStyle: React.CSSProperties = {
-  alignItems: "center",
-  display: "flex",
-  justifyContent: "space-between",
-  padding: "8px 10px",
-};
-
 const headerRowStyle: React.CSSProperties = {
-  alignItems: "flex-start",
+  alignItems: "center",
   display: "flex",
   gap: 8,
   justifyContent: "space-between",
@@ -325,161 +380,50 @@ const titleRowStyle: React.CSSProperties = {
   alignItems: "center",
   display: "flex",
   flexWrap: "wrap",
-  gap: 6,
+  gap: 8,
   minWidth: 0,
 };
 
-const titleStyle: React.CSSProperties = {
-  fontSize: 15,
-  fontWeight: 700,
-  letterSpacing: "-0.2px",
-  margin: 0,
-};
-
 const actionRowStyle: React.CSSProperties = {
+  alignItems: "center",
   display: "flex",
-  flex: "0 0 auto",
   flexWrap: "wrap",
-  gap: 6,
-  justifyContent: "flex-end",
+  gap: 4,
+  marginLeft: -16,
 };
-
-function archiveButtonStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-  disabled: boolean,
-): React.CSSProperties {
-  return {
-    backgroundColor: theme.colors.primary,
-    border: 0,
-    borderRadius: 8,
-    color: theme.colors.onPrimary,
-    cursor: disabled ? "not-allowed" : "pointer",
-    fontSize: 11,
-    fontWeight: 700,
-    opacity: disabled ? 0.5 : 1,
-    padding: "5px 10px",
-  };
-}
-
-function abandonButtonStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-  disabled: boolean,
-): React.CSSProperties {
-  return {
-    background: "transparent",
-    border: `1px solid ${theme.colors.lineStrong}`,
-    borderRadius: 8,
-    color: theme.colors.ink2,
-    cursor: disabled ? "not-allowed" : "pointer",
-    fontSize: 11,
-    opacity: disabled ? 0.5 : 1,
-    padding: "5px 10px",
-  };
-}
-
-function toggleButtonStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-  disabled: boolean,
-): React.CSSProperties {
-  return {
-    backgroundColor: theme.colors.sunk,
-    border: `1px solid ${theme.colors.line}`,
-    borderRadius: 8,
-    color: theme.colors.primary,
-    cursor: disabled ? "not-allowed" : "pointer",
-    fontSize: 11,
-    fontWeight: 700,
-    opacity: disabled ? 0.5 : 1,
-    padding: "5px 10px",
-  };
-}
-
-function metaStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    color: theme.colors.ink3,
-    fontSize: 11,
-    lineHeight: 1.6,
-  };
-}
 
 const listStyle: React.CSSProperties = {
   display: "grid",
-  gap: 6,
+  gap: 4,
 };
 
-function rowStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
+function titleStyle(theme: ThemeValue): React.CSSProperties {
+  return { color: theme.colors.ink, ...TYPE.heading, margin: 0 };
+}
+
+function captionStyle(theme: ThemeValue): React.CSSProperties {
+  return { color: theme.colors.ink3, ...TYPE.caption, margin: 0 };
+}
+
+function foldedRowStyle(theme: ThemeValue): React.CSSProperties {
   return {
     alignItems: "center",
-    backgroundColor: theme.colors.sunk,
-    borderRadius: 12,
-    display: "flex",
-    gap: 8,
-    justifyContent: "space-between",
-    padding: "11px 13px",
-  };
-}
-
-const rowMetaStyle: React.CSSProperties = {
-  alignItems: "center",
-  display: "flex",
-  flex: "0 0 auto",
-  gap: 8,
-};
-
-function exerciseNameStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
+    backgroundColor: theme.colors.card,
+    border: `1px solid ${theme.colors.line}`,
+    borderRadius: theme.radius.card,
     color: theme.colors.ink,
-    fontSize: 13,
-    fontWeight: 600,
-    letterSpacing: "-0.1px",
-    minWidth: 0,
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
+    cursor: "pointer",
+    display: "flex",
+    justifyContent: "space-between",
+    minHeight: 48,
+    padding: "0 16px",
+    textAlign: "left",
+    width: "100%",
   };
 }
 
-const statusChipStyle: React.CSSProperties = {
-  border: "1px solid",
-  borderRadius: 6,
-  fontSize: 10,
-  fontWeight: 700,
-  padding: "3px 8px",
-};
-
-function setsStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    color: theme.colors.ink2,
-    fontSize: 12,
-    fontVariantNumeric: "tabular-nums",
-  };
-}
-
-function mutedStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    color: theme.colors.ink2,
-    fontSize: 12,
-    lineHeight: 1.6,
-    margin: 0,
-  };
-}
-
-function errorStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    color: theme.colors.danger,
-    fontSize: 12,
-    margin: 0,
-  };
+function unfoldStyle(isCompact: boolean | undefined): React.CSSProperties {
+  return isCompact
+    ? { animation: `fmViewIn ${MOTION.quickMs}ms ${MOTION.standard} both` }
+    : {};
 }

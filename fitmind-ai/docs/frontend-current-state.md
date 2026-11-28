@@ -36,8 +36,8 @@
 
 **联动**
 
-- 创建 / 删除训练后必须刷新：训练列表、训练汇总、分析页（`analysisRefreshSignal`）、助手（`assistantRefreshSignal`）。
-- 分析页选中的动作必须继续驱动助手的动作相关 quick prompt（`selectedProgressExerciseId`）。
+- 创建 / 删除训练后必须刷新：训练列表、训练汇总、分析页（`analysisRefreshSignal`）；创建训练后还要刷新本周计划（`currentPlan.refresh()`），教练页与今天页的本周计划卡读的是同一份。教练页没有其他随训练变动的数据，回答的依据在展开时按需读取。
+- 分析页选中的动作必须继续驱动教练页的动作相关建议问题（`selectedProgressExerciseId`）。
 
 **诚实性**（与 `ai-decisions.md` 的 D 系列同源，违反即为缺陷）
 

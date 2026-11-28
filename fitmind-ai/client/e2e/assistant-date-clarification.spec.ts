@@ -64,7 +64,7 @@ test("two named periods ask, and the tapped one resumes as an explicit window", 
   await page.goto("/");
   await page.getByRole("button", { name: "教练", exact: true }).click();
   await page.getByRole("textbox").last().fill("本周和上周分别练了多少");
-  await page.getByRole("button", { name: "发送追问" }).click();
+  await page.getByRole("button", { name: "发送", exact: true }).click();
   await expect(page.getByText(AMBIGUOUS)).toBeVisible();
 
   // ER-2C: the first turn carries no window; the server resolves it.

@@ -1,0 +1,208 @@
+import { describe, expect, it } from "vitest";
+
+import type { WorkoutDetailDto } from "../../../../shared/src/training";
+import {
+  buildEvidenceSourceLine,
+  buildEvidenceWorkoutRows,
+  formatUnverifiedClaimsLine,
+  getCitedExerciseIds,
+  getEvidencePill,
+} from "./assistant-evidence";
+import type { AssistantChatMessage } from "./assistant-types";
+
+const BENCH = "ex-bench";
+const ROW = "ex-row";
+const names = new Map([
+  [BENCH, "杠铃卧推"],
+  [ROW, "杠铃划船"],
+]);
+
+function set(
+  id: string,
+  exerciseId: string,
+  setIndex: number,
+  weightKg: number,
+  reps: number,
+) {
+  return {
+    created_at: "2026-11-22T10:00:00.000Z",
+    exercise_id: exerciseId,
+    id,
+    is_warmup: false,
+    notes: null,
+    reps,
+    rpe: null,
+    set_index: setIndex,
+    weight_kg: weightKg,
+  };
+}
+
+function workout(
+  id: string,
+  performedAt: string,
+  sets: WorkoutDetailDto["sets"],
+): WorkoutDetailDto {
+  return {
+    duration_minutes: 60,
+    ended_at: null,
+    id,
+    notes: null,
+    performed_at: performedAt,
+    sets,
+    started_at: null,
+  };
+}
+
+function answer(patch: Partial<AssistantChatMessage>): AssistantChatMessage {
+  return { id: "a1", role: "assistant", text: "回答", ...patch };
+}
+
+const evidence = (workoutIds: string[]) => ({
+  calculationRules: ["rule"],
+  setIds: [],
+  toolNames: ["get_exercise_progress"],
+  workoutIds,
+});
+
+describe("getEvidencePill", () => {
+  it("counts distinct workouts on a verified answer", () => {
+    expect(
+      getEvidencePill(
+        answer({
+          evidence: evidence(["w1", "w2", "w1"]),
+          faithfulness: {
+            checkedNumbers: 2,
+            status: "verified",
+            unverifiedClaimCount: 0,
+            unverifiedClaims: [],
+          },
+        }),
+      ),
+    ).toEqual({
+      isExpandable: true,
+      label: "数字已核对 · 依据 2 次训练",
+      tone: "success",
+    });
+  });
+
+  it("falls back to knowledge sources, then to a plain label", () => {
+    const verified = {
+      checkedNumbers: 0,
+      status: "verified" as const,
+      unverifiedClaimCount: 0,
+      unverifiedClaims: [],
+    };
+    const source = {
+      category: "c",
+      chunkText: "",
+      id: "s1",
+      sourceType: "t",
+      tags: [],
+      title: "渐进超负荷",
+    };
+
+    expect(
+      getEvidencePill(
+        answer({ faithfulness: verified, sources: [source, source] }),
+      )?.label,
+    ).toBe("数字已核对 · 参考 2 篇资料");
+    expect(getEvidencePill(answer({ faithfulness: verified }))).toEqual({
+      isExpandable: false,
+      label: "数字已核对",
+      tone: "success",
+    });
+  });
+
+  it("counts the unmatched numbers on a flagged answer", () => {
+    expect(
+      getEvidencePill(
+        answer({
+          evidence: evidence(["w1"]),
+          faithfulness: {
+            checkedNumbers: 4,
+            status: "flagged",
+            unverifiedClaimCount: 2,
+            unverifiedClaims: ["92.5", "3"],
+          },
+        }),
+      ),
+    ).toEqual({
+      isExpandable: true,
+      label: "有 2 处数字待核",
+      tone: "warning",
+    });
+  });
+
+  it("shows nothing without a check result or on a safety answer", () => {
+    expect(getEvidencePill(answer({ evidence: evidence(["w1"]) }))).toBeNull();
+    expect(
+      getEvidencePill(
+        answer({
+          faithfulness: {
+            checkedNumbers: 0,
+            status: "verified",
+            unverifiedClaimCount: 0,
+            unverifiedClaims: [],
+          },
+          safety: { boundary: "medical_boundary" },
+        }),
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("evidence rows", () => {
+  const workouts = [
+    workout("w-old", "2026-10-25T10:00:00.000Z", [
+      set("s1", BENCH, 1, 70, 5),
+      set("s2", BENCH, 2, 70, 5),
+    ]),
+    workout("w-new", "2026-11-22T10:00:00.000Z", [
+      set("s3", BENCH, 1, 77.5, 5),
+      set("s4", BENCH, 2, 77.5, 5),
+      set("s5", BENCH, 3, 75, 6),
+      set("s6", ROW, 1, 60, 8),
+      set("s7", ROW, 2, 60, 8),
+    ]),
+    workout("w-uncited", "2026-11-01T10:00:00.000Z", [
+      set("s8", ROW, 1, 55, 8),
+      set("s9", ROW, 2, 55, 8),
+      set("s10", ROW, 3, 55, 8),
+    ]),
+  ];
+  const cited = ["s1", "s2", "s3", "s4", "s5", "s6"];
+
+  it("lists cited sets per exercise, newest workout first", () => {
+    expect(buildEvidenceWorkoutRows(workouts, cited, names)).toEqual([
+      {
+        dateLabel: "11月22日",
+        lines: ["杠铃卧推 77.5 kg × 5 · 2 组，75 kg × 6", "杠铃划船 60 kg × 8"],
+        workoutId: "w-new",
+      },
+      { dateLabel: "11月1日", lines: ["3 组"], workoutId: "w-uncited" },
+      {
+        dateLabel: "10月25日",
+        lines: ["杠铃卧推 70 kg × 5 · 2 组"],
+        workoutId: "w-old",
+      },
+    ]);
+  });
+
+  it("names the exercises, the date span, and the workout count", () => {
+    expect(buildEvidenceSourceLine(workouts, cited, names)).toBe(
+      "来源：杠铃卧推、杠铃划船 · 10月25日–11月22日 · 3 次训练",
+    );
+    expect(buildEvidenceSourceLine([], cited, names)).toBeNull();
+  });
+
+  it("asks for names of cited exercises only", () => {
+    expect(getCitedExerciseIds(workouts, ["s1", "s6"])).toEqual([BENCH, ROW]);
+  });
+
+  it("lists the unmatched numbers", () => {
+    expect(formatUnverifiedClaimsLine(["92.5", "3"])).toBe(
+      "这几个数字没在你的记录里对上：92.5、3",
+    );
+    expect(formatUnverifiedClaimsLine([])).toBeNull();
+  });
+});

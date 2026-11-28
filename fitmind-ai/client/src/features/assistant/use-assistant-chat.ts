@@ -24,6 +24,14 @@ import type {
   AssistantStructuredOutput,
 } from "./assistant-types";
 
+/**
+ * What the page shows at an answer that stopped before it finished: a dropped
+ * stream, a server error event, a stop, or any failure without a more specific
+ * message. The server's own messages are developer English, so they never
+ * reach the page.
+ */
+export const UNFINISHED_ANSWER_MESSAGE = "这次没答完";
+
 export interface UseAssistantChatResult {
   abort: () => void;
   activeToolCall: AssistantActiveToolCall | null;
@@ -156,10 +164,11 @@ export function useAssistantChat(
 
   async function sendMessage(
     payload: AssistantChatRequestPayload,
+    options: { isRetry?: boolean | undefined } = {},
   ): Promise<void> {
     if (!token) {
       setStatus("error");
-      setErrorMessage("请先登录后再使用训练助手。");
+      setErrorMessage("请先登录再提问。");
       return;
     }
 
@@ -167,7 +176,7 @@ export function useAssistantChat(
 
     if (trimmedMessage.length === 0) {
       setStatus("error");
-      setErrorMessage("请输入想追问的内容。");
+      setErrorMessage("先写下想问的问题。");
       return;
     }
 
@@ -193,12 +202,18 @@ export function useAssistantChat(
     setIsStreaming(true);
     setStatus("thinking");
     setMessages((currentMessages) => [
-      ...currentMessages,
-      {
-        id: userMessageId,
-        role: "user",
-        text: trimmedMessage,
-      },
+      ...(options.isRetry
+        ? withoutUnfinishedAnswer(currentMessages)
+        : currentMessages),
+      ...(options.isRetry && endsWithUnfinishedAnswer(currentMessages)
+        ? []
+        : [
+            {
+              id: userMessageId,
+              role: "user" as const,
+              text: trimmedMessage,
+            },
+          ]),
       {
         id: assistantMessageId,
         role: "assistant",
@@ -244,7 +259,7 @@ export function useAssistantChat(
         }
 
         setStatus("error");
-        setErrorMessage(error.message);
+        setErrorMessage(UNFINISHED_ANSWER_MESSAGE);
         finalizeAssistantMessage(assistantMessageId);
         return;
       }
@@ -260,10 +275,15 @@ export function useAssistantChat(
       return;
     }
 
-    await sendMessage({
-      ...lastSubmittedPayload,
-      session_id: sessionId ?? lastSubmittedPayload.session_id,
-    });
+    // The question is already on screen: the new answer replaces the
+    // unfinished one under it instead of adding the question again.
+    await sendMessage(
+      {
+        ...lastSubmittedPayload,
+        session_id: sessionId ?? lastSubmittedPayload.session_id,
+      },
+      { isRetry: true },
+    );
   }
 
   function abort(): void {
@@ -435,7 +455,7 @@ export function useAssistantChat(
     if (event.type === "error") {
       setIsStreaming(false);
       setStatus("error");
-      setErrorMessage(event.message);
+      setErrorMessage(UNFINISHED_ANSWER_MESSAGE);
       setActiveToolCall((currentValue) =>
         currentValue?.status === "running" ? null : currentValue,
       );
@@ -460,6 +480,26 @@ export function useAssistantChat(
       ),
     );
   }
+}
+
+/**
+ * Whether the thread ends in an answer that is no longer streaming, i.e. the
+ * one a retry replaces.
+ */
+function endsWithUnfinishedAnswer(messages: AssistantChatMessage[]): boolean {
+  const lastMessage = messages.at(-1);
+
+  return lastMessage?.role === "assistant" && !lastMessage.isStreaming;
+}
+
+/**
+ * Drops the unfinished answer a retry replaces. The partial text it showed is
+ * discarded rather than kept beside the new answer, so the two never mix.
+ */
+function withoutUnfinishedAnswer(
+  messages: AssistantChatMessage[],
+): AssistantChatMessage[] {
+  return endsWithUnfinishedAnswer(messages) ? messages.slice(0, -1) : messages;
 }
 
 function upsertAgentStep(
@@ -574,22 +614,16 @@ function getReadableErrorMessage(error: unknown): string {
       const retryAfter = readRetryAfterSeconds(error.details);
 
       return retryAfter
-        ? `AI 请求太频繁了，请约 ${retryAfter} 秒后再试。`
-        : "AI 请求太频繁了，请稍等片刻再试。";
+        ? `问得有点快，约 ${retryAfter} 秒后再试。`
+        : "问得有点快，稍等片刻再试。";
     }
 
     if (error.code === "AI_QUOTA_EXCEEDED") {
-      return "今天的 AI 使用次数已用完，明天再来吧。";
+      return "今天的提问次数用完了，明天再来。";
     }
-
-    return error.message;
   }
 
-  if (error instanceof Error && error.message) {
-    return error.message;
-  }
-
-  return "Assistant chat is unavailable right now.";
+  return UNFINISHED_ANSWER_MESSAGE;
 }
 
 function readRetryAfterSeconds(

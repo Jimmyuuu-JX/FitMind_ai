@@ -1,12 +1,15 @@
-import { StateNotice } from "../../components/StateNotice";
 import type { AssistantClarificationChoice } from "./assistant-request-payload";
 import type {
   AssistantChatMessage,
   AssistantPlanDraft,
 } from "./assistant-types";
 import { AssistantMessageBubble } from "./AssistantMessageBubble";
+import type { UseEvidenceDetailsResult } from "./use-evidence-details";
 
 export interface AssistantMessageListProps {
+  evidence: UseEvidenceDetailsResult;
+  /** The answer that stopped before it finished, with what to say there. */
+  failure?: { messageId: string; text: string } | null | undefined;
   isMessageSaved?: ((message: AssistantChatMessage) => boolean) | undefined;
   isMessageSaving?: ((message: AssistantChatMessage) => boolean) | undefined;
   isPlanAccepting?: ((message: AssistantChatMessage) => boolean) | undefined;
@@ -19,44 +22,51 @@ export interface AssistantMessageListProps {
   onClarificationChoice?:
     | ((choice: AssistantClarificationChoice) => void)
     | undefined;
-  onCopyInsight?: ((message: AssistantChatMessage) => void) | undefined;
-  onSaveInsight?: ((message: AssistantChatMessage) => void) | undefined;
+  onCopy?: ((message: AssistantChatMessage) => void) | undefined;
+  onRetry?: (() => void) | undefined;
+  onSave?: ((message: AssistantChatMessage) => void) | undefined;
+  /** What the waiting dots say, from the live stream state. */
+  waitingLabel: string | null;
 }
 
+/**
+ * The conversation thread, straight on the page background.
+ *
+ * @param props - Messages plus per-message evidence, save and plan state
+ * @returns Thread element
+ */
 export function AssistantMessageList(props: AssistantMessageListProps) {
-  if (props.messages.length === 0) {
-    return (
-      <StateNotice
-        description="可以先看上面的训练洞察，再继续追问判断依据、今天适合练什么，或某个动作有没有进步。"
-        icon="bot"
-        title="从一个训练追问开始"
-      />
-    );
-  }
-
   return (
-    <div style={listStyle}>
-      {props.messages.map((message) => (
-        <AssistantMessageBubble
-          isPlanAccepted={props.isPlanAccepted?.(message)}
-          isPlanAccepting={props.isPlanAccepting?.(message)}
-          isSaved={props.isMessageSaved?.(message)}
-          isSaving={props.isMessageSaving?.(message)}
-          isSending={props.isSending}
-          key={message.id}
-          message={message}
-          onAcceptPlan={props.onAcceptPlan}
-          onClarificationChoice={props.onClarificationChoice}
-          onCopyInsight={props.onCopyInsight}
-          onSaveInsight={props.onSaveInsight}
-        />
-      ))}
+    <div aria-label="对话" role="log" style={listStyle}>
+      {props.messages.map((message) => {
+        const isFailed = props.failure?.messageId === message.id;
+
+        return (
+          <AssistantMessageBubble
+            evidence={props.evidence}
+            failureText={isFailed ? props.failure?.text : null}
+            isPlanAccepted={props.isPlanAccepted?.(message)}
+            isPlanAccepting={props.isPlanAccepting?.(message)}
+            isSaved={props.isMessageSaved?.(message)}
+            isSaving={props.isMessageSaving?.(message)}
+            isSending={props.isSending}
+            key={message.id}
+            message={message}
+            onAcceptPlan={props.onAcceptPlan}
+            onClarificationChoice={props.onClarificationChoice}
+            onCopy={props.onCopy}
+            onRetry={isFailed ? props.onRetry : undefined}
+            onSave={props.onSave}
+            waitingLabel={props.waitingLabel}
+          />
+        );
+      })}
     </div>
   );
 }
 
-/** Design: the thread sits directly on the page, gap 8 between bubbles. */
+/** Answers carry more below them than bubbles do, so the thread breathes. */
 const listStyle: React.CSSProperties = {
   display: "grid",
-  gap: 8,
+  gap: 20,
 };
