@@ -53,7 +53,7 @@ routes 只挂载；controllers 处理 HTTP 参数、调用 service、映射响�
 
 训练汇总、动作进展与估算 1RM、肌群负荷（按动作—肌群贡献权重分摊）、周报、计划依从度等都在 `services/training` 与对应 repository 中用代码计算。口径见 [`calculation-layer.md`](./calculation-layer.md)。这是教练回答中所有数字的唯一来源。
 
-### 3.3 教练的一轮请求（旧流程，默认）
+### 3.3 教练的一轮请求（旧流程）
 
 入口是 `POST /api/assistant/stream-turn`，以 SSE 返回。当前流程：
 
@@ -67,9 +67,9 @@ routes 只挂载；controllers 处理 HTTP 参数、调用 service、映射响�
 
 请求只携带当前这条消息，不带对话历史；答案在生成完毕后分段推送，并非模型逐字输出。提供方出错或超出预算时退回确定性路径。
 
-### 3.4 模型主导的教练（`ASSISTANT_ENGINE=coach`）
+### 3.4 模型主导的教练（`ASSISTANT_ENGINE=coach`，默认）
 
-开关打开且提供方是 OpenAI 兼容接口时，自由文本提问走新流程（`services/assistant/coach-turn-service.ts`）；带结构的请求（快捷提问的模式、明确的日期范围、点选的动作、计划偏好）仍走上面的旧流程。
+提供方是 OpenAI 兼容接口时（`ASSISTANT_ENGINE=legacy` 可显式关闭），自由文本提问走新流程（`services/assistant/coach-turn-service.ts`）；带结构的请求（快捷提问的模式、明确的日期范围、点选的动作、计划偏好）仍走上面的旧流程。
 
 1. 先判断是否超出按 IP 与全实例的调用预算，超出则整轮交给旧流程；伤痛与医疗问题直接返回就医提示，不调用模型、不消耗预算。
 2. 读取本会话最近 8 条消息作为对话历史，与系统提示、本轮问题一起发给模型。
@@ -77,7 +77,7 @@ routes 只挂载；controllers 处理 HTTP 参数、调用 service、映射响�
 4. 回答由模型写；依据与引用来源取自工具结果，数字核对照旧进行并随回答返回。
 5. 回答写完后分段推送，尚未逐字流式输出。
 
-两条流程的对比分数见 `docs/progress.md`；决策见 `ai-decisions.md` D60。新流程默认关闭，由部署的环境变量打开。
+两条流程的对比分数见 `docs/progress.md`；决策见 `ai-decisions.md` D60。提供方不是 OpenAI 兼容接口（例如确定性模式）时，自由文本也走旧流程。
 
 ### 3.5 提供方与成本
 

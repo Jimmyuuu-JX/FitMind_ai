@@ -72,13 +72,11 @@ const serverEnvSchema = z.object({
     .enum(["mock", "anthropic", "groq", "openai_compatible"])
     .default("mock")
     .catch("mock"),
-  // Which turn pipeline answers free-text questions. `coach` is the model-led
-  // tool loop and only runs with an OpenAI-compatible provider; anything else
-  // (or an unknown value) keeps the rule-routed pipeline.
-  ASSISTANT_ENGINE: z
-    .enum(["legacy", "coach"])
-    .default("legacy")
-    .catch("legacy"),
+  // Which turn pipeline answers free-text questions. `coach` (default) is the
+  // model-led tool loop and only runs with an OpenAI-compatible provider, so a
+  // mock or other provider still gets the rule-routed pipeline. `legacy` opts
+  // out explicitly; an unknown value falls back to the default.
+  ASSISTANT_ENGINE: z.enum(["legacy", "coach"]).default("coach").catch("coach"),
   // Slice 11.3b: opt-in LLM re-phrasing of the answer summary (still gated by
   // ASSISTANT_PROVIDER=groq + runtime faithfulness fallback). Default off.
   ASSISTANT_PHRASING: booleanFlag,

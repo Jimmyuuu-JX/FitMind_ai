@@ -37,6 +37,20 @@ describe("loadServerEnv", () => {
     expect(env.openAiCompatModel).toBe("deepseek-chat");
   });
 
+  it("selects the coach engine by default and accepts an explicit opt-out", () => {
+    expect(loadServerEnv({} as NodeJS.ProcessEnv).assistantEngine).toBe(
+      "coach",
+    );
+    expect(
+      loadServerEnv({ ASSISTANT_ENGINE: "legacy" } as NodeJS.ProcessEnv)
+        .assistantEngine,
+    ).toBe("legacy");
+    expect(
+      loadServerEnv({ ASSISTANT_ENGINE: "bogus" } as NodeJS.ProcessEnv)
+        .assistantEngine,
+    ).toBe("coach");
+  });
+
   it("degrades an unknown provider value to mock", () => {
     const env = loadServerEnv({
       WORKOUT_INTAKE_LLM_PROVIDER: "totally-unknown",

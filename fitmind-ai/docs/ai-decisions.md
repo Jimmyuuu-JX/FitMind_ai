@@ -1530,7 +1530,7 @@ Rejected:
 ## [D60] A model-led coach pipeline beside the rule-routed one
 
 - **Date**: 2026-11-20
-- **Status**: Accepted / implemented, off by default (`ASSISTANT_ENGINE=legacy`)
+- **Status**: Accepted / implemented; default since 2026-11-28 (`ASSISTANT_ENGINE=legacy` opts out)
 
 The whole-turn eval (D59) scored the rule-routed pipeline 11/26 with both the
 deterministic path and DeepSeek: the model only classified intent and chose one
@@ -1557,8 +1557,10 @@ Decision:
 - Budget and per-IP guards are checked before anything is written or streamed;
   a denied turn, or a failed first model call, goes to the deterministic
   pipeline. Safety redirects stay ahead of the model and spend no budget.
-- The default stays `legacy` until a deployment enables the coach after checking
-  the client rendering and real-device behaviour.
+- The default was `legacy` at first. **2026-11-28:** after the desktop check of
+  rendering, follow-ups and the number-check badge, the default became `coach`;
+  the coach still only runs with an OpenAI-compatible provider, and the phone
+  check moves into the UI redesign.
 
 Result: DeepSeek on the coach pipeline scored 25/26 with the gate passing
 (plan generation is step 1.6). One run used 70 model calls and about 248k
