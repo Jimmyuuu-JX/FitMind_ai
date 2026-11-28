@@ -23,7 +23,7 @@ export function PersonalToolShell(props: {
         }}
       >
         <button
-          aria-label="返回个人页"
+          aria-label="返回我的"
           onClick={props.onBack}
           style={{
             alignItems: "center",

@@ -5,6 +5,32 @@ import type {
   AssistantPromptSuggestion,
 } from "./assistant-types";
 
+/**
+ * Card tones as the server sends them (`AssistantInsightTone` in
+ * `server/src/services/training/assistant-insights-service.ts`). This is wire
+ * vocabulary, not a display tone: map it with {@link getInsightDisplayTone}.
+ */
+export type AssistantInsightTone = "accent" | "analysis" | "info" | "warning";
+
+const INSIGHT_DISPLAY_TONE: Record<AssistantInsightTone, SemanticTone> = {
+  accent: "accent",
+  analysis: "neutral",
+  info: "neutral",
+  warning: "warning",
+};
+
+/**
+ * Display tone for an insight card.
+ *
+ * @param tone - Tone the server sent
+ * @returns The semantic tone the card is drawn with
+ */
+export function getInsightDisplayTone(
+  tone: AssistantInsightTone,
+): SemanticTone {
+  return INSIGHT_DISPLAY_TONE[tone];
+}
+
 export type AssistantInsightType =
   | "next_training_focus"
   | "training_imbalance"
@@ -29,7 +55,7 @@ export interface AssistantInsightCard {
   type: AssistantInsightType;
   title: string;
   summary: string;
-  tone: SemanticTone;
+  tone: AssistantInsightTone;
   hint?: string | undefined;
   evidence_summary?: string | undefined;
   suggested_prompt?: AssistantPromptSuggestion | undefined;

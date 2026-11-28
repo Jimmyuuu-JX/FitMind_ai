@@ -293,14 +293,14 @@ function logoutStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    background: "rgba(255,92,92,0.12)",
-    border: "1px solid rgba(255,92,92,0.35)",
-    borderRadius: 12,
-    color: theme.colors.danger,
+    background: theme.colors.sunk,
+    border: "none",
+    borderRadius: theme.radius.button,
+    color: theme.colors.ink,
     cursor: "pointer",
-    fontSize: 13,
-    fontWeight: 700,
-    padding: "12px 10px",
+    fontSize: 15,
+    fontWeight: 600,
+    height: 52,
     width: "100%",
   };
 }

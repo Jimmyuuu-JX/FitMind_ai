@@ -53,6 +53,16 @@ export default tseslint.config(
           message:
             "Do not hardcode hex colors in components. Use theme.colors from useTheme().",
         },
+        {
+          selector: "Literal[value=/\\b(rgba?|hsla?)\\(/]",
+          message:
+            "Do not hardcode rgb()/hsl() colors in components. Use theme.colors, or withAlpha() from theme/tokens.",
+        },
+        {
+          selector: "TemplateElement[value.raw=/\\b(rgba?|hsla?)\\(/]",
+          message:
+            "Do not hardcode rgb()/hsl() colors in components. Use theme.colors, or withAlpha() from theme/tokens.",
+        },
       ],
     },
   },

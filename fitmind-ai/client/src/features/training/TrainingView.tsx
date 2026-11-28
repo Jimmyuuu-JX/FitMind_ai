@@ -224,10 +224,9 @@ function manualRecordButtonStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    background: `linear-gradient(180deg, rgba(255,255,255,0.07), rgba(255,255,255,0.03)), ${theme.colors.card}`,
+    background: theme.colors.card,
     border: `1px solid ${theme.colors.line}`,
     borderRadius: 18,
-    boxShadow: `inset 0 1px 0 ${theme.colors.line}`,
     color: theme.colors.ink,
     cursor: "pointer",
     display: "grid",

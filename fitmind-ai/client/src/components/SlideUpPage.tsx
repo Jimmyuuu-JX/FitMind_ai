@@ -69,7 +69,7 @@ export function SlideUpPage(props: SlideUpPageProps) {
         aria-hidden="true"
         onClick={props.onClose}
         style={{
-          background: theme.isDark ? "rgba(0,0,0,0.6)" : "rgba(12,16,24,0.36)",
+          background: theme.colors.scrim,
           inset: 0,
           opacity: presence.isVisible ? 1 : 0,
           position: "absolute",
@@ -82,9 +82,12 @@ export function SlideUpPage(props: SlideUpPageProps) {
         role="dialog"
         style={{
           background: theme.colors.bg,
-          borderRadius: variant === "sheet" ? "20px 20px 0 0" : 0,
+          borderRadius:
+            variant === "sheet"
+              ? `${theme.radius.sheet}px ${theme.radius.sheet}px 0 0`
+              : 0,
           bottom: 0,
-          boxShadow: "0 -12px 32px rgba(0,0,0,0.35)",
+          boxShadow: theme.shadows.float,
           color: theme.colors.ink,
           display: "flex",
           flexDirection: "column",

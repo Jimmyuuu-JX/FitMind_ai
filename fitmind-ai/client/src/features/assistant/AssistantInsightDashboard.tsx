@@ -5,10 +5,11 @@ import { StateNotice } from "../../components/StateNotice";
 import { StatTrio, type StatTrioEntry } from "../../components/StatTrio";
 import { HttpClientError } from "../../services/http-client";
 import { useTheme } from "../../theme/ThemeContext";
-import { getToneColors, type SemanticTone } from "../../theme/tokens";
+import { getToneColors } from "../../theme/tokens";
 import { createDefaultAssistantRange } from "./assistant-date-range";
 import {
   getAssistantInsights,
+  getInsightDisplayTone,
   type AssistantInsightCard,
   type AssistantInsightType,
   type AssistantInsightsResponse,
@@ -200,7 +201,7 @@ interface InsightCardProps {
 function InsightCard(props: InsightCardProps) {
   const { theme } = useTheme();
   const { card } = props;
-  const tagColor = getToneColors(theme, card.tone as SemanticTone).text;
+  const tagColor = getToneColors(theme, getInsightDisplayTone(card.tone)).text;
 
   const content = (
     <>

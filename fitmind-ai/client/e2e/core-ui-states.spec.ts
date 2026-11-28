@@ -265,7 +265,7 @@ test("profile tools: loading/error never masquerades as empty and every Retry re
     await page.keyboard.press("Enter");
     await expect(page.getByText(item.empty, { exact: false })).toBeVisible();
     expect(calls.get(item.tool)).toBe(initialCalls + 1);
-    await tabTo(page, page.getByRole("button", { name: "返回个人页" }));
+    await tabTo(page, page.getByRole("button", { name: "返回我的" }));
     await page.keyboard.press("Enter");
   }
   expect(await horizontalOverflow(page)).toBe(false);
