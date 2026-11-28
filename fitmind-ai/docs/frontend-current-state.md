@@ -10,10 +10,10 @@
 
 只列变化慢的结构性事实。
 
-- **形态**：React + Vite 单页，无路由库。`client/src/App.tsx` 是唯一页面级编排，按 `activeTab` 切换四个区块（训练 / 分析 / 助手 / 个人），全部渲染在 `AppShell` 内（居中、`max-width: 430`、深色优先 + 浅色主题）。
+- **形态**：React + Vite 单页，无路由库。`client/src/App.tsx` 是唯一页面级编排，按 `activeTab` 切换页面区块，全部渲染在 `AppShell` 内（居中、`max-width: 430`，浅色为主、深色跟随系统）。
 - **鉴权**：**HttpOnly cookie 会话**（`ai-decisions.md` D19），刷新保持登录。`use-auth.ts` 的 `bootstrap()` 通过 `/api/auth/me` 恢复会话，并在内存里存一个哨兵 token（`COOKIE_SESSION_TOKEN`），只为让"token 为真才发请求"的数据 hook 继续工作；真正的凭据在 cookie 里。服务端 `auth-middleware` **cookie 优先于 bearer**。
 - **设计来源**：`UI_SPEC.md` 是唯一 UI 权威，源自 `design_handoff_fitmind_ui` 的第 2 轮原型。三个主 Tab 与登录页均已按设计稿还原（main `2ac9411`）。
-- **主题**：`theme/tokens.ts` 是唯一色值来源。品牌荧光绿走 `BRAND_NEON` / `brandAlpha()`（**两主题相同**，设计稿要求），跟随主题的强调色走 `theme.colors.ac` / `accentAlpha()`。`client/src` 内硬编码品牌色由 ESLint `no-restricted-syntax` 拦截。
+- **主题**：`theme/tokens.ts` 是唯一色值来源（变量表见 `UI_SPEC.md` 1.1）。浅色为主，深色跟随系统（`prefers-color-scheme`），没有手动开关；`ThemeProvider` 把全局 CSS 需要的少数值写到 `:root` 的 `--fm-*` 变量。`client/src` 的 `.tsx` 里写十六进制色值会被 ESLint `no-restricted-syntax` 拦截。
 - **本地运行**：`pnpm dev:server` + `pnpm dev:client`；本机连不上 Neon 时用 `FITMIND_DEV_API_TARGET=<线上域名> pnpm --filter @fitmind/client dev` 代理线上 API。demo 账号见 `local-run-guide.md`。
 
 ## 2. 重构不可破坏的约束

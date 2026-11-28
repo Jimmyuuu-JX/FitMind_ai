@@ -1,5 +1,5 @@
 import { useTheme } from "../theme/ThemeContext";
-import { getToneColors, type SemanticTone } from "../theme/tokens";
+import { getToneColors, TYPE, type SemanticTone } from "../theme/tokens";
 
 export interface PillProps {
   children: React.ReactNode;
@@ -7,7 +7,7 @@ export interface PillProps {
 }
 
 /**
- * Renders a compact semantic pill label.
+ * Capsule label in a semantic tone (docs/UI_SPEC.md 3.10).
  *
  * @param props - Pill label and optional semantic tone
  * @returns Pill element
@@ -19,14 +19,15 @@ export function Pill(props: PillProps) {
   return (
     <span
       style={{
+        alignItems: "center",
         backgroundColor: tone.background,
-        border: `1px solid ${tone.border}`,
-        borderRadius: theme.radius.pill,
+        borderRadius: theme.radius.full,
         color: tone.text,
         display: "inline-flex",
-        fontSize: 11,
-        fontWeight: 700,
-        padding: "4px 10px",
+        ...TYPE.small,
+        fontWeight: 600,
+        minHeight: 24,
+        padding: "0 10px",
         whiteSpace: "nowrap",
       }}
     >

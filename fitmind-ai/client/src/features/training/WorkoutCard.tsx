@@ -1,6 +1,7 @@
 import type { WorkoutSummaryDto } from "../../../../shared/src/training";
 
 import { Icon } from "../../components/Icon";
+import { MOTION } from "../../components/motion";
 import { useTheme } from "../../theme/ThemeContext";
 import { getBodyPartColor, getWorkoutBodyPart } from "./body-part";
 import { formatClock } from "./workout-detail-model";
@@ -48,7 +49,7 @@ export function WorkoutCard(props: WorkoutCardProps) {
       <span aria-hidden="true" style={stripeStyle(color)} />
       <span style={{ display: "grid", gap: 4, minWidth: 0 }}>
         <span style={dateRowStyle(theme)}>
-          <strong style={{ color: theme.colors.tx, fontSize: 14 }}>
+          <strong style={{ color: theme.colors.ink, fontSize: 14 }}>
             {performedAt.getMonth() + 1}/{performedAt.getDate()}{" "}
             {formatClock(workout.performed_at)}
           </strong>
@@ -76,17 +77,17 @@ function cardStyle(
 ): React.CSSProperties {
   return {
     alignItems: "center",
-    background: theme.colors.surf2,
-    border: `1px solid ${isActive ? theme.colors.ac : theme.colors.bdr}`,
+    background: theme.colors.sunk,
+    border: `1px solid ${isActive ? theme.colors.primary : theme.colors.line}`,
     borderRadius: 14,
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     cursor: "pointer",
     display: "grid",
     gap: 12,
     gridTemplateColumns: "4px minmax(0, 1fr) auto",
     padding: "12px 14px 12px 10px",
     textAlign: "left",
-    transition: "border-color 180ms ease, transform 120ms ease",
+    transition: `border-color ${MOTION.quickMs}ms ${MOTION.standard}, transform ${MOTION.pressMs}ms ${MOTION.standard}`,
     width: "100%",
   };
 }
@@ -100,7 +101,7 @@ function dateRowStyle(
 ): React.CSSProperties {
   return {
     alignItems: "center",
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     display: "flex",
     gap: 8,
     minWidth: 0,
@@ -111,9 +112,9 @@ function weekdayPillStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    background: theme.colors.surf3,
+    background: theme.colors.sunkStrong,
     borderRadius: 20,
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     fontSize: 10,
     fontWeight: 600,
     padding: "1px 7px",
@@ -124,7 +125,7 @@ function notesStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     fontSize: 13,
     fontWeight: 600,
     overflow: "hidden",
@@ -137,7 +138,7 @@ function metaStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx3,
+    color: theme.colors.ink3,
     fontSize: 12,
     fontVariantNumeric: "tabular-nums",
   };
@@ -148,7 +149,7 @@ function openHintStyle(
 ): React.CSSProperties {
   return {
     alignItems: "center",
-    color: theme.colors.ac,
+    color: theme.colors.primary,
     display: "inline-flex",
     fontSize: 12,
     fontWeight: 700,

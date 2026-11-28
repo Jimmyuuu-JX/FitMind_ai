@@ -5,10 +5,16 @@ import type { WorkoutSummaryDto } from "../../../../shared/src/training";
 import { ActionSheet } from "../../components/ActionSheet";
 import { Button } from "../../components/Button";
 import { Icon } from "../../components/Icon";
+import { MOTION } from "../../components/motion";
 import { useTheme } from "../../theme/ThemeContext";
-import { accentAlpha } from "../../theme/tokens";
+import { withAlpha } from "../../theme/tokens";
 import { getMenstrualOverview } from "../profile/personal-tools-api";
-import { BODY_PARTS, getBodyPartColor, type BodyPart } from "./body-part";
+import {
+  BODY_PARTS,
+  getBodyPartColor,
+  getBodyPartTagColors,
+  type BodyPart,
+} from "./body-part";
 import {
   calculateWorkoutVolume,
   formatAccessibleCalendarVolume,
@@ -334,7 +340,7 @@ export function WorkoutCalendar(props: WorkoutCalendarProps) {
             />
           </>
         ) : (
-          <span style={{ color: theme.colors.tx3, fontSize: 12 }}>
+          <span style={{ color: theme.colors.ink3, fontSize: 12 }}>
             {isLoadingMoreWorkouts
               ? "正在加载本月训练…"
               : "本月记录暂未加载完整，可切换月份或刷新重试"}
@@ -411,7 +417,7 @@ export function WorkoutCalendar(props: WorkoutCalendarProps) {
       {monthParts.length > 0 ? (
         <div aria-hidden="true" style={legendStyle(theme)}>
           <span style={legendItemStyle}>
-            <span style={legendSwatchStyle(theme.colors.ac)} />
+            <span style={legendSwatchStyle(theme.colors.primary)} />
             当日容量 kg
           </span>
           {monthParts.map((part) => (
@@ -576,7 +582,7 @@ function MonthStat(props: MonthStatProps) {
 
   return (
     <span style={{ display: "grid", gap: 1, minWidth: 0 }}>
-      <span style={{ color: theme.colors.tx3, fontSize: 11 }}>
+      <span style={{ color: theme.colors.ink3, fontSize: 11 }}>
         {props.label}
       </span>
       <span style={{ alignItems: "baseline", display: "flex", gap: 3 }}>
@@ -590,7 +596,7 @@ function MonthStat(props: MonthStatProps) {
         >
           {props.value}
         </strong>
-        <span style={{ color: theme.colors.tx3, fontSize: 11 }}>
+        <span style={{ color: theme.colors.ink3, fontSize: 11 }}>
           {props.unit}
         </span>
       </span>
@@ -612,7 +618,7 @@ function monthTriggerStyle(
     background: "transparent",
     border: "none",
     borderRadius: 8,
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     cursor: "pointer",
     display: "grid",
     justifyItems: "start",
@@ -626,7 +632,7 @@ function yearLabelStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     fontSize: 12,
     fontVariantNumeric: "tabular-nums",
     fontWeight: 600,
@@ -653,7 +659,7 @@ function monthSummaryStyle(
 ): React.CSSProperties {
   return {
     alignItems: "center",
-    background: theme.colors.soft,
+    background: theme.colors.sunk,
     borderRadius: 14,
     display: "grid",
     gap: 8,
@@ -667,7 +673,7 @@ function pickerFieldStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     display: "grid",
     fontSize: 12,
     fontWeight: 700,
@@ -680,10 +686,10 @@ function yearSelectStyle(
 ): React.CSSProperties {
   return {
     appearance: "none",
-    backgroundColor: theme.colors.surf2,
-    border: `1px solid ${theme.colors.bdr}`,
+    backgroundColor: theme.colors.sunk,
+    border: `1px solid ${theme.colors.line}`,
     borderRadius: 10,
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     font: "inherit",
     padding: "11px 12px",
     width: "100%",
@@ -701,10 +707,10 @@ function monthOptionStyle(
   isActive: boolean,
 ): React.CSSProperties {
   return {
-    background: isActive ? theme.colors.ac : theme.colors.surf2,
-    border: `1px solid ${isActive ? theme.colors.ac : theme.colors.bdr}`,
+    background: isActive ? theme.colors.primary : theme.colors.sunk,
+    border: `1px solid ${isActive ? theme.colors.primary : theme.colors.line}`,
     borderRadius: 10,
-    color: isActive ? theme.colors.acText : theme.colors.tx,
+    color: isActive ? theme.colors.onPrimary : theme.colors.ink,
     cursor: "pointer",
     fontSize: 13,
     fontWeight: 700,
@@ -717,10 +723,10 @@ function navButtonStyle(
 ): React.CSSProperties {
   return {
     alignItems: "center",
-    background: theme.colors.surf2,
-    border: `1px solid ${theme.colors.bdr}`,
+    background: theme.colors.sunk,
+    border: `1px solid ${theme.colors.line}`,
     borderRadius: 10,
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     cursor: "pointer",
     display: "inline-flex",
     fontSize: 18,
@@ -742,7 +748,7 @@ function weekdayRowStyle(
 ): React.CSSProperties {
   return {
     ...rowGridStyle,
-    borderBottom: `1px solid ${theme.colors.divider}`,
+    borderBottom: `1px solid ${theme.colors.line}`,
     paddingBottom: 6,
   };
 }
@@ -751,7 +757,7 @@ function weekdayStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     fontSize: 11,
     fontWeight: 700,
     textAlign: "center",
@@ -768,10 +774,12 @@ function dayCellStyle(
 ): React.CSSProperties {
   return {
     alignItems: "stretch",
-    background: state.isSelected ? accentAlpha(theme, 0.12) : "transparent",
-    border: `1px solid ${state.isSelected ? theme.colors.ac : "transparent"}`,
+    background: state.isSelected
+      ? withAlpha(theme.colors.primary, 0.12)
+      : "transparent",
+    border: `1px solid ${state.isSelected ? theme.colors.primary : "transparent"}`,
     borderRadius: 8,
-    color: state.isCurrentMonth ? theme.colors.tx : theme.colors.tx3,
+    color: state.isCurrentMonth ? theme.colors.ink : theme.colors.ink3,
     cursor: state.hasWorkout ? "pointer" : "default",
     display: "flex",
     flexDirection: "column",
@@ -783,7 +791,7 @@ function dayCellStyle(
     opacity: state.isCurrentMonth ? 1 : 0.4,
     overflow: "hidden",
     padding: "3px 2px 4px",
-    transition: "background 0.2s ease, border-color 0.2s ease",
+    transition: `background ${MOTION.quickMs}ms ${MOTION.standard}, border-color ${MOTION.quickMs}ms ${MOTION.standard}`,
   };
 }
 
@@ -794,9 +802,9 @@ function dayNumberStyle(
   return {
     alignItems: "center",
     alignSelf: "center",
-    background: isToday ? theme.colors.ac : "transparent",
-    borderRadius: theme.radius.capsule,
-    color: isToday ? theme.colors.acText : "inherit",
+    background: isToday ? theme.colors.primary : "transparent",
+    borderRadius: theme.radius.full,
+    color: isToday ? theme.colors.onPrimary : "inherit",
     display: "inline-flex",
     fontSize: 15,
     fontWeight: isToday ? 800 : 500,
@@ -812,7 +820,7 @@ function periodMarkStyle(
 ): React.CSSProperties {
   return {
     alignSelf: "center",
-    background: theme.colors.pink,
+    background: theme.colors.primary,
     borderRadius: 999,
     height: 3,
     width: 14,
@@ -823,9 +831,9 @@ function volumeBadgeStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    background: theme.colors.ac,
+    background: theme.colors.primary,
     borderRadius: 4,
-    color: theme.colors.acText,
+    color: theme.colors.onPrimary,
     display: "block",
     fontSize: 10,
     fontWeight: 800,
@@ -847,10 +855,10 @@ function noteTagStyle(
   part: BodyPart | null,
   isCrowded: boolean,
 ): React.CSSProperties {
-  const color = getBodyPartColor(theme, part);
+  const tag = getBodyPartTagColors(theme, part);
   const lines = isCrowded ? 1 : 2;
 
-  const background = part ? color : theme.colors.surf3;
+  const background = part ? tag.background : theme.colors.sunkStrong;
 
   return {
     background,
@@ -858,7 +866,7 @@ function noteTagStyle(
     // its padding edge, so bottom padding would show a sliver of line three.
     borderBottom: `2px solid ${background}`,
     borderRadius: 4,
-    color: part ? (theme.isDark ? "#0f0f0f" : "#ffffff") : theme.colors.tx2,
+    color: part ? tag.color : theme.colors.ink2,
     display: "-webkit-box",
     fontSize: 10,
     fontWeight: 700,
@@ -876,7 +884,7 @@ function legendStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx3,
+    color: theme.colors.ink3,
     display: "flex",
     flexWrap: "wrap",
     fontSize: 11,

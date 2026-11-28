@@ -158,14 +158,14 @@ const titleStyle: React.CSSProperties = {
 function subtitleStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
-  return { color: theme.colors.tx3, fontSize: 11, lineHeight: 1.6 };
+  return { color: theme.colors.ink3, fontSize: 11, lineHeight: 1.6 };
 }
 
 function itemStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.soft,
+    backgroundColor: theme.colors.sunk,
     borderRadius: 14,
     display: "grid",
     gap: 8,
@@ -176,13 +176,13 @@ function itemStyle(
 function itemTitleStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
-  return { color: theme.colors.tx, fontSize: 12, fontWeight: 700 };
+  return { color: theme.colors.ink, fontSize: 12, fontWeight: 700 };
 }
 
 function itemSummaryStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
-  return { color: theme.colors.tx, fontSize: 12, lineHeight: 1.7, margin: 0 };
+  return { color: theme.colors.ink, fontSize: 12, lineHeight: 1.7, margin: 0 };
 }
 
 const itemFooterStyle: React.CSSProperties = {
@@ -203,7 +203,7 @@ function textButtonStyle(
   return {
     background: "transparent",
     border: "none",
-    color: theme.colors.tx3,
+    color: theme.colors.ink3,
     cursor: "pointer",
     fontSize: 11,
     padding: 0,
@@ -213,7 +213,7 @@ function textButtonStyle(
 function dateStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
-  return { color: theme.colors.tx3, fontSize: 11 };
+  return { color: theme.colors.ink3, fontSize: 11 };
 }
 
 function emptyStyle(
@@ -221,7 +221,7 @@ function emptyStyle(
 ): React.CSSProperties {
   return {
     alignItems: "center",
-    backgroundColor: theme.colors.soft,
+    backgroundColor: theme.colors.sunk,
     borderRadius: 14,
     display: "grid",
     gap: 4,
@@ -234,17 +234,17 @@ function emptyStyle(
 function emptyTitleStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
-  return { color: theme.colors.tx, fontSize: 13 };
+  return { color: theme.colors.ink, fontSize: 13 };
 }
 
 function emptyCopyStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
-  return { color: theme.colors.tx2, fontSize: 11, lineHeight: 1.6 };
+  return { color: theme.colors.ink2, fontSize: 11, lineHeight: 1.6 };
 }
 
 function statusStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
-  return { color: theme.colors.tx3, fontSize: 12, margin: 0 };
+  return { color: theme.colors.ink3, fontSize: 12, margin: 0 };
 }

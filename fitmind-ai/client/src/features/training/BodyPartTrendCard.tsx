@@ -90,7 +90,8 @@ function PartTile(props: { part: BodyPart; points: WeeklyTrendPoint[] }) {
         </span>
         <span
           style={{
-            color: lastCompleted === 0 ? theme.colors.orange : theme.colors.tx2,
+            color:
+              lastCompleted === 0 ? theme.colors.onSunSoft : theme.colors.ink2,
             fontSize: 11,
             fontVariantNumeric: "tabular-nums",
             fontWeight: 700,
@@ -149,7 +150,7 @@ const titleStyle: React.CSSProperties = {
 function eyebrowStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
-  return { color: theme.colors.tx3, fontSize: 11 };
+  return { color: theme.colors.ink3, fontSize: 11 };
 }
 
 const gridStyle: React.CSSProperties = {
@@ -162,7 +163,7 @@ function tileStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    background: theme.colors.soft,
+    background: theme.colors.sunk,
     borderRadius: 14,
     display: "grid",
     gap: 8,
@@ -199,5 +200,5 @@ function swatchStyle(color: string): React.CSSProperties {
 function copyStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
-  return { color: theme.colors.tx2, fontSize: 12, lineHeight: 1.6, margin: 0 };
+  return { color: theme.colors.ink2, fontSize: 12, lineHeight: 1.6, margin: 0 };
 }

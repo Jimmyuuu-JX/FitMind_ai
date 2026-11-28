@@ -538,7 +538,7 @@ const headerStyle: React.CSSProperties = {
 
 function grabberStyle(theme: Theme): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.grab,
+    backgroundColor: theme.colors.lineStrong,
     borderRadius: 3,
     height: 5,
     justifySelf: "center",
@@ -562,9 +562,9 @@ const titleStyle: React.CSSProperties = {
 function searchFieldStyle(theme: Theme): React.CSSProperties {
   return {
     alignItems: "center",
-    backgroundColor: theme.colors.surf2,
-    border: `1px solid ${theme.colors.bdr}`,
-    borderRadius: theme.radius.capsule,
+    backgroundColor: theme.colors.sunk,
+    border: `1px solid ${theme.colors.line}`,
+    borderRadius: theme.radius.full,
     display: "flex",
     gap: 8,
     height: 42,
@@ -574,7 +574,7 @@ function searchFieldStyle(theme: Theme): React.CSSProperties {
 
 function searchIconStyle(theme: Theme): React.CSSProperties {
   return {
-    color: theme.colors.tx3,
+    color: theme.colors.ink3,
     display: "inline-flex",
     flex: "0 0 auto",
   };
@@ -585,7 +585,7 @@ function searchInputStyle(theme: Theme): React.CSSProperties {
     appearance: "none",
     background: "transparent",
     border: "none",
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     flex: "1 1 auto",
     font: "inherit",
     fontSize: 14,
@@ -598,10 +598,10 @@ function searchInputStyle(theme: Theme): React.CSSProperties {
 function clearButtonStyle(theme: Theme): React.CSSProperties {
   return {
     alignItems: "center",
-    backgroundColor: theme.colors.surf3,
+    backgroundColor: theme.colors.sunkStrong,
     border: "none",
     borderRadius: "50%",
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     cursor: "pointer",
     display: "inline-flex",
     flex: "0 0 auto",
@@ -621,7 +621,7 @@ const bodyGridStyle: React.CSSProperties = {
 
 function railColumnStyle(theme: Theme): React.CSSProperties {
   return {
-    borderRight: `1px solid ${theme.colors.divider}`,
+    borderRight: `1px solid ${theme.colors.line}`,
     minHeight: 0,
     overflowY: "auto",
     overscrollBehavior: "contain",
@@ -650,10 +650,10 @@ function chipStyle(
   reducedMotion: boolean,
 ): React.CSSProperties {
   return {
-    backgroundColor: isActive ? theme.colors.ac : theme.colors.surf2,
+    backgroundColor: isActive ? theme.colors.primary : theme.colors.sunk,
     border: "none",
     borderRadius: 10,
-    color: isActive ? theme.colors.acText : theme.colors.tx2,
+    color: isActive ? theme.colors.onPrimary : theme.colors.ink2,
     cursor: "pointer",
     flex: "0 0 auto",
     fontSize: 13,
@@ -687,7 +687,7 @@ const sectionStyle: React.CSSProperties = {
 
 function sectionTitleStyle(theme: Theme): React.CSSProperties {
   return {
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     fontSize: 20,
     fontWeight: 800,
     letterSpacing: "-0.2px",
@@ -705,7 +705,7 @@ const gridStyle: React.CSSProperties = {
 
 function resultCountStyle(theme: Theme): React.CSSProperties {
   return {
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     fontSize: 12,
     margin: "2px 0 8px",
   };
@@ -727,10 +727,10 @@ function indexButtonStyle(
 ): React.CSSProperties {
   return {
     alignItems: "center",
-    backgroundColor: isActive ? theme.colors.ac : "transparent",
+    backgroundColor: isActive ? theme.colors.primary : "transparent",
     border: "none",
     borderRadius: 9,
-    color: isActive ? theme.colors.acText : theme.colors.accDim,
+    color: isActive ? theme.colors.onPrimary : theme.colors.ink3,
     cursor: "pointer",
     display: "flex",
     fontSize: 11,

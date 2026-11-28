@@ -3,7 +3,7 @@ import type { DraftExercise, DraftSet } from "./training-session-draft";
 import { Pill } from "../../components/Pill";
 import { MOTION } from "../../components/motion";
 import { useTheme } from "../../theme/ThemeContext";
-import { accentAlpha } from "../../theme/tokens";
+import { withAlpha } from "../../theme/tokens";
 import {
   getEquipmentLabel,
   getMovementPatternLabel,
@@ -146,7 +146,7 @@ export function TrainingSessionExerciseCard(
           {movementLabel || equipmentLabel || primaryMuscles.length > 0 ? (
             <div style={metaRowStyle}>
               {movementLabel ? (
-                <Pill tone="analysis">{movementLabel}</Pill>
+                <Pill tone="neutral">{movementLabel}</Pill>
               ) : null}
               {equipmentLabel ? (
                 <Pill tone="neutral">{equipmentLabel}</Pill>
@@ -255,10 +255,10 @@ function cardStyle(
   isExpanded: boolean,
 ): React.CSSProperties {
   return {
-    background: `${theme.gradients.card}, ${theme.colors.surf}`,
-    border: `1px solid ${isExpanded ? accentAlpha(theme, 0.45) : theme.colors.bdr}`,
+    background: theme.colors.card,
+    border: `1px solid ${isExpanded ? withAlpha(theme.colors.primary, 0.45) : theme.colors.line}`,
     borderRadius: theme.radius.card,
-    boxShadow: theme.shadows.card,
+    boxShadow: "none",
     padding: "14px 10px 14px 14px",
     transition: `border-color ${MOTION.enterMs}ms ${MOTION.standard}`,
   };
@@ -290,10 +290,12 @@ function badgeStyle(
 ): React.CSSProperties {
   return {
     alignItems: "center",
-    background: isDone ? accentAlpha(theme, 0.18) : theme.colors.surf2,
-    border: `1.5px solid ${isDone ? theme.colors.ac : theme.colors.bdr2}`,
+    background: isDone
+      ? withAlpha(theme.colors.primary, 0.18)
+      : theme.colors.sunk,
+    border: `1.5px solid ${isDone ? theme.colors.primary : theme.colors.lineStrong}`,
     borderRadius: 999,
-    color: isDone ? theme.colors.ac : theme.colors.tx2,
+    color: isDone ? theme.colors.primary : theme.colors.ink2,
     display: "flex",
     flex: "0 0 auto",
     fontSize: 18,
@@ -317,7 +319,7 @@ function nameStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     fontSize: 16,
     fontWeight: 600,
     lineHeight: 1.3,
@@ -330,7 +332,7 @@ function subRowStyle(
 ): React.CSSProperties {
   return {
     alignItems: "center",
-    color: theme.colors.tx3,
+    color: theme.colors.ink3,
     display: "flex",
     flexWrap: "wrap",
     fontSize: 12,
@@ -351,11 +353,11 @@ function dotStyle(
   isDone: boolean,
 ): React.CSSProperties {
   return {
-    background: isDone ? theme.colors.ac : theme.colors.bar,
+    background: isDone ? theme.colors.primary : theme.colors.lineStrong,
     borderRadius: 999,
     height: 7,
     transform: isDone ? "scale(1.15)" : "scale(1)",
-    transition: `background ${MOTION.enterMs}ms ${MOTION.standard}, transform ${MOTION.enterMs}ms cubic-bezier(0.34, 1.56, 0.64, 1)`,
+    transition: `background ${MOTION.enterMs}ms ${MOTION.standard}, transform ${MOTION.enterMs}ms ${MOTION.easeOut}`,
     width: 7,
   };
 }
@@ -364,7 +366,7 @@ function moreDotsStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx3,
+    color: theme.colors.ink3,
     fontSize: 10,
   };
 }
@@ -373,7 +375,7 @@ function amountStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx3,
+    color: theme.colors.ink3,
     flex: "0 0 auto",
     fontSize: 12,
     fontVariantNumeric: "tabular-nums",
@@ -389,7 +391,7 @@ function dividerStyle(
 ): React.CSSProperties {
   return {
     alignSelf: "flex-start",
-    background: theme.colors.bdr2,
+    background: theme.colors.lineStrong,
     flex: "0 0 auto",
     height: 14,
     marginTop: 13,
@@ -413,8 +415,8 @@ function resolutionPanelStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.surf2,
-    border: `1px solid ${theme.colors.orange}`,
+    backgroundColor: theme.colors.sunk,
+    border: `1px solid ${theme.colors.onSunSoft}`,
     borderRadius: theme.radius.control,
     display: "grid",
     gap: 10,
@@ -426,7 +428,7 @@ function resolutionCopyStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     fontSize: 12,
     lineHeight: 1.6,
     margin: 0,
@@ -443,10 +445,10 @@ function candidateButtonStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.surf,
-    border: `1px solid ${theme.colors.bdr}`,
+    backgroundColor: theme.colors.card,
+    border: `1px solid ${theme.colors.line}`,
     borderRadius: theme.radius.control,
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     cursor: "pointer",
     fontSize: 12,
     fontWeight: 700,
@@ -467,10 +469,10 @@ function footerButtonStyle(
 ): React.CSSProperties {
   return {
     alignItems: "center",
-    background: theme.isDark ? theme.colors.bg : theme.colors.surf2,
+    background: theme.isDark ? theme.colors.bg : theme.colors.sunk,
     border: "none",
     borderRadius: 12,
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     cursor: "pointer",
     display: "flex",
     fontSize: 14,

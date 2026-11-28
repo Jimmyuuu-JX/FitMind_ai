@@ -123,7 +123,7 @@ function summaryStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     fontSize: 13,
     lineHeight: 1.6,
     margin: 0,
@@ -134,7 +134,7 @@ function metaStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx3,
+    color: theme.colors.ink3,
     fontSize: 11,
   };
 }

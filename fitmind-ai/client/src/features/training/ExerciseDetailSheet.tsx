@@ -112,9 +112,7 @@ export function ExerciseDetailSheet(props: ExerciseDetailSheetProps) {
             {equipmentLabel ? (
               <Pill tone="neutral">{equipmentLabel}</Pill>
             ) : null}
-            {movementLabel ? (
-              <Pill tone="analysis">{movementLabel}</Pill>
-            ) : null}
+            {movementLabel ? <Pill tone="neutral">{movementLabel}</Pill> : null}
             {primaryMuscles.slice(0, 2).map((muscle) => (
               <Pill key={muscle.code} tone="accent">
                 {getMuscleCodeLabel(muscle.code)}
@@ -377,7 +375,7 @@ function infoBlockStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.soft,
+    backgroundColor: theme.colors.sunk,
     borderRadius: 14,
     display: "grid",
     gap: 8,
@@ -390,7 +388,7 @@ function heroStyle(
 ): React.CSSProperties {
   return {
     alignItems: "center",
-    borderBottom: `1px solid ${theme.colors.divider}`,
+    borderBottom: `1px solid ${theme.colors.line}`,
     display: "grid",
     gap: 12,
     justifyItems: "center",
@@ -402,7 +400,7 @@ function sectionTitleStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     fontSize: 13,
     margin: 0,
   };
@@ -419,7 +417,7 @@ function detailItemStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     fontSize: 12,
     lineHeight: 1.6,
   };
@@ -429,7 +427,7 @@ function copyStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     fontSize: 12,
     lineHeight: 1.6,
     margin: 0,
@@ -451,8 +449,8 @@ function metricCellStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.surf2,
-    border: `1px solid ${theme.colors.bdr}`,
+    backgroundColor: theme.colors.sunk,
+    border: `1px solid ${theme.colors.line}`,
     borderRadius: theme.radius.card,
     display: "grid",
     gap: 4,
@@ -473,10 +471,10 @@ function sessionItemStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.surf2,
-    border: `1px solid ${theme.colors.bdr}`,
+    backgroundColor: theme.colors.sunk,
+    border: `1px solid ${theme.colors.line}`,
     borderRadius: theme.radius.card,
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     display: "grid",
     fontSize: 12,
     gap: 4,

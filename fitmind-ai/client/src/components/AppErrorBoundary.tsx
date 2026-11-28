@@ -1,5 +1,10 @@
 import React from "react";
 
+import { lightTheme } from "../theme/tokens";
+
+// Rendered outside ThemeProvider, so it reads the light theme directly.
+const colors = lightTheme.colors;
+
 interface AppErrorBoundaryState {
   hasError: boolean;
 }
@@ -45,8 +50,8 @@ export class AppErrorBoundary extends React.Component<
 }
 
 const fallbackStyle: React.CSSProperties = {
-  background: "#0f1115",
-  color: "#f7f8fa",
+  background: colors.bg,
+  color: colors.ink,
   display: "grid",
   minHeight: "100vh",
   padding: 24,
@@ -54,9 +59,9 @@ const fallbackStyle: React.CSSProperties = {
 };
 
 const fallbackCardStyle: React.CSSProperties = {
-  background: "#181b20",
-  border: "1px solid #30343b",
-  borderRadius: 18,
+  background: colors.card,
+  border: `1px solid ${colors.line}`,
+  borderRadius: lightTheme.radius.card,
   display: "grid",
   gap: 12,
   maxWidth: 420,
@@ -66,17 +71,18 @@ const fallbackCardStyle: React.CSSProperties = {
 
 const fallbackTitleStyle: React.CSSProperties = { fontSize: 18 };
 const fallbackCopyStyle: React.CSSProperties = {
-  color: "#b6bbc4",
+  color: colors.ink2,
   lineHeight: 1.7,
   margin: 0,
 };
 const reloadButtonStyle: React.CSSProperties = {
-  background: "#c8ff00",
+  background: colors.primary,
   border: "none",
-  borderRadius: 12,
-  color: "#0f0f0f",
+  borderRadius: lightTheme.radius.control,
+  color: colors.onPrimary,
   cursor: "pointer",
-  fontSize: 14,
-  fontWeight: 800,
-  padding: "11px 14px",
+  fontSize: 15,
+  fontWeight: 600,
+  minHeight: 44,
+  padding: "0 16px",
 };

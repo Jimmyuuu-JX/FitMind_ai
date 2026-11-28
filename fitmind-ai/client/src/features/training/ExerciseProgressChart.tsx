@@ -1,7 +1,7 @@
 import { StateNotice } from "../../components/StateNotice";
+import { MOTION } from "../../components/motion";
 import { useTheme } from "../../theme/ThemeContext";
 import { formatMonthDay } from "./analysis-range";
-import { BRAND_NEON } from "../../theme/tokens";
 import type {
   ExerciseProgress,
   ExerciseProgressSession,
@@ -164,7 +164,7 @@ function insetStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.soft,
+    backgroundColor: theme.colors.sunk,
     borderRadius: 14,
     display: "grid",
     gap: 12,
@@ -205,7 +205,7 @@ function barValueStyle(
   isLatest: boolean,
 ): React.CSSProperties {
   return {
-    color: isLatest ? theme.colors.ac : theme.colors.tx3,
+    color: isLatest ? theme.colors.primary : theme.colors.ink3,
     fontSize: 14,
     fontVariantNumeric: "tabular-nums",
     fontWeight: 800,
@@ -228,10 +228,10 @@ function barStyle(
 ): React.CSSProperties {
   return {
     alignSelf: "end",
-    background: bar.isLatest ? BRAND_NEON : theme.colors.bar,
+    background: bar.isLatest ? theme.colors.primary : theme.colors.lineStrong,
     borderRadius: "8px 8px 4px 4px",
     height: `${bar.heightPercent}%`,
-    transition: "height 0.6s cubic-bezier(0.65, 0, 0.35, 1)",
+    transition: `height ${MOTION.enterMs}ms ${MOTION.easeOut}`,
     width: 36,
   };
 }
@@ -240,7 +240,7 @@ function barDateStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     fontSize: 12,
     whiteSpace: "nowrap",
   };
@@ -250,8 +250,8 @@ function summaryStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    borderTop: `1px solid ${theme.colors.divider}`,
-    color: theme.colors.tx2,
+    borderTop: `1px solid ${theme.colors.line}`,
+    color: theme.colors.ink2,
     fontSize: 12,
     lineHeight: 1.6,
     margin: 0,
@@ -262,5 +262,5 @@ function summaryStyle(
 function copyStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
-  return { color: theme.colors.tx2, fontSize: 12, lineHeight: 1.6, margin: 0 };
+  return { color: theme.colors.ink2, fontSize: 12, lineHeight: 1.6, margin: 0 };
 }

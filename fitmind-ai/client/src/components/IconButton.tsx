@@ -11,14 +11,15 @@ export interface IconButtonProps {
 }
 
 /**
- * Renders a square icon button for shell and list actions.
+ * 44x44 icon button for shell and list actions (docs/UI_SPEC.md 1.6).
  *
  * @param props - Button icon, label, and click behavior
  * @returns Icon button
  */
 export function IconButton(props: IconButtonProps) {
   const { theme } = useTheme();
-  const color = props.tone === "danger" ? theme.colors.red : theme.colors.tx3;
+  const color =
+    props.tone === "danger" ? theme.colors.danger : theme.colors.ink2;
 
   return (
     <button
@@ -27,21 +28,22 @@ export function IconButton(props: IconButtonProps) {
       onClick={props.onClick}
       style={{
         alignItems: "center",
-        backgroundColor: theme.colors.surf2,
-        border: `1px solid ${theme.colors.bdr}`,
-        borderRadius: 10,
+        backgroundColor: theme.colors.sunk,
+        border: "none",
+        borderRadius: theme.radius.control,
         color,
         cursor: props.disabled ? "not-allowed" : "pointer",
         display: "inline-flex",
-        flex: "0 0 32px",
-        height: 32,
+        flex: "0 0 44px",
+        height: 44,
         justifyContent: "center",
-        opacity: props.disabled ? 0.56 : 1,
-        width: 32,
+        opacity: props.disabled ? 0.45 : 1,
+        padding: 0,
+        width: 44,
       }}
       type={props.type ?? "button"}
     >
-      <Icon name={props.icon} size={14} />
+      <Icon name={props.icon} size={20} />
     </button>
   );
 }

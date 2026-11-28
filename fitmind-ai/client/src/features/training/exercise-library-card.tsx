@@ -42,10 +42,10 @@ export function ExerciseLibraryCard(props: ExerciseLibraryCardProps) {
         onPointerUp={() => setIsPressed(false)}
         style={{
           alignItems: "center",
-          backgroundColor: theme.colors.surf,
-          border: `1px solid ${props.isChosen ? theme.colors.ac : theme.colors.bdr}`,
+          backgroundColor: theme.colors.card,
+          border: `1px solid ${props.isChosen ? theme.colors.primary : theme.colors.line}`,
           borderRadius: 16,
-          color: theme.colors.tx,
+          color: theme.colors.ink,
           cursor: "pointer",
           display: "flex",
           flexDirection: "column",
@@ -98,9 +98,9 @@ export function ExerciseLibraryCard(props: ExerciseLibraryCardProps) {
       >
         <span
           style={{
-            backgroundColor: theme.colors.ac,
+            backgroundColor: theme.colors.primary,
             borderRadius: "16px 3px 10px 3px",
-            color: theme.colors.acText,
+            color: theme.colors.onPrimary,
             fontSize: 10,
             fontWeight: 700,
             lineHeight: 1,
@@ -114,7 +114,7 @@ export function ExerciseLibraryCard(props: ExerciseLibraryCardProps) {
       {props.usageCount !== undefined && props.usageCount > 0 ? (
         <span
           style={{
-            color: theme.colors.tx3,
+            color: theme.colors.ink3,
             fontSize: 10,
             fontVariantNumeric: "tabular-nums",
             fontWeight: 600,
@@ -144,8 +144,8 @@ export function ExerciseLibraryCardSkeleton() {
       aria-hidden="true"
       style={{
         alignItems: "center",
-        backgroundColor: theme.colors.surf,
-        border: `1px solid ${theme.colors.bdr}`,
+        backgroundColor: theme.colors.card,
+        border: `1px solid ${theme.colors.line}`,
         borderRadius: 16,
         display: "flex",
         flexDirection: "column",
@@ -156,7 +156,7 @@ export function ExerciseLibraryCardSkeleton() {
     >
       <span
         style={{
-          backgroundColor: theme.colors.surf2,
+          backgroundColor: theme.colors.sunk,
           borderRadius: "50%",
           height: 64,
           width: 64,
@@ -164,7 +164,7 @@ export function ExerciseLibraryCardSkeleton() {
       />
       <span
         style={{
-          backgroundColor: theme.colors.surf2,
+          backgroundColor: theme.colors.sunk,
           borderRadius: 6,
           height: 12,
           width: "60%",

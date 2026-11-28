@@ -79,7 +79,7 @@ function gridStyle(
   cellCount: number,
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.soft,
+    backgroundColor: theme.colors.sunk,
     borderRadius: radius,
     display: "grid",
     gridTemplateColumns: `repeat(${cellCount}, minmax(0, 1fr))`,
@@ -93,7 +93,7 @@ function cellStyle(
   hasDivider: boolean,
 ): React.CSSProperties {
   return {
-    borderRight: hasDivider ? `1px solid ${theme.colors.divider}` : "none",
+    borderRight: hasDivider ? `1px solid ${theme.colors.line}` : "none",
     display: "grid",
     gap: 4,
     padding: metrics.cellPadding,
@@ -112,7 +112,7 @@ function labelStyle(
   metrics: StatTrioMetrics,
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx3,
+    color: theme.colors.ink3,
     fontSize: metrics.labelSize,
   };
 }
@@ -122,7 +122,7 @@ function valueStyle(
   metrics: StatTrioMetrics,
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     fontSize: metrics.valueSize,
     fontVariantNumeric: "tabular-nums",
     fontWeight: 800,
@@ -136,7 +136,7 @@ function unitStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx3,
+    color: theme.colors.ink3,
     flex: "0 0 auto",
     fontSize: 10,
   };

@@ -35,11 +35,7 @@ export function TrainingSessionTimer(props: TrainingSessionTimerProps) {
           style={toggleStyle(theme, props.isRunning)}
           type="button"
         >
-          <SessionIcon
-            name={props.isRunning ? "pause" : "play"}
-            size={16}
-            strokeWidth={2.6}
-          />
+          <SessionIcon name={props.isRunning ? "pause" : "play"} size={16} />
         </button>
       ) : null}
     </div>
@@ -57,7 +53,7 @@ function timerValueStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     fontSize: 38,
     fontVariantNumeric: "tabular-nums",
     fontWeight: 800,
@@ -73,10 +69,10 @@ function toggleStyle(
 ): React.CSSProperties {
   return {
     alignItems: "center",
-    background: isRunning ? theme.colors.surf2 : theme.colors.ac,
+    background: isRunning ? theme.colors.sunk : theme.colors.primary,
     border: "none",
     borderRadius: 999,
-    color: isRunning ? theme.colors.tx2 : theme.colors.acText,
+    color: isRunning ? theme.colors.ink2 : theme.colors.onPrimary,
     cursor: "pointer",
     display: "flex",
     flex: "0 0 auto",

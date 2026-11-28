@@ -4,6 +4,7 @@ import type { DraftExercise } from "./training-session-draft";
 
 import { ActionSheet } from "../../components/ActionSheet";
 import { Icon } from "../../components/Icon";
+import { MOTION } from "../../components/motion";
 import { Pill } from "../../components/Pill";
 import { useTheme } from "../../theme/ThemeContext";
 import { formatWeight, getExerciseDisplayName } from "./exercise-display";
@@ -132,7 +133,7 @@ export function TrainingSessionExerciseActions(
       >
         <div style={detailRowStyle(theme)}>
           <span>分类</span>
-          <Pill tone="info">{props.draftExercise.categoryLabel}</Pill>
+          <Pill tone="neutral">{props.draftExercise.categoryLabel}</Pill>
         </div>
         <div style={detailRowStyle(theme)}>
           <span>动作来源</span>
@@ -166,14 +167,14 @@ function gearButtonStyle(
     alignItems: "center",
     background: "transparent",
     border: "none",
-    color: theme.colors.ac,
+    color: theme.colors.primary,
     cursor: "pointer",
     display: "flex",
     height: 40,
     justifyContent: "center",
     padding: 0,
     transform: isOpen ? "rotate(60deg)" : "rotate(0deg)",
-    transition: "transform 320ms cubic-bezier(0.32, 0.72, 0, 1)",
+    transition: `transform ${MOTION.enterMs}ms ${MOTION.easeOut}`,
     width: 40,
   };
 }
@@ -183,9 +184,9 @@ function detailRowStyle(
 ): React.CSSProperties {
   return {
     alignItems: "center",
-    backgroundColor: theme.colors.surf2,
+    backgroundColor: theme.colors.sunk,
     borderRadius: theme.radius.control,
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     display: "flex",
     fontSize: 12,
     justifyContent: "space-between",

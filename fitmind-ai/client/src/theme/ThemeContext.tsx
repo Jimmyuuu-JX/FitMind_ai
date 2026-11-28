@@ -5,10 +5,10 @@ import { darkTheme, lightTheme, type Theme } from "./tokens";
 
 export interface ThemeContextValue {
   isDark: boolean;
-  setIsDark: (value: boolean) => void;
   theme: Theme;
-  toggleTheme: () => void;
 }
+
+const DARK_QUERY = "(prefers-color-scheme: dark)";
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
@@ -16,28 +16,56 @@ export interface ThemeProviderProps {
   children: React.ReactNode;
 }
 
+function readSystemDark(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia(DARK_QUERY).matches
+  );
+}
+
 /**
- * Provides the mobile UI theme state for the current frontend shell.
+ * Provides the UI theme. The theme follows the system color scheme live;
+ * there is no manual switch.
  *
  * @param props - Child tree that should receive the current theme
  * @returns Theme provider wrapper
  */
 export function ThemeProvider(props: ThemeProviderProps) {
-  const [isDark, setIsDark] = useState(true);
+  const [isDark, setIsDark] = useState(readSystemDark);
   const theme = isDark ? darkTheme : lightTheme;
 
   useEffect(() => {
-    document.documentElement.dataset.theme = isDark ? "dark" : "light";
-  }, [isDark]);
+    if (typeof window.matchMedia !== "function") {
+      return;
+    }
 
-  const value = useMemo<ThemeContextValue>(() => {
-    return {
-      isDark,
-      setIsDark,
-      theme,
-      toggleTheme: () => setIsDark((currentValue) => !currentValue),
-    };
+    const query = window.matchMedia(DARK_QUERY);
+    const onChange = () => setIsDark(query.matches);
+    query.addEventListener("change", onChange);
+
+    return () => query.removeEventListener("change", onChange);
+  }, []);
+
+  // The few values global CSS and the browser chrome need; the colors
+  // themselves stay defined once, in tokens.ts.
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.theme = isDark ? "dark" : "light";
+    root.style.colorScheme = isDark ? "dark" : "light";
+    root.style.setProperty("--fm-bg", theme.colors.bg);
+    root.style.setProperty("--fm-ink", theme.colors.ink);
+    root.style.setProperty("--fm-ink3", theme.colors.ink3);
+    root.style.setProperty("--fm-primary", theme.colors.primary);
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute("content", theme.colors.bg);
   }, [isDark, theme]);
+
+  const value = useMemo<ThemeContextValue>(
+    () => ({ isDark, theme }),
+    [isDark, theme],
+  );
 
   return (
     <ThemeContext.Provider value={value}>
@@ -49,7 +77,7 @@ export function ThemeProvider(props: ThemeProviderProps) {
 /**
  * Reads the current frontend theme context.
  *
- * @returns Current theme, mode flag, and toggler
+ * @returns Current theme and mode flag
  */
 export function useTheme(): ThemeContextValue {
   const value = useContext(ThemeContext);

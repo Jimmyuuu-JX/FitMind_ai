@@ -38,10 +38,10 @@ function outerStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    background: `${theme.gradients.card}, ${theme.colors.surf}`,
-    border: `1px solid ${theme.colors.bdr}`,
+    background: theme.colors.card,
+    border: `1px solid ${theme.colors.line}`,
     borderRadius: theme.radius.card,
-    boxShadow: theme.shadows.card,
+    boxShadow: "none",
     padding: 5,
   };
 }

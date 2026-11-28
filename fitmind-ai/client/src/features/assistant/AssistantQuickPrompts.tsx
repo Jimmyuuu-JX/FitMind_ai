@@ -176,7 +176,7 @@ const titleStyle: React.CSSProperties = {
 function subtitleStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
-  return { color: theme.colors.tx3, fontSize: 11, lineHeight: 1.6 };
+  return { color: theme.colors.ink3, fontSize: 11, lineHeight: 1.6 };
 }
 
 const cardGridStyle: React.CSSProperties = {
@@ -190,10 +190,10 @@ function cardStyle(
   isDisabled: boolean,
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.soft,
+    backgroundColor: theme.colors.sunk,
     border: "none",
     borderRadius: 14,
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     cursor: isDisabled ? "not-allowed" : "pointer",
     display: "grid",
     gap: 4,
@@ -214,13 +214,13 @@ const cardTitleStyle: React.CSSProperties = {
 function cardCopyStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
-  return { color: theme.colors.tx3, fontSize: 10, lineHeight: 1.5 };
+  return { color: theme.colors.ink3, fontSize: 10, lineHeight: 1.5 };
 }
 
 function cardHelperStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
-  return { color: theme.colors.orange, fontSize: 10, lineHeight: 1.5 };
+  return { color: theme.colors.onSunSoft, fontSize: 10, lineHeight: 1.5 };
 }
 
 const chipRowStyle: React.CSSProperties = {
@@ -234,10 +234,10 @@ function chipStyle(
   isDisabled: boolean,
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.divider,
+    backgroundColor: theme.colors.line,
     border: "none",
-    borderRadius: theme.radius.capsule,
-    color: theme.colors.tx2,
+    borderRadius: theme.radius.full,
+    color: theme.colors.ink2,
     cursor: isDisabled ? "not-allowed" : "pointer",
     fontSize: 11,
     fontWeight: 600,

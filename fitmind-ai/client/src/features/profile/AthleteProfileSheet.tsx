@@ -6,7 +6,7 @@ import { ActionSheet } from "../../components/ActionSheet";
 import { Button } from "../../components/Button";
 import { Input } from "../../components/Input";
 import { useTheme } from "../../theme/ThemeContext";
-import { accentAlpha } from "../../theme/tokens";
+import { withAlpha } from "../../theme/tokens";
 import {
   EQUIPMENT_OPTIONS,
   TRAINING_GOALS,
@@ -367,7 +367,7 @@ export function AthleteProfileSheet(props: AthleteProfileSheetProps) {
             <a
               href="/legal/privacy.html"
               rel="noreferrer"
-              style={{ color: theme.colors.ac }}
+              style={{ color: theme.colors.primary }}
               target="_blank"
             >
               隐私政策
@@ -428,10 +428,10 @@ function withdrawBlockStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.surf2,
-    border: `1px solid ${theme.colors.bdr}`,
+    backgroundColor: theme.colors.sunk,
+    border: `1px solid ${theme.colors.line}`,
     borderRadius: 12,
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     display: "grid",
     fontSize: 12,
     gap: 10,
@@ -450,9 +450,9 @@ function withdrawTriggerStyle(
 ): React.CSSProperties {
   return {
     backgroundColor: "transparent",
-    border: `1px solid ${theme.colors.bdr}`,
+    border: `1px solid ${theme.colors.line}`,
     borderRadius: theme.radius.control,
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     cursor: "pointer",
     fontSize: 12,
     fontWeight: 600,
@@ -471,10 +471,10 @@ function healthConsentStyle(
 ): React.CSSProperties {
   return {
     alignItems: "flex-start",
-    backgroundColor: theme.colors.surf2,
-    border: `1px solid ${theme.colors.bdr}`,
+    backgroundColor: theme.colors.sunk,
+    border: `1px solid ${theme.colors.line}`,
     borderRadius: 12,
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     display: "flex",
     fontSize: 12,
     gap: 8,
@@ -487,7 +487,7 @@ function labelStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     fontSize: 12,
     fontWeight: 500,
   };
@@ -497,10 +497,10 @@ function selectStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.surf2,
-    border: `1px solid ${theme.colors.bdr}`,
+    backgroundColor: theme.colors.sunk,
+    border: `1px solid ${theme.colors.line}`,
     borderRadius: theme.radius.control,
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     fontSize: 14,
     padding: "10px 12px",
     width: "100%",
@@ -519,11 +519,11 @@ function chipStyle(
 ): React.CSSProperties {
   return {
     backgroundColor: active
-      ? accentAlpha(theme, theme.isDark ? 0.18 : 0.12)
-      : theme.colors.surf2,
-    border: `1px solid ${active ? theme.colors.ac : theme.colors.bdr}`,
-    borderRadius: theme.radius.pill,
-    color: active ? theme.colors.ac : theme.colors.tx2,
+      ? withAlpha(theme.colors.primary, theme.isDark ? 0.18 : 0.12)
+      : theme.colors.sunk,
+    border: `1px solid ${active ? theme.colors.primary : theme.colors.line}`,
+    borderRadius: theme.radius.full,
+    color: active ? theme.colors.primary : theme.colors.ink2,
     cursor: "pointer",
     fontSize: 12,
     fontWeight: 600,
@@ -540,7 +540,7 @@ function errorStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.red,
+    color: theme.colors.danger,
     fontSize: 12,
     margin: 0,
   };

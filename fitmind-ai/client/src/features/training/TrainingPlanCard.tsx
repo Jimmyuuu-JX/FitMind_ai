@@ -1,9 +1,9 @@
 import { useState } from "react";
 
 import { Icon } from "../../components/Icon";
+import { MOTION } from "../../components/motion";
 import { useTheme } from "../../theme/ThemeContext";
 import type { UseCurrentPlanResult } from "../assistant/use-current-plan";
-import { accentAlpha } from "../../theme/tokens";
 
 export interface TrainingPlanCardProps {
   currentPlan: UseCurrentPlanResult;
@@ -148,10 +148,10 @@ function cardStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    background: `linear-gradient(180deg, ${accentAlpha(theme, 0.1)}, ${accentAlpha(theme, 0.04)}), ${theme.colors.surf}`,
-    border: `1px solid ${accentAlpha(theme, 0.3)}`,
+    background: theme.colors.card,
+    border: `1px solid ${theme.colors.line}`,
     borderRadius: theme.radius.card,
-    boxShadow: `inset 0 1px 0 ${accentAlpha(theme, 0.12)}, 0 10px 24px ${theme.colors.sh25}`,
+    boxShadow: "none",
     display: "grid",
     gap: 8,
     padding: 16,
@@ -170,7 +170,7 @@ function titleStyle(
 ): React.CSSProperties {
   return {
     alignItems: "center",
-    color: theme.colors.ac,
+    color: theme.colors.primary,
     display: "inline-flex",
     fontSize: 14,
     fontWeight: 800,
@@ -184,10 +184,10 @@ function abandonStyle(
   disabled: boolean,
 ): React.CSSProperties {
   return {
-    background: theme.colors.divider,
+    background: theme.colors.line,
     border: "none",
     borderRadius: 10,
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     cursor: disabled ? "not-allowed" : "pointer",
     fontSize: 11,
     fontWeight: 700,
@@ -200,7 +200,7 @@ function rangeStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     fontSize: 12,
     lineHeight: 1.6,
     margin: 0,
@@ -211,7 +211,7 @@ function trackStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    background: theme.colors.divider,
+    background: theme.colors.line,
     borderRadius: 999,
     height: 5,
     overflow: "hidden",
@@ -223,9 +223,9 @@ function fillStyle(
   percent: number,
 ): React.CSSProperties {
   return {
-    background: theme.colors.ac,
+    background: theme.colors.primary,
     height: "100%",
-    transition: "width 0.3s ease",
+    transition: `width ${MOTION.quickMs}ms ${MOTION.standard}`,
     width: `${Math.max(0, Math.min(percent, 100))}%`,
   };
 }
@@ -235,9 +235,9 @@ function ctaStyle(
 ): React.CSSProperties {
   return {
     background: "transparent",
-    border: `1px solid ${theme.colors.accDim}`,
+    border: `1px solid ${theme.colors.ink3}`,
     borderRadius: 10,
-    color: theme.colors.ac,
+    color: theme.colors.primary,
     cursor: "pointer",
     fontSize: 12,
     fontWeight: 700,
@@ -250,10 +250,10 @@ function detailsToggleStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    background: theme.colors.surf2,
-    border: `1px solid ${theme.colors.bdr}`,
+    background: theme.colors.sunk,
+    border: `1px solid ${theme.colors.line}`,
     borderRadius: 10,
-    color: theme.colors.ac,
+    color: theme.colors.primary,
     cursor: "pointer",
     fontSize: 12,
     fontWeight: 700,
@@ -271,7 +271,7 @@ function sessionStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    border: `1px solid ${theme.colors.bdr}`,
+    border: `1px solid ${theme.colors.line}`,
     borderRadius: 10,
     overflow: "hidden",
   };
@@ -288,7 +288,7 @@ function sessionMetaStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx3,
+    color: theme.colors.ink3,
     fontSize: 11,
   };
 }
@@ -306,8 +306,8 @@ function exerciseRowStyle(
 ): React.CSSProperties {
   return {
     alignItems: "center",
-    background: theme.colors.soft,
-    color: theme.colors.tx,
+    background: theme.colors.sunk,
+    color: theme.colors.ink,
     display: "flex",
     fontSize: 12,
     gap: 8,
@@ -320,7 +320,7 @@ function exerciseMetaStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     flex: "0 0 auto",
     fontSize: 11,
     textAlign: "right",
@@ -331,7 +331,7 @@ function errorStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.red,
+    color: theme.colors.danger,
     fontSize: 12,
     margin: 0,
   };

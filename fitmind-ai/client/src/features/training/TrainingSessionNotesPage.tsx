@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { Icon } from "../../components/Icon";
+import { MOTION } from "../../components/motion";
 import { SlideUpPage } from "../../components/SlideUpPage";
 import { useTheme } from "../../theme/ThemeContext";
 import { SessionIcon } from "./TrainingSessionIcons";
@@ -107,7 +108,7 @@ function headerStyle(
 ): React.CSSProperties {
   return {
     alignItems: "center",
-    borderBottom: `1px solid ${theme.colors.bdr}`,
+    borderBottom: `1px solid ${theme.colors.line}`,
     display: "grid",
     gap: 12,
     gridTemplateColumns: "72px 1fr 72px",
@@ -122,7 +123,7 @@ function closeButtonStyle(
     alignItems: "center",
     background: "transparent",
     border: "none",
-    color: theme.colors.ac,
+    color: theme.colors.primary,
     cursor: "pointer",
     display: "flex",
     height: 40,
@@ -136,7 +137,7 @@ function titleStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     fontSize: 17,
     fontWeight: 700,
     margin: 0,
@@ -148,10 +149,10 @@ function saveButtonStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    background: theme.colors.ac,
+    background: theme.colors.primary,
     border: "none",
     borderRadius: 999,
-    color: theme.colors.acText,
+    color: theme.colors.onPrimary,
     cursor: "pointer",
     fontSize: 14,
     fontWeight: 700,
@@ -178,9 +179,9 @@ function sectionIconStyle(
 ): React.CSSProperties {
   return {
     alignItems: "center",
-    background: theme.colors.ac,
+    background: theme.colors.primary,
     borderRadius: 10,
-    color: theme.colors.acText,
+    color: theme.colors.onPrimary,
     display: "flex",
     flex: "0 0 auto",
     height: 36,
@@ -193,7 +194,7 @@ function sectionTitleStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     fontSize: 16,
     fontWeight: 700,
     margin: 0,
@@ -204,7 +205,7 @@ function sectionCopyStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     fontSize: 13,
     margin: "4px 0 0",
   };
@@ -215,15 +216,15 @@ function textareaStyle(
   isFocused: boolean,
 ): React.CSSProperties {
   return {
-    background: theme.colors.surf,
-    border: `1px solid ${isFocused ? theme.colors.ac : theme.colors.bdr2}`,
+    background: theme.colors.card,
+    border: `1px solid ${isFocused ? theme.colors.primary : theme.colors.lineStrong}`,
     borderRadius: 16,
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     lineHeight: 1.6,
     minHeight: 180,
     outline: "none",
     padding: "14px 16px",
-    transition: "border-color 150ms ease",
+    transition: `border-color ${MOTION.quickMs}ms ${MOTION.standard}`,
     resize: "vertical",
     width: "100%",
   };

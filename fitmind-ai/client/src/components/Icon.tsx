@@ -21,7 +21,13 @@ export type IconName =
   | "sun"
   | "moon"
   | "mic"
-  | "stop";
+  | "stop"
+  | "today"
+  | "calendar"
+  | "trend"
+  | "chat"
+  | "more"
+  | "chevron-left";
 
 export interface IconProps {
   name: IconName;
@@ -213,7 +219,7 @@ function renderPath(name: IconName): React.ReactNode {
     );
   }
 
-  if (name === "sun") {
+  if (name === "sun" || name === "today") {
     return (
       <>
         <circle cx="12" cy="12" r="4" />
@@ -231,6 +237,44 @@ function renderPath(name: IconName): React.ReactNode {
 
   if (name === "moon") {
     return <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />;
+  }
+
+  if (name === "calendar") {
+    return (
+      <>
+        <rect height="16" rx="3" width="18" x="3" y="5" />
+        <path d="M3 10h18" />
+        <path d="M8 3v4" />
+        <path d="M16 3v4" />
+      </>
+    );
+  }
+
+  if (name === "trend") {
+    return (
+      <>
+        <path d="m3 17 6-6 4 4 8-8" />
+        <path d="M15 7h6v6" />
+      </>
+    );
+  }
+
+  if (name === "chat") {
+    return <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.6A8 8 0 1 1 21 12Z" />;
+  }
+
+  if (name === "more") {
+    return (
+      <>
+        <path d="M5 12h.01" />
+        <path d="M12 12h.01" />
+        <path d="M19 12h.01" />
+      </>
+    );
+  }
+
+  if (name === "chevron-left") {
+    return <path d="m15 6-6 6 6 6" />;
   }
 
   if (name === "mic") {

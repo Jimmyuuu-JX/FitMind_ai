@@ -117,10 +117,10 @@ function selectStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.surf2,
-    border: `1px solid ${theme.colors.bdr2}`,
+    backgroundColor: theme.colors.sunk,
+    border: `1px solid ${theme.colors.lineStrong}`,
     borderRadius: 10,
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     font: "inherit",
     fontSize: 12,
     fontWeight: 600,
@@ -133,7 +133,7 @@ function optionStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.surf,
-    color: theme.colors.tx,
+    backgroundColor: theme.colors.card,
+    color: theme.colors.ink,
   };
 }

@@ -76,7 +76,7 @@ export function WorkoutsPanel(props: WorkoutsPanelProps) {
       {viewMode === "list" ? (
         <div style={listHeaderStyle}>
           <h2 style={titleStyle}>训练记录</h2>
-          <span style={{ color: theme.colors.tx3, fontSize: 12 }}>
+          <span style={{ color: theme.colors.ink3, fontSize: 12 }}>
             共 {props.workouts.length} 条
           </span>
         </div>
@@ -447,9 +447,9 @@ function showMoreStyle(
 ): React.CSSProperties {
   return {
     background: "transparent",
-    border: `1px dashed ${theme.colors.grab}`,
+    border: `1px dashed ${theme.colors.lineStrong}`,
     borderRadius: 10,
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     cursor: "pointer",
     fontSize: 12,
     fontWeight: 700,
@@ -474,7 +474,7 @@ function copyStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     fontSize: 12,
     lineHeight: 1.6,
     margin: "6px 0 0",
@@ -485,7 +485,7 @@ function confirmCopyStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     fontSize: 13,
     lineHeight: 1.6,
     margin: 0,
@@ -502,7 +502,7 @@ function dangerConfirmButtonStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    borderColor: theme.colors.red,
-    color: theme.colors.red,
+    borderColor: theme.colors.danger,
+    color: theme.colors.danger,
   };
 }

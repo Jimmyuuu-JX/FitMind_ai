@@ -249,9 +249,9 @@ function retryButtonStyle(
 ): React.CSSProperties {
   return {
     background: "transparent",
-    border: `1px solid ${theme.colors.bdr2}`,
+    border: `1px solid ${theme.colors.lineStrong}`,
     borderRadius: 8,
-    color: theme.colors.ac,
+    color: theme.colors.primary,
     cursor: "pointer",
     fontSize: 11,
     fontWeight: 700,
@@ -301,7 +301,7 @@ function sessionStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    border: `1px solid ${theme.colors.bdr}`,
+    border: `1px solid ${theme.colors.line}`,
     borderRadius: 10,
     overflow: "hidden",
   };
@@ -349,10 +349,10 @@ function archiveButtonStyle(
   disabled: boolean,
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.ac,
+    backgroundColor: theme.colors.primary,
     border: 0,
     borderRadius: 8,
-    color: theme.colors.acText,
+    color: theme.colors.onPrimary,
     cursor: disabled ? "not-allowed" : "pointer",
     fontSize: 11,
     fontWeight: 700,
@@ -367,9 +367,9 @@ function abandonButtonStyle(
 ): React.CSSProperties {
   return {
     background: "transparent",
-    border: `1px solid ${theme.colors.bdr2}`,
+    border: `1px solid ${theme.colors.lineStrong}`,
     borderRadius: 8,
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     cursor: disabled ? "not-allowed" : "pointer",
     fontSize: 11,
     opacity: disabled ? 0.5 : 1,
@@ -382,10 +382,10 @@ function toggleButtonStyle(
   disabled: boolean,
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.surf2,
-    border: `1px solid ${theme.colors.bdr}`,
+    backgroundColor: theme.colors.sunk,
+    border: `1px solid ${theme.colors.line}`,
     borderRadius: 8,
-    color: theme.colors.ac,
+    color: theme.colors.primary,
     cursor: disabled ? "not-allowed" : "pointer",
     fontSize: 11,
     fontWeight: 700,
@@ -398,7 +398,7 @@ function metaStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx3,
+    color: theme.colors.ink3,
     fontSize: 11,
     lineHeight: 1.6,
   };
@@ -414,7 +414,7 @@ function rowStyle(
 ): React.CSSProperties {
   return {
     alignItems: "center",
-    backgroundColor: theme.colors.soft,
+    backgroundColor: theme.colors.sunk,
     borderRadius: 12,
     display: "flex",
     gap: 8,
@@ -434,7 +434,7 @@ function exerciseNameStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     fontSize: 13,
     fontWeight: 600,
     letterSpacing: "-0.1px",
@@ -457,7 +457,7 @@ function setsStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     fontSize: 12,
     fontVariantNumeric: "tabular-nums",
   };
@@ -467,7 +467,7 @@ function mutedStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     fontSize: 12,
     lineHeight: 1.6,
     margin: 0,
@@ -478,7 +478,7 @@ function errorStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.red,
+    color: theme.colors.danger,
     fontSize: 12,
     margin: 0,
   };

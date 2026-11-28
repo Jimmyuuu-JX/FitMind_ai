@@ -3,7 +3,8 @@ import { useState } from "react";
 import type { PendingConsentDto } from "../../../../shared/src/consent";
 
 import { useTheme } from "../../theme/ThemeContext";
-import { accentAlpha } from "../../theme/tokens";
+import { MOTION } from "../../components/motion";
+import { withAlpha } from "../../theme/tokens";
 
 export interface ConsentCatchupScreenProps {
   /** The consents this account still owes, in the order they will be asked. */
@@ -61,7 +62,7 @@ export function ConsentCatchupScreen(props: ConsentCatchupScreenProps) {
     return null;
   }
 
-  const copy = getConsentCopy(consent, theme.colors.ac);
+  const copy = getConsentCopy(consent, theme.colors.primary);
 
   async function handleAccept(): Promise<void> {
     if (consent === undefined) {
@@ -84,11 +85,8 @@ export function ConsentCatchupScreen(props: ConsentCatchupScreenProps) {
     <main
       style={{
         alignItems: "center",
-        background: `radial-gradient(circle at top, ${accentAlpha(
-          theme,
-          theme.isDark ? 0.16 : 0.12,
-        )}, transparent 32%), ${theme.colors.bg}`,
-        color: theme.colors.tx,
+        background: theme.colors.bg,
+        color: theme.colors.ink,
         display: "flex",
         justifyContent: "center",
         minHeight: "100vh",
@@ -97,10 +95,10 @@ export function ConsentCatchupScreen(props: ConsentCatchupScreenProps) {
     >
       <section
         style={{
-          backgroundColor: theme.colors.surf,
-          border: `1px solid ${theme.colors.bdr}`,
+          backgroundColor: theme.colors.card,
+          border: `1px solid ${theme.colors.line}`,
           borderRadius: 18,
-          boxShadow: theme.shadows.card,
+          boxShadow: "none",
           display: "grid",
           gap: 16,
           maxWidth: 420,
@@ -112,7 +110,7 @@ export function ConsentCatchupScreen(props: ConsentCatchupScreenProps) {
 
         <div
           style={{
-            color: theme.colors.tx2,
+            color: theme.colors.ink2,
             display: "grid",
             fontSize: 13,
             gap: 10,
@@ -123,14 +121,14 @@ export function ConsentCatchupScreen(props: ConsentCatchupScreenProps) {
         </div>
 
         {props.pendingConsents.length > 1 ? (
-          <p style={{ color: theme.colors.tx3, fontSize: 12, margin: 0 }}>
+          <p style={{ color: theme.colors.ink3, fontSize: 12, margin: 0 }}>
             还有 {props.pendingConsents.length - 1} 项需要确认，将逐项询问。
           </p>
         ) : null}
 
         <p
           style={{
-            color: theme.colors.tx2,
+            color: theme.colors.ink2,
             fontSize: 13,
             lineHeight: 1.6,
             margin: 0,
@@ -140,7 +138,7 @@ export function ConsentCatchupScreen(props: ConsentCatchupScreenProps) {
         </p>
 
         {errorMessage !== null ? (
-          <p style={{ color: theme.colors.red, fontSize: 12, margin: 0 }}>
+          <p style={{ color: theme.colors.danger, fontSize: 12, margin: 0 }}>
             {errorMessage}
           </p>
         ) : null}
@@ -185,9 +183,9 @@ export function ConsentCatchupScreen(props: ConsentCatchupScreenProps) {
               }}
               style={{
                 background: "none",
-                border: `1px solid ${theme.colors.ac}66`,
+                border: `1px solid ${theme.colors.primary}66`,
                 borderRadius: 12,
-                color: theme.colors.ac,
+                color: theme.colors.primary,
                 cursor: isSubmitting ? "default" : "pointer",
                 fontSize: 13,
                 padding: "10px 16px",
@@ -210,9 +208,9 @@ export function ConsentCatchupScreen(props: ConsentCatchupScreenProps) {
             }}
             style={{
               background: "none",
-              border: `1px solid ${theme.colors.bdr}`,
+              border: `1px solid ${theme.colors.line}`,
               borderRadius: 12,
-              color: theme.colors.tx2,
+              color: theme.colors.ink2,
               cursor: isSubmitting ? "default" : "pointer",
               fontSize: 13,
               padding: "10px 16px",
@@ -225,7 +223,7 @@ export function ConsentCatchupScreen(props: ConsentCatchupScreenProps) {
           {isConfirmingDelete ? (
             <div
               style={{
-                border: `1px solid ${theme.colors.red}55`,
+                border: `1px solid ${theme.colors.danger}55`,
                 borderRadius: 12,
                 display: "grid",
                 gap: 8,
@@ -240,7 +238,7 @@ export function ConsentCatchupScreen(props: ConsentCatchupScreenProps) {
                   retention window. */}
               <p
                 style={{
-                  color: theme.colors.tx,
+                  color: theme.colors.ink,
                   fontSize: 12,
                   lineHeight: 1.6,
                   margin: 0,
@@ -256,7 +254,7 @@ export function ConsentCatchupScreen(props: ConsentCatchupScreenProps) {
               </p>
               <label
                 style={{
-                  color: theme.colors.tx2,
+                  color: theme.colors.ink2,
                   display: "grid",
                   fontSize: 12,
                   gap: 4,
@@ -269,9 +267,9 @@ export function ConsentCatchupScreen(props: ConsentCatchupScreenProps) {
                   onChange={(event) => setDeletePassword(event.target.value)}
                   style={{
                     backgroundColor: theme.colors.bg,
-                    border: `1px solid ${theme.colors.bdr}`,
+                    border: `1px solid ${theme.colors.line}`,
                     borderRadius: 8,
-                    color: theme.colors.tx,
+                    color: theme.colors.ink,
                     fontSize: 13,
                     padding: "8px 10px",
                   }}
@@ -298,12 +296,14 @@ export function ConsentCatchupScreen(props: ConsentCatchupScreenProps) {
                 style={{
                   backgroundColor:
                     deletePassword.length === 0
-                      ? theme.colors.surf2
-                      : theme.colors.red,
+                      ? theme.colors.sunk
+                      : theme.colors.danger,
                   border: "none",
                   borderRadius: 10,
                   color:
-                    deletePassword.length === 0 ? theme.colors.tx3 : "#fff",
+                    deletePassword.length === 0
+                      ? theme.colors.ink3
+                      : theme.colors.onPrimary,
                   cursor:
                     isSubmitting || deletePassword.length === 0
                       ? "default"
@@ -322,7 +322,7 @@ export function ConsentCatchupScreen(props: ConsentCatchupScreenProps) {
                 style={{
                   background: "none",
                   border: "none",
-                  color: theme.colors.tx3,
+                  color: theme.colors.ink3,
                   cursor: "pointer",
                   fontSize: 12,
                   padding: 0,
@@ -338,9 +338,9 @@ export function ConsentCatchupScreen(props: ConsentCatchupScreenProps) {
               onClick={() => setIsConfirmingDelete(true)}
               style={{
                 background: "none",
-                border: `1px solid ${theme.colors.red}55`,
+                border: `1px solid ${theme.colors.danger}55`,
                 borderRadius: 12,
-                color: theme.colors.red,
+                color: theme.colors.danger,
                 cursor: isSubmitting ? "default" : "pointer",
                 fontSize: 13,
                 padding: "10px 16px",
@@ -354,7 +354,7 @@ export function ConsentCatchupScreen(props: ConsentCatchupScreenProps) {
 
         <p
           style={{
-            color: theme.colors.tx3,
+            color: theme.colors.ink3,
             fontSize: 11,
             lineHeight: 1.6,
             margin: 0,
@@ -446,10 +446,10 @@ function acceptSubmitButtonStyle(
 ): React.CSSProperties {
   return {
     alignItems: "center",
-    background: theme.colors.ac,
+    background: theme.colors.primary,
     border: "none",
     borderRadius: isSubmitting ? 999 : 14,
-    color: theme.colors.acText,
+    color: theme.colors.onPrimary,
     cursor: isSubmitting ? "default" : "pointer",
     display: "flex",
     fontSize: 14,
@@ -459,8 +459,7 @@ function acceptSubmitButtonStyle(
     opacity: 1,
     overflow: "hidden",
     padding: 0,
-    transition:
-      "width 0.5s cubic-bezier(0.65, 0, 0.35, 1), border-radius 0.5s cubic-bezier(0.65, 0, 0.35, 1)",
+    transition: `width ${MOTION.enterMs}ms ${MOTION.easeOut}, border-radius ${MOTION.enterMs}ms ${MOTION.easeOut}`,
     width: isSubmitting ? 48 : "100%",
   };
 }
@@ -468,7 +467,7 @@ function acceptSubmitButtonStyle(
 function acceptSubmitLabelStyle(isSubmitting: boolean): React.CSSProperties {
   return {
     opacity: isSubmitting ? 0 : 1,
-    transition: "opacity 0.2s ease",
+    transition: `opacity ${MOTION.quickMs}ms ${MOTION.standard}`,
     whiteSpace: "nowrap",
   };
 }
@@ -482,7 +481,7 @@ function acceptSpinnerStyle(isSubmitting: boolean): React.CSSProperties {
     opacity: isSubmitting ? 1 : 0,
     pointerEvents: "none",
     position: "absolute",
-    transition: "opacity 0.2s ease",
+    transition: `opacity ${MOTION.quickMs}ms ${MOTION.standard}`,
     width: 48,
   };
 }
@@ -492,9 +491,9 @@ function acceptSpinnerRingStyle(
 ): React.CSSProperties {
   return {
     animation: "fmspin 0.8s linear infinite",
-    border: `2px solid ${accentAlpha(theme, 0.35)}`,
+    border: `2px solid ${withAlpha(theme.colors.primary, 0.35)}`,
     borderRadius: "50%",
-    borderTopColor: theme.colors.acText,
+    borderTopColor: theme.colors.onPrimary,
     height: 20,
     width: 20,
   };

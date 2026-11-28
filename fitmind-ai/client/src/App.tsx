@@ -6,6 +6,7 @@ import {
   type HistoryViewMode,
 } from "./app-navigation";
 import { AppShell } from "./components/AppShell";
+import { MOTION } from "./components/motion";
 import { AssistantWorkspace } from "./features/assistant/AssistantWorkspace";
 import { AuthScreen } from "./features/auth/AuthScreen";
 import { ConsentCatchupScreen } from "./features/auth/ConsentCatchupScreen";
@@ -313,7 +314,7 @@ function tabSectionStyle(isActive: boolean): React.CSSProperties {
   return {
     // Bottom-tab switches fade-rise the incoming page instead of cutting.
     animation: isActive
-      ? "fmViewIn 240ms cubic-bezier(0.2, 0, 0, 1) both"
+      ? `fmViewIn ${MOTION.quickMs}ms ${MOTION.standard} both`
       : undefined,
     display: isActive ? "grid" : "none",
     gap: 16,
@@ -324,9 +325,9 @@ function tabSectionStyle(isActive: boolean): React.CSSProperties {
 /**
  * How long the auth screen stays up after the session goes live.
  *
- * The checkmark finishes drawing 600ms in (0.1s delay + 0.5s draw), so this
- * matches the design prototype's ~950ms hold and leaves the completed check on
- * screen rather than cutting away mid-stroke.
+ * The checkmark finishes drawing about 520ms in (MOTION.quickMs delay plus
+ * MOTION.enterMs draw); the ~950ms hold leaves the completed check on screen
+ * rather than cutting away mid-stroke.
  */
 const LOGIN_SUCCESS_DWELL_MS = 950;
 
@@ -335,6 +336,6 @@ const bootstrapScreenStyle: React.CSSProperties = {
   placeItems: "center",
   minHeight: "100vh",
   padding: 24,
-  color: "#94a3b8",
+  color: "var(--fm-ink3)",
   fontSize: 14,
 };

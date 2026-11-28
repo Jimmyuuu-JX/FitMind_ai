@@ -159,10 +159,10 @@ function searchEntryStyle(
 ): React.CSSProperties {
   return {
     alignItems: "center",
-    backgroundColor: theme.colors.soft,
-    border: `1px solid ${theme.colors.bdr}`,
-    borderRadius: theme.radius.capsule,
-    color: theme.colors.tx3,
+    backgroundColor: theme.colors.sunk,
+    border: `1px solid ${theme.colors.line}`,
+    borderRadius: theme.radius.full,
+    color: theme.colors.ink3,
     cursor: "pointer",
     display: "flex",
     fontSize: 13,
@@ -187,10 +187,10 @@ function partTileStyle(
 ): React.CSSProperties {
   return {
     alignItems: "center",
-    backgroundColor: theme.colors.soft,
+    backgroundColor: theme.colors.sunk,
     border: "none",
     borderRadius: 14,
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     cursor: "pointer",
     display: "flex",
     flexDirection: "column",
@@ -222,7 +222,7 @@ function copyStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     fontSize: 11,
     lineHeight: 1.5,
     margin: 0,

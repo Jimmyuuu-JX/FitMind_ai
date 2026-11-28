@@ -23,7 +23,7 @@ export function TrainingSessionEmptyState(
       <span style={iconStyle(theme)}>
         <Icon name="dumbbell" size={22} />
       </span>
-      <strong style={{ color: theme.colors.tx, fontSize: 15 }}>
+      <strong style={{ color: theme.colors.ink, fontSize: 15 }}>
         还没有添加动作
       </strong>
       <p style={copyStyle(theme)}>
@@ -48,8 +48,8 @@ function cardStyle(
 ): React.CSSProperties {
   return {
     alignItems: "center",
-    background: theme.colors.surf,
-    border: `1px dashed ${theme.colors.bdr2}`,
+    background: theme.colors.card,
+    border: `1px dashed ${theme.colors.lineStrong}`,
     borderRadius: theme.radius.card,
     display: "grid",
     gap: 10,
@@ -64,9 +64,9 @@ function iconStyle(
 ): React.CSSProperties {
   return {
     alignItems: "center",
-    background: theme.colors.surf2,
+    background: theme.colors.sunk,
     borderRadius: 999,
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     display: "flex",
     height: 52,
     justifyContent: "center",
@@ -78,7 +78,7 @@ function copyStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     fontSize: 13,
     lineHeight: 1.6,
     margin: 0,
@@ -90,10 +90,10 @@ function buttonStyle(
 ): React.CSSProperties {
   return {
     alignItems: "center",
-    background: theme.colors.ac,
+    background: theme.colors.primary,
     border: "none",
     borderRadius: 999,
-    color: theme.colors.acText,
+    color: theme.colors.onPrimary,
     cursor: "pointer",
     display: "flex",
     fontSize: 14,

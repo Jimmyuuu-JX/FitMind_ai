@@ -6,7 +6,7 @@ import { Icon } from "../../components/Icon";
 import { Input } from "../../components/Input";
 import { MOTION } from "../../components/motion";
 import { useTheme } from "../../theme/ThemeContext";
-import { accentAlpha } from "../../theme/tokens";
+import { withAlpha } from "../../theme/tokens";
 import { SessionIcon } from "./TrainingSessionIcons";
 import { TrainingSessionAccordion } from "./TrainingSessionReveal";
 
@@ -140,7 +140,6 @@ export function TrainingSessionRestTimer(props: TrainingSessionRestTimerProps) {
                 <SessionIcon
                   name={countdown.status === "paused" ? "play" : "pause"}
                   size={14}
-                  strokeWidth={2.6}
                 />
               </button>
             ) : null}
@@ -183,10 +182,10 @@ function optionButtonStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.surf2,
-    border: `1px solid ${theme.colors.bdr}`,
+    backgroundColor: theme.colors.sunk,
+    border: `1px solid ${theme.colors.line}`,
     borderRadius: theme.radius.control,
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     cursor: "pointer",
     fontSize: 14,
     fontWeight: 700,
@@ -207,8 +206,10 @@ function barStyle(
   return {
     alignItems: "center",
     background:
-      status === "finished" ? accentAlpha(theme, 0.14) : theme.colors.surf,
-    border: `1px solid ${status === "finished" ? accentAlpha(theme, 0.4) : theme.colors.bdr}`,
+      status === "finished"
+        ? withAlpha(theme.colors.primary, 0.14)
+        : theme.colors.card,
+    border: `1px solid ${status === "finished" ? withAlpha(theme.colors.primary, 0.4) : theme.colors.line}`,
     borderRadius: 16,
     display: "flex",
     gap: 10,
@@ -223,7 +224,8 @@ function barIconStyle(
   status: RestTimerStatus,
 ): React.CSSProperties {
   return {
-    color: status === "finished" ? theme.colors.ac : theme.colors.orange,
+    color:
+      status === "finished" ? theme.colors.primary : theme.colors.onSunSoft,
     display: "inline-flex",
   };
 }
@@ -239,7 +241,7 @@ function barTitleStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     fontSize: 12,
     fontWeight: 600,
     overflow: "hidden",
@@ -252,7 +254,7 @@ function countdownStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     fontSize: 22,
     fontVariantNumeric: "tabular-nums",
     fontWeight: 800,
@@ -264,7 +266,7 @@ function progressTrackStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.surf2,
+    backgroundColor: theme.colors.sunk,
     borderRadius: 999,
     display: "block",
     height: 4,
@@ -277,7 +279,7 @@ function progressFillStyle(
   progress: number,
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.orange,
+    backgroundColor: theme.colors.sun,
     borderRadius: 999,
     display: "block",
     height: "100%",
@@ -291,10 +293,10 @@ function barButtonStyle(
 ): React.CSSProperties {
   return {
     alignItems: "center",
-    background: theme.colors.surf2,
+    background: theme.colors.sunk,
     border: "none",
     borderRadius: 999,
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     cursor: "pointer",
     display: "flex",
     flex: "0 0 auto",

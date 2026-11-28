@@ -1,5 +1,5 @@
 import { useTheme } from "../theme/ThemeContext";
-import { getToneColors, type SemanticTone } from "../theme/tokens";
+import { getToneColors, TYPE, type SemanticTone } from "../theme/tokens";
 
 export interface BadgeProps {
   children: React.ReactNode;
@@ -7,7 +7,7 @@ export interface BadgeProps {
 }
 
 /**
- * Renders a compact monospace technical badge.
+ * Compact semantic badge (docs/UI_SPEC.md 3.10).
  *
  * @param props - Badge label and optional semantic tone
  * @returns Badge element
@@ -19,15 +19,16 @@ export function Badge(props: BadgeProps) {
   return (
     <span
       style={{
+        alignItems: "center",
         backgroundColor: tone.background,
-        border: `1px solid ${tone.border}`,
-        borderRadius: theme.radius.pill,
+        borderRadius: theme.radius.full,
         color: tone.text,
         display: "inline-flex",
-        fontFamily: theme.fonts.mono,
-        fontSize: 10,
+        ...TYPE.small,
         fontWeight: 600,
-        padding: "2px 8px",
+        minHeight: 24,
+        padding: "0 10px",
+        whiteSpace: "nowrap",
       }}
     >
       {props.children}

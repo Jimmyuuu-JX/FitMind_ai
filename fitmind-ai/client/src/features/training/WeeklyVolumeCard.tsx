@@ -151,7 +151,7 @@ const titleStyle: React.CSSProperties = {
 function eyebrowStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
-  return { color: theme.colors.tx3, fontSize: 11 };
+  return { color: theme.colors.ink3, fontSize: 11 };
 }
 
 const headlineRowStyle: React.CSSProperties = {
@@ -172,21 +172,21 @@ const bigValueStyle: React.CSSProperties = {
 function unitStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
-  return { color: theme.colors.tx3, fontSize: 12 };
+  return { color: theme.colors.ink3, fontSize: 12 };
 }
 
 function labelStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
-  return { color: theme.colors.tx2, fontSize: 11 };
+  return { color: theme.colors.ink2, fontSize: 11 };
 }
 
 function footnoteStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    borderTop: `1px solid ${theme.colors.divider}`,
-    color: theme.colors.tx3,
+    borderTop: `1px solid ${theme.colors.line}`,
+    color: theme.colors.ink3,
     fontSize: 11,
     lineHeight: 1.6,
     margin: 0,
@@ -197,5 +197,5 @@ function footnoteStyle(
 function copyStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
-  return { color: theme.colors.tx2, fontSize: 12, lineHeight: 1.6, margin: 0 };
+  return { color: theme.colors.ink2, fontSize: 12, lineHeight: 1.6, margin: 0 };
 }

@@ -1,4 +1,5 @@
 import { useTheme } from "../theme/ThemeContext";
+import { MOTION } from "./motion";
 
 export interface MiniBarChartBar {
   key: string;
@@ -76,7 +77,7 @@ export function MiniBarChart(props: MiniBarChartProps) {
           <span
             aria-hidden="true"
             style={{
-              borderTop: `1px dashed ${theme.colors.tx2}`,
+              borderTop: `1px dashed ${theme.colors.ink2}`,
               bottom: averageOffset,
               left: 0,
               opacity: 0.7,
@@ -92,8 +93,8 @@ export function MiniBarChart(props: MiniBarChartProps) {
               ? Math.max((bar.value / peak) * plotHeight, MIN_VISIBLE_BAR_PX)
               : 0;
           const fill = bar.highlight
-            ? (props.highlightColor ?? theme.colors.ac)
-            : (props.color ?? theme.colors.bar);
+            ? (props.highlightColor ?? theme.colors.primary)
+            : (props.color ?? theme.colors.lineStrong);
 
           return (
             <div
@@ -109,7 +110,7 @@ export function MiniBarChart(props: MiniBarChartProps) {
               {props.showValues ? (
                 <span
                   style={{
-                    color: bar.highlight ? theme.colors.tx : theme.colors.tx2,
+                    color: bar.highlight ? theme.colors.ink : theme.colors.ink2,
                     fontSize: 9,
                     fontVariantNumeric: "tabular-nums",
                     fontWeight: bar.highlight ? 800 : 600,
@@ -129,7 +130,7 @@ export function MiniBarChart(props: MiniBarChartProps) {
                   display: "block",
                   height: barHeight,
                   maxWidth: 26,
-                  transition: "height 0.5s cubic-bezier(0.65, 0, 0.35, 1)",
+                  transition: `height ${MOTION.enterMs}ms ${MOTION.easeOut}`,
                   width: "72%",
                 }}
               />
@@ -143,7 +144,7 @@ export function MiniBarChart(props: MiniBarChartProps) {
             <span
               key={bar.key}
               style={{
-                color: bar.highlight ? theme.colors.tx : theme.colors.tx3,
+                color: bar.highlight ? theme.colors.ink : theme.colors.ink3,
                 fontSize: 9,
                 fontVariantNumeric: "tabular-nums",
                 fontWeight: bar.highlight ? 700 : 500,

@@ -8,6 +8,7 @@ import type { RegistrationPolicyData } from "../../../../shared/src/consent";
 
 import { fetchRegistrationPolicy } from "./auth-api";
 import { Icon } from "../../components/Icon";
+import { MOTION } from "../../components/motion";
 import { SiteFooter } from "../../components/SiteFooter";
 import { StateNotice } from "../../components/StateNotice";
 import { useTheme } from "../../theme/ThemeContext";
@@ -17,7 +18,7 @@ import {
 } from "./remembered-login-email";
 import { deriveRegistrationConsentState } from "./registration-consent-state";
 import type { AuthStatus } from "./use-auth";
-import { accentAlpha, brandAlpha, BRAND_NEON } from "../../theme/tokens";
+import { withAlpha } from "../../theme/tokens";
 
 type AuthMode = "login" | "register";
 
@@ -162,11 +163,8 @@ export function AuthScreen(props: AuthScreenProps) {
     <main
       style={{
         alignItems: "center",
-        background: `radial-gradient(circle at top, ${accentAlpha(
-          theme,
-          theme.isDark ? 0.16 : 0.12,
-        )}, transparent 32%), ${theme.colors.bg}`,
-        color: theme.colors.tx,
+        background: theme.colors.bg,
+        color: theme.colors.ink,
         display: "flex",
         justifyContent: "center",
         minHeight: "100vh",
@@ -175,18 +173,18 @@ export function AuthScreen(props: AuthScreenProps) {
     >
       <section
         style={{
-          backgroundColor: theme.colors.surf,
-          border: `1px solid ${theme.colors.bdr}`,
+          backgroundColor: theme.colors.card,
+          border: `1px solid ${theme.colors.line}`,
           borderRadius: 18,
-          boxShadow: theme.shadows.card,
+          boxShadow: "none",
           maxWidth: 390,
           padding: "24px 20px",
           width: "100%",
         }}
       >
         <span style={logoOuterStyle(theme)}>
-          <span style={logoMidStyle}>
-            <span style={logoInnerStyle}>
+          <span style={logoMidStyle(theme)}>
+            <span style={logoInnerStyle(theme)}>
               <Icon name="dumbbell" size={23} />
             </span>
           </span>
@@ -195,7 +193,7 @@ export function AuthScreen(props: AuthScreenProps) {
         <h1 style={{ fontSize: 28, margin: 0 }}>FitMind AI</h1>
         <p
           style={{
-            color: theme.colors.tx2,
+            color: theme.colors.ink2,
             fontSize: 13,
             lineHeight: 1.6,
             marginBottom: 20,
@@ -207,7 +205,7 @@ export function AuthScreen(props: AuthScreenProps) {
 
         <div
           style={{
-            backgroundColor: theme.colors.surf2,
+            backgroundColor: theme.colors.sunk,
             borderRadius: 14,
             display: "grid",
             gap: 8,
@@ -420,7 +418,7 @@ export function AuthScreen(props: AuthScreenProps) {
           <div style={submitRowStyle}>
             <button
               disabled={isMorphed}
-              style={submitButtonStyle(isMorphed)}
+              style={submitButtonStyle(theme, isMorphed)}
               type="submit"
             >
               <span style={submitLabelStyle(isMorphed)}>
@@ -436,14 +434,14 @@ export function AuthScreen(props: AuthScreenProps) {
                 <path
                   d="M5 12.5 10 17.5 19 7"
                   fill="none"
-                  stroke="#0f0f0f"
+                  stroke={theme.colors.onPrimary}
                   strokeDasharray="30"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                   strokeWidth="2.6"
                   style={{
                     animation: isSucceeded
-                      ? "fmcheck 0.5s cubic-bezier(0.65, 0, 0.35, 1) 0.1s both"
+                      ? `fmcheck ${MOTION.enterMs}ms ${MOTION.standard} ${MOTION.quickMs}ms both`
                       : "none",
                   }}
                 />
@@ -461,7 +459,7 @@ export function AuthScreen(props: AuthScreenProps) {
                 cy="31"
                 fill="none"
                 r="28"
-                stroke={brandAlpha(0.22)}
+                stroke={withAlpha(theme.colors.primary, 0.22)}
                 strokeWidth="3"
               />
               <circle
@@ -469,7 +467,7 @@ export function AuthScreen(props: AuthScreenProps) {
                 cy="31"
                 fill="none"
                 r="28"
-                stroke={BRAND_NEON}
+                stroke={theme.colors.primary}
                 strokeDasharray="44 176"
                 strokeLinecap="round"
                 strokeWidth="3"
@@ -490,7 +488,7 @@ export function AuthScreen(props: AuthScreenProps) {
 
         <p
           style={{
-            color: theme.colors.tx3,
+            color: theme.colors.ink3,
             fontSize: 11,
             lineHeight: 1.6,
             marginBottom: 0,
@@ -522,13 +520,16 @@ const submitRowStyle: React.CSSProperties = {
  * @param isMorphed - Whether the button is in its circular state
  * @returns Button style
  */
-function submitButtonStyle(isMorphed: boolean): React.CSSProperties {
+function submitButtonStyle(
+  theme: ReturnType<typeof useTheme>["theme"],
+  isMorphed: boolean,
+): React.CSSProperties {
   return {
     alignItems: "center",
-    background: BRAND_NEON,
+    background: theme.colors.primary,
     border: "none",
     borderRadius: isMorphed ? 999 : 14,
-    color: "#0f0f0f",
+    color: theme.colors.onPrimary,
     cursor: isMorphed ? "default" : "pointer",
     display: "flex",
     fontSize: 14,
@@ -541,8 +542,7 @@ function submitButtonStyle(isMorphed: boolean): React.CSSProperties {
     overflow: "hidden",
     padding: 0,
     position: "relative",
-    transition:
-      "width 0.5s cubic-bezier(0.65, 0, 0.35, 1), border-radius 0.5s cubic-bezier(0.65, 0, 0.35, 1)",
+    transition: `width ${MOTION.enterMs}ms ${MOTION.easeOut}, border-radius ${MOTION.enterMs}ms ${MOTION.easeOut}`,
     width: isMorphed ? 48 : "100%",
   };
 }
@@ -550,7 +550,7 @@ function submitButtonStyle(isMorphed: boolean): React.CSSProperties {
 function submitLabelStyle(isMorphed: boolean): React.CSSProperties {
   return {
     opacity: isMorphed ? 0 : 1,
-    transition: "opacity 0.2s ease",
+    transition: `opacity ${MOTION.quickMs}ms ${MOTION.standard}`,
     whiteSpace: "nowrap",
   };
 }
@@ -561,7 +561,7 @@ function submitCheckStyle(isSucceeded: boolean): React.CSSProperties {
     opacity: isSucceeded ? 1 : 0,
     position: "absolute",
     top: 11,
-    transition: "opacity 0.15s ease",
+    transition: `opacity ${MOTION.quickMs}ms ${MOTION.standard}`,
   };
 }
 
@@ -571,7 +571,7 @@ function submitSpinnerStyle(isSubmitting: boolean): React.CSSProperties {
     opacity: isSubmitting ? 1 : 0,
     pointerEvents: "none",
     position: "absolute",
-    transition: "opacity 0.3s ease",
+    transition: `opacity ${MOTION.quickMs}ms ${MOTION.standard}`,
   };
 }
 
@@ -583,13 +583,13 @@ function toggleButtonStyle(
     background: "transparent",
     border: "none",
     borderRadius: 12,
-    color: isActive ? theme.colors.tx : theme.colors.tx2,
+    color: isActive ? theme.colors.ink : theme.colors.ink2,
     cursor: "pointer",
     fontSize: 16,
     fontWeight: isActive ? 700 : 500,
     padding: "10px 12px",
     position: "relative",
-    transition: "color 0.3s ease",
+    transition: `color ${MOTION.quickMs}ms ${MOTION.standard}`,
   };
 }
 
@@ -605,17 +605,17 @@ function segmentPillStyle(
   mode: AuthMode,
 ): React.CSSProperties {
   return {
-    background: `linear-gradient(180deg, ${theme.colors.glassA}, ${theme.colors.glassB})`,
-    border: `1px solid ${theme.colors.glassA}`,
+    background: theme.colors.card,
+    border: `1px solid ${theme.colors.line}`,
     borderRadius: 12,
-    boxShadow: `inset 0 1px 0 ${theme.colors.glassC}, 0 6px 14px ${theme.colors.sh40}`,
+    boxShadow: "none",
     height: "calc(100% - 12px)",
     left: 6,
     pointerEvents: "none",
     position: "absolute",
     top: 6,
     transform: `translateX(${mode === "register" ? "calc(100% + 8px)" : "0"})`,
-    transition: "transform 0.5s cubic-bezier(0.3, 1.4, 0.4, 1)",
+    transition: `transform ${MOTION.quickMs}ms ${MOTION.standard}`,
     width: "calc((100% - 20px) / 2)",
   };
 }
@@ -626,9 +626,9 @@ function logoOuterStyle(
 ): React.CSSProperties {
   return {
     alignItems: "center",
-    background: theme.isDark ? "#0d0d0d" : theme.colors.surf2,
+    background: theme.colors.primarySoft,
     borderRadius: 16,
-    boxShadow: `0 4px 14px ${theme.colors.sh40}`,
+    boxShadow: "none",
     display: "flex",
     height: 56,
     justifyContent: "center",
@@ -637,32 +637,40 @@ function logoOuterStyle(
   };
 }
 
-const logoMidStyle: React.CSSProperties = {
-  alignItems: "center",
-  background: "#3a3a3a",
-  borderRadius: 13,
-  display: "flex",
-  height: 44,
-  justifyContent: "center",
-  width: 44,
-};
+function logoMidStyle(
+  theme: ReturnType<typeof useTheme>["theme"],
+): React.CSSProperties {
+  return {
+    alignItems: "center",
+    background: theme.colors.card,
+    borderRadius: 13,
+    display: "flex",
+    height: 44,
+    justifyContent: "center",
+    width: 44,
+  };
+}
 
-const logoInnerStyle: React.CSSProperties = {
-  alignItems: "center",
-  background: BRAND_NEON,
-  borderRadius: 9,
-  color: "#0f0f0f",
-  display: "flex",
-  height: 31,
-  justifyContent: "center",
-  width: 31,
-};
+function logoInnerStyle(
+  theme: ReturnType<typeof useTheme>["theme"],
+): React.CSSProperties {
+  return {
+    alignItems: "center",
+    background: theme.colors.primary,
+    borderRadius: 9,
+    color: theme.colors.onPrimary,
+    display: "flex",
+    height: 31,
+    justifyContent: "center",
+    width: 31,
+  };
+}
 
 function labelStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     display: "grid",
     fontSize: 12,
     fontWeight: 600,
@@ -676,7 +684,7 @@ function consentStyle(
 ): React.CSSProperties {
   return {
     alignItems: "flex-start",
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     display: "flex",
     fontSize: 12,
     gap: 8,
@@ -689,7 +697,7 @@ function consentCheckboxStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    accentColor: theme.colors.tx2,
+    accentColor: theme.colors.ink2,
     cursor: "pointer",
     flex: "0 0 auto",
     height: 18,
@@ -702,7 +710,7 @@ function consentLinkStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     textDecoration: "underline",
   };
 }
@@ -712,7 +720,7 @@ function rememberEmailStyle(
 ): React.CSSProperties {
   return {
     alignItems: "center",
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     display: "flex",
     fontSize: 12,
     gap: 8,
@@ -723,10 +731,10 @@ function fieldStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.surf2,
-    border: `1px solid ${theme.colors.bdr2}`,
+    backgroundColor: theme.colors.sunk,
+    border: `1px solid ${theme.colors.lineStrong}`,
     borderRadius: 12,
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     font: "inherit",
     fontSize: 16,
     padding: 12,

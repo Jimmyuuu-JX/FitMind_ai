@@ -147,8 +147,8 @@ function containerStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.surf2,
-    border: `1px solid ${theme.colors.bdr}`,
+    backgroundColor: theme.colors.sunk,
+    border: `1px solid ${theme.colors.line}`,
     borderRadius: theme.radius.control,
     marginTop: 12,
     padding: "10px 12px",
@@ -160,7 +160,7 @@ function summaryStyle(
 ): React.CSSProperties {
   return {
     alignItems: "center",
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     cursor: "pointer",
     display: "flex",
     flexWrap: "wrap",
@@ -174,7 +174,7 @@ function goalStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx3,
+    color: theme.colors.ink3,
     fontSize: 11,
     fontWeight: 600,
   };
@@ -216,7 +216,7 @@ function connectorStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.bdr,
+    backgroundColor: theme.colors.line,
     flex: 1,
     minHeight: 14,
     width: 2,
@@ -241,7 +241,7 @@ function titleStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     fontSize: 13,
     fontWeight: 700,
   };
@@ -259,7 +259,7 @@ function thoughtStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     fontSize: 12,
     lineHeight: 1.6,
     margin: 0,
@@ -277,10 +277,10 @@ function kindBadgeStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.surf,
-    border: `1px solid ${theme.colors.bdr}`,
-    borderRadius: theme.radius.pill,
-    color: theme.colors.tx3,
+    backgroundColor: theme.colors.card,
+    border: `1px solid ${theme.colors.line}`,
+    borderRadius: theme.radius.full,
+    color: theme.colors.ink3,
     fontSize: 10,
     fontWeight: 700,
     padding: "2px 8px",
@@ -291,10 +291,10 @@ function toolStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.surf,
-    border: `1px solid ${theme.colors.bdr}`,
+    backgroundColor: theme.colors.card,
+    border: `1px solid ${theme.colors.line}`,
     borderRadius: 6,
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     fontSize: 11,
     padding: "1px 6px",
   };
@@ -304,7 +304,7 @@ function durationStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx3,
+    color: theme.colors.ink3,
     fontSize: 10,
   };
 }
@@ -313,7 +313,7 @@ function observationStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     fontSize: 12,
     lineHeight: 1.6,
     margin: "2px 0 0",
@@ -324,7 +324,7 @@ function observationLabelStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx3,
+    color: theme.colors.ink3,
     fontSize: 10,
     fontWeight: 700,
     marginRight: 6,

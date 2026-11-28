@@ -8,7 +8,11 @@ import { MOTION, usePrefersReducedMotion } from "../../components/motion";
 import { SlideUpPage } from "../../components/SlideUpPage";
 import { StateNotice } from "../../components/StateNotice";
 import { useTheme } from "../../theme/ThemeContext";
-import { getBodyPartColor, getWorkoutBodyPart } from "./body-part";
+import {
+  getBodyPartColor,
+  getBodyPartTagColors,
+  getWorkoutBodyPart,
+} from "./body-part";
 import {
   formatClock,
   formatDurationZh,
@@ -55,6 +59,7 @@ export function WorkoutDetailSheet(props: WorkoutDetailSheetProps) {
   const shownDetail = isCurrent ? detail : null;
   const part = workout ? getWorkoutBodyPart(workout) : null;
   const partColor = getBodyPartColor(theme, part);
+  const partTag = getBodyPartTagColors(theme, part);
   const groups = shownDetail
     ? groupWorkoutSets(shownDetail.sets, props.exerciseNames)
     : [];
@@ -112,9 +117,9 @@ export function WorkoutDetailSheet(props: WorkoutDetailSheetProps) {
             {part ? (
               <span
                 style={{
-                  background: partColor,
+                  background: partTag.background,
                   borderRadius: 10,
-                  color: theme.isDark ? "#0f0f0f" : "#ffffff",
+                  color: partTag.color,
                   flex: "0 0 auto",
                   fontSize: 13,
                   fontWeight: 800,
@@ -209,7 +214,7 @@ export function WorkoutDetailSheet(props: WorkoutDetailSheetProps) {
             <div style={{ display: "grid", gap: 10, minWidth: 0 }}>
               <div>
                 <h3 style={exerciseNameStyle}>{group.exerciseName}</h3>
-                <span style={{ color: theme.colors.tx2, fontSize: 13 }}>
+                <span style={{ color: theme.colors.ink2, fontSize: 13 }}>
                   {Math.round(group.totalVolume).toLocaleString()} 容量
                 </span>
               </div>
@@ -290,8 +295,8 @@ function DetailSkeleton() {
         <div
           key={index}
           style={{
-            animation: `fmSkeleton 1.2s ease-in-out ${index * 120}ms infinite`,
-            background: theme.colors.surf2,
+            animation: `fmSkeleton 1.4s ease-in-out ${index * 120}ms infinite`,
+            background: theme.colors.sunk,
             borderRadius: 16,
             height: 120,
           }}
@@ -306,8 +311,8 @@ function topBarStyle(
 ): React.CSSProperties {
   return {
     alignItems: "center",
-    background: theme.colors.surf,
-    borderBottom: `1px solid ${theme.colors.divider}`,
+    background: theme.colors.card,
+    borderBottom: `1px solid ${theme.colors.line}`,
     display: "flex",
     justifyContent: "space-between",
     padding: "10px 12px",
@@ -322,7 +327,7 @@ function closeButtonStyle(
     background: "transparent",
     border: "none",
     borderRadius: 12,
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     cursor: "pointer",
     display: "inline-flex",
     height: 40,
@@ -335,7 +340,7 @@ function grabberStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    background: theme.colors.grab,
+    background: theme.colors.lineStrong,
     borderRadius: 999,
     height: 5,
     width: 38,
@@ -370,15 +375,15 @@ function sessionTabStyle(
   isActive: boolean,
 ): React.CSSProperties {
   return {
-    background: isActive ? theme.colors.ac : theme.colors.surf2,
-    border: `1px solid ${isActive ? theme.colors.ac : theme.colors.bdr}`,
+    background: isActive ? theme.colors.primary : theme.colors.sunk,
+    border: `1px solid ${isActive ? theme.colors.primary : theme.colors.line}`,
     borderRadius: 999,
-    color: isActive ? theme.colors.acText : theme.colors.tx2,
+    color: isActive ? theme.colors.onPrimary : theme.colors.ink2,
     cursor: "pointer",
     fontSize: 12,
     fontWeight: 700,
     padding: "6px 12px",
-    transition: "background 180ms ease, color 180ms ease",
+    transition: `background ${MOTION.quickMs}ms ${MOTION.standard}, color ${MOTION.quickMs}ms ${MOTION.standard}`,
   };
 }
 
@@ -400,7 +405,7 @@ function statLabelStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     fontSize: 11,
     fontVariantNumeric: "tabular-nums",
     whiteSpace: "nowrap",
@@ -411,7 +416,7 @@ function groupStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    borderTop: `1px solid ${theme.colors.divider}`,
+    borderTop: `1px solid ${theme.colors.line}`,
     display: "grid",
     gap: 14,
     gridTemplateColumns: "52px minmax(0, 1fr)",
@@ -425,10 +430,10 @@ function thumbStyle(
 ): React.CSSProperties {
   return {
     alignItems: "center",
-    background: theme.isDark ? "#f2f2f2" : theme.colors.surf2,
+    background: theme.colors.card,
     border: `3px solid ${color}`,
     borderRadius: "50%",
-    color: "#1c1c1e",
+    color: theme.colors.ink,
     display: "flex",
     fontSize: 18,
     fontWeight: 800,
@@ -458,7 +463,7 @@ function setRowStyle(
 ): React.CSSProperties {
   return {
     alignItems: "baseline",
-    color: isWarmup ? theme.colors.tx3 : theme.colors.tx,
+    color: isWarmup ? theme.colors.ink3 : theme.colors.ink,
     display: "grid",
     gap: 10,
     gridTemplateColumns: "48px minmax(0, 1fr) auto",
@@ -470,7 +475,7 @@ function setIndexStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     fontSize: 12,
     fontVariantNumeric: "tabular-nums",
   };
@@ -485,7 +490,7 @@ const setValueStyle: React.CSSProperties = {
 function unitStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
-  return { color: theme.colors.tx3, fontSize: 13, fontWeight: 500 };
+  return { color: theme.colors.ink3, fontSize: 13, fontWeight: 500 };
 }
 
 function effortStyle(
@@ -494,10 +499,10 @@ function effortStyle(
 ): React.CSSProperties {
   const color =
     rpe >= 9
-      ? theme.colors.red
+      ? theme.colors.danger
       : rpe >= 8
-        ? theme.colors.orange
-        : theme.colors.green;
+        ? theme.colors.onSunSoft
+        : theme.colors.ok;
 
   return { color, fontSize: 11, fontWeight: 700 };
 }
@@ -506,8 +511,8 @@ function footerStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    background: theme.colors.surf,
-    borderTop: `1px solid ${theme.colors.divider}`,
+    background: theme.colors.card,
+    borderTop: `1px solid ${theme.colors.line}`,
     display: "grid",
     gap: 10,
     gridTemplateColumns: "2fr 1fr",
@@ -519,10 +524,10 @@ function primaryButtonStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    background: theme.colors.ac,
+    background: theme.colors.primary,
     border: "none",
     borderRadius: 14,
-    color: theme.colors.acText,
+    color: theme.colors.onPrimary,
     cursor: "pointer",
     fontSize: 15,
     fontWeight: 800,
@@ -534,10 +539,10 @@ function secondaryButtonStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    background: theme.colors.surf2,
-    border: `1px solid ${theme.colors.bdr}`,
+    background: theme.colors.sunk,
+    border: `1px solid ${theme.colors.line}`,
     borderRadius: 14,
-    color: theme.colors.red,
+    color: theme.colors.danger,
     cursor: "pointer",
     fontSize: 15,
     fontWeight: 700,

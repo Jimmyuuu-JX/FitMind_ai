@@ -158,7 +158,7 @@ function SectionHeading(props: { note: string; title: string }) {
       >
         {props.title}
       </h2>
-      <span style={{ color: theme.colors.tx3, fontSize: 11 }}>
+      <span style={{ color: theme.colors.ink3, fontSize: 11 }}>
         {props.note}
       </span>
     </div>

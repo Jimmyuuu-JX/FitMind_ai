@@ -112,7 +112,7 @@ export function TrainingMemosView(props: {
             </strong>
             <label
               style={{
-                color: theme.colors.tx2,
+                color: theme.colors.ink2,
                 display: "grid",
                 fontSize: 11,
                 gap: 5,
@@ -128,7 +128,7 @@ export function TrainingMemosView(props: {
             </label>
             <label
               style={{
-                color: theme.colors.tx2,
+                color: theme.colors.ink2,
                 display: "grid",
                 fontSize: 11,
                 gap: 5,
@@ -141,10 +141,10 @@ export function TrainingMemosView(props: {
                 placeholder="记录要调整的重量、动作顺序或技术提示…"
                 rows={7}
                 style={{
-                  background: theme.colors.surf2,
-                  border: `1px solid ${theme.colors.bdr}`,
+                  background: theme.colors.sunk,
+                  border: `1px solid ${theme.colors.line}`,
                   borderRadius: 12,
-                  color: theme.colors.tx,
+                  color: theme.colors.ink,
                   font: "inherit",
                   lineHeight: 1.6,
                   padding: "10px 12px",
@@ -200,7 +200,7 @@ export function TrainingMemosView(props: {
             </strong>
             <span
               style={{
-                color: theme.colors.tx2,
+                color: theme.colors.ink2,
                 display: "block",
                 fontSize: 11,
                 marginTop: 5,
@@ -222,7 +222,7 @@ export function TrainingMemosView(props: {
                   style={{
                     background: "transparent",
                     border: "none",
-                    color: theme.colors.tx,
+                    color: theme.colors.ink,
                     cursor: "pointer",
                     flex: 1,
                     padding: 0,
@@ -235,7 +235,7 @@ export function TrainingMemosView(props: {
                   </strong>
                   <span
                     style={{
-                      color: theme.colors.tx2,
+                      color: theme.colors.ink2,
                       display: "-webkit-box",
                       fontSize: 12,
                       lineHeight: 1.6,
@@ -251,9 +251,9 @@ export function TrainingMemosView(props: {
                 {item.isPinned ? (
                   <span
                     style={{
-                      background: theme.colors.ac,
+                      background: theme.colors.primary,
                       borderRadius: 999,
-                      color: theme.colors.acText,
+                      color: theme.colors.onPrimary,
                       fontSize: 9,
                       fontWeight: 800,
                       padding: "4px 7px",
@@ -266,13 +266,13 @@ export function TrainingMemosView(props: {
               <div
                 style={{
                   alignItems: "center",
-                  borderTop: `1px solid ${theme.colors.divider}`,
+                  borderTop: `1px solid ${theme.colors.line}`,
                   display: "flex",
                   justifyContent: "space-between",
                   paddingTop: 8,
                 }}
               >
-                <span style={{ color: theme.colors.tx3, fontSize: 10 }}>
+                <span style={{ color: theme.colors.ink3, fontSize: 10 }}>
                   更新于 {formatTimestamp(item.updatedAt)}
                 </span>
                 <div style={{ display: "flex", gap: 8 }}>
@@ -287,7 +287,7 @@ export function TrainingMemosView(props: {
                     onClick={() => setDeleteId(item.id)}
                     style={{
                       ...smallButtonStyle(theme),
-                      color: theme.colors.red,
+                      color: theme.colors.danger,
                     }}
                     type="button"
                   >
@@ -325,7 +325,10 @@ export function TrainingMemosView(props: {
                     })
                     .catch(() => setStatus("删除失败，请稍后重试。"));
                 }}
-                style={{ background: theme.colors.red, color: "#fff" }}
+                style={{
+                  background: theme.colors.danger,
+                  color: theme.colors.onPrimary,
+                }}
               >
                 确认删除
               </Button>
@@ -362,7 +365,7 @@ function smallButtonStyle(
   return {
     background: "transparent",
     border: "none",
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     cursor: "pointer",
     fontSize: 10,
     padding: 2,

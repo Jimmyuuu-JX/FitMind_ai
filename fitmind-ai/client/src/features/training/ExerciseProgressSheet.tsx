@@ -146,7 +146,7 @@ function sectionTitleStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     fontSize: 13,
     fontWeight: 700,
     letterSpacing: "-0.1px",
@@ -158,7 +158,7 @@ function listStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.soft,
+    backgroundColor: theme.colors.sunk,
     borderRadius: 14,
     display: "grid",
     overflow: "hidden",
@@ -170,7 +170,7 @@ function rowStyle(
 ): React.CSSProperties {
   return {
     alignItems: "center",
-    borderBottom: `1px solid ${theme.colors.divider}`,
+    borderBottom: `1px solid ${theme.colors.line}`,
     display: "flex",
     gap: 8,
     justifyContent: "space-between",
@@ -182,7 +182,7 @@ function rowDateStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     fontSize: 13,
     fontVariantNumeric: "tabular-nums",
     fontWeight: 600,
@@ -193,7 +193,7 @@ function rowMetaStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     fontSize: 12,
     fontVariantNumeric: "tabular-nums",
     textAlign: "right",
@@ -204,7 +204,7 @@ function detailsStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.soft,
+    backgroundColor: theme.colors.sunk,
     borderRadius: 14,
     padding: "11px 14px",
   };
@@ -214,7 +214,7 @@ function summaryStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     cursor: "pointer",
     fontSize: 11,
     fontWeight: 700,
@@ -225,7 +225,7 @@ function rulesListStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx3,
+    color: theme.colors.ink3,
     display: "grid",
     fontSize: 11,
     gap: 6,
@@ -238,5 +238,5 @@ function rulesListStyle(
 function copyStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
-  return { color: theme.colors.tx2, fontSize: 12, lineHeight: 1.6, margin: 0 };
+  return { color: theme.colors.ink2, fontSize: 12, lineHeight: 1.6, margin: 0 };
 }

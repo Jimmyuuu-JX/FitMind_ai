@@ -28,7 +28,6 @@ import {
   WEEKLY_PLAN_GENERATION_MESSAGE,
 } from "./assistant-weekly-plan-entry";
 import { useTheme } from "../../theme/ThemeContext";
-import { BRAND_NEON } from "../../theme/tokens";
 
 export interface AssistantChatPanelProps {
   chat: UseAssistantChatResult;
@@ -294,7 +293,7 @@ export function AssistantChatPanel(props: AssistantChatPanelProps) {
         >
           <button
             disabled={chat.isStreaming}
-            style={planSubmitStyle(chat.isStreaming)}
+            style={planSubmitStyle(theme, chat.isStreaming)}
             type="submit"
           >
             {chat.isStreaming ? "正在生成计划…" : "按以上设置生成计划"}
@@ -350,10 +349,10 @@ function planActionStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    background: `${theme.gradients.card}, ${theme.colors.surf}`,
-    border: `1px solid ${theme.colors.bdr}`,
+    background: theme.colors.card,
+    border: `1px solid ${theme.colors.line}`,
     borderRadius: theme.radius.card,
-    boxShadow: theme.shadows.card,
+    boxShadow: "none",
     display: "grid",
     gap: 8,
     gridTemplateColumns: "2fr 1fr",
@@ -361,12 +360,15 @@ function planActionStyle(
   };
 }
 
-function planSubmitStyle(disabled: boolean): React.CSSProperties {
+function planSubmitStyle(
+  theme: ReturnType<typeof useTheme>["theme"],
+  disabled: boolean,
+): React.CSSProperties {
   return {
-    background: BRAND_NEON,
+    background: theme.colors.primary,
     border: "none",
     borderRadius: 12,
-    color: "#0f0f0f",
+    color: theme.colors.onPrimary,
     cursor: disabled ? "not-allowed" : "pointer",
     fontSize: 13,
     fontWeight: 800,
@@ -380,10 +382,10 @@ function planCancelStyle(
   disabled: boolean,
 ): React.CSSProperties {
   return {
-    background: theme.colors.surf2,
-    border: `1px solid ${theme.colors.bdr}`,
+    background: theme.colors.sunk,
+    border: `1px solid ${theme.colors.line}`,
     borderRadius: 12,
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     cursor: disabled ? "not-allowed" : "pointer",
     fontSize: 13,
     fontWeight: 700,

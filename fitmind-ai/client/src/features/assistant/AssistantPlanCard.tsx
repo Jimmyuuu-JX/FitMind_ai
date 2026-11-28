@@ -290,8 +290,8 @@ function containerStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.surf2,
-    border: `1px solid ${theme.colors.bdr}`,
+    backgroundColor: theme.colors.sunk,
+    border: `1px solid ${theme.colors.line}`,
     borderRadius: theme.radius.control,
     marginTop: 12,
     padding: "11px 12px",
@@ -302,7 +302,7 @@ function summaryStyle(
 ): React.CSSProperties {
   return {
     alignItems: "center",
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     cursor: "pointer",
     display: "flex",
     flexWrap: "wrap",
@@ -315,10 +315,10 @@ function strategyChipStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.surf,
-    border: `1px solid ${theme.colors.bdr}`,
-    borderRadius: theme.radius.pill,
-    color: theme.colors.tx2,
+    backgroundColor: theme.colors.card,
+    border: `1px solid ${theme.colors.line}`,
+    borderRadius: theme.radius.full,
+    color: theme.colors.ink2,
     fontSize: 10,
     padding: "2px 8px",
   };
@@ -327,7 +327,7 @@ function editorHintStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx3,
+    color: theme.colors.ink3,
     fontSize: 11,
     lineHeight: 1.5,
     margin: "10px 0",
@@ -338,8 +338,8 @@ function sessionStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.surf,
-    border: `1px solid ${theme.colors.bdr}`,
+    backgroundColor: theme.colors.card,
+    border: `1px solid ${theme.colors.line}`,
     borderRadius: 12,
     overflow: "hidden",
   };
@@ -354,14 +354,14 @@ const sessionHeaderStyle: React.CSSProperties = {
 function sessionMetaStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
-  return { color: theme.colors.tx3, fontSize: 10, textAlign: "right" };
+  return { color: theme.colors.ink3, fontSize: 10, textAlign: "right" };
 }
 const exerciseListStyle: React.CSSProperties = { display: "grid", gap: 1 };
 function exerciseStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    borderTop: `1px solid ${theme.colors.bdr}`,
+    borderTop: `1px solid ${theme.colors.line}`,
     display: "grid",
     gap: 9,
     padding: "11px",
@@ -376,12 +376,12 @@ const exerciseHeaderStyle: React.CSSProperties = {
 function exerciseNameStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
-  return { color: theme.colors.tx, fontSize: 13 };
+  return { color: theme.colors.ink, fontSize: 13 };
 }
 function exerciseMetaStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
-  return { color: theme.colors.tx3, fontSize: 10, marginTop: 3 };
+  return { color: theme.colors.ink3, fontSize: 10, marginTop: 3 };
 }
 const fieldGridStyle: React.CSSProperties = {
   display: "grid",
@@ -391,21 +391,21 @@ const fieldGridStyle: React.CSSProperties = {
 function miniFieldStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
-  return { color: theme.colors.tx3, display: "grid", fontSize: 9, gap: 3 };
+  return { color: theme.colors.ink3, display: "grid", fontSize: 9, gap: 3 };
 }
 function replaceFieldStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
-  return { color: theme.colors.tx2, display: "grid", fontSize: 10, gap: 4 };
+  return { color: theme.colors.ink2, display: "grid", fontSize: 10, gap: 4 };
 }
 function controlStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.surf2,
-    border: `1px solid ${theme.colors.bdr}`,
+    backgroundColor: theme.colors.sunk,
+    border: `1px solid ${theme.colors.line}`,
     borderRadius: 7,
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     fontSize: 10,
     minWidth: 0,
     padding: "6px",
@@ -416,9 +416,9 @@ function deleteButtonStyle(
 ): React.CSSProperties {
   return {
     background: "transparent",
-    border: `1px solid ${theme.colors.bdr}`,
+    border: `1px solid ${theme.colors.line}`,
     borderRadius: 7,
-    color: theme.colors.red,
+    color: theme.colors.danger,
     cursor: "pointer",
     fontSize: 10,
     padding: "4px 7px",
@@ -427,13 +427,13 @@ function deleteButtonStyle(
 function basisStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
-  return { color: theme.colors.tx3, fontSize: 10, lineHeight: 1.5, margin: 0 };
+  return { color: theme.colors.ink3, fontSize: 10, lineHeight: 1.5, margin: 0 };
 }
 function notesStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     fontSize: 10,
     lineHeight: 1.5,
     marginTop: 10,
@@ -444,10 +444,10 @@ function acceptButtonStyle(
   accepted: boolean,
 ): React.CSSProperties {
   return {
-    backgroundColor: accepted ? theme.colors.surf3 : theme.colors.ac,
+    backgroundColor: accepted ? theme.colors.sunkStrong : theme.colors.primary,
     border: "none",
     borderRadius: theme.radius.control,
-    color: accepted ? theme.colors.tx2 : theme.colors.acText,
+    color: accepted ? theme.colors.ink2 : theme.colors.onPrimary,
     cursor: accepted ? "default" : "pointer",
     fontSize: 13,
     fontWeight: 700,

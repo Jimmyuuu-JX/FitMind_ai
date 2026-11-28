@@ -2,7 +2,7 @@ import { CURRENT_PRIVACY_POLICY_VERSION } from "../../../../shared/src/consent";
 
 import { Icon } from "../../components/Icon";
 import { useTheme } from "../../theme/ThemeContext";
-import { accentAlpha } from "../../theme/tokens";
+import { withAlpha } from "../../theme/tokens";
 
 export function PersonalToolShell(props: {
   children: React.ReactNode;
@@ -27,10 +27,10 @@ export function PersonalToolShell(props: {
           onClick={props.onBack}
           style={{
             alignItems: "center",
-            background: theme.colors.surf2,
-            border: `1px solid ${theme.colors.bdr}`,
+            background: theme.colors.sunk,
+            border: `1px solid ${theme.colors.line}`,
             borderRadius: 10,
-            color: theme.colors.tx,
+            color: theme.colors.ink,
             cursor: "pointer",
             display: "flex",
             height: 36,
@@ -50,7 +50,7 @@ export function PersonalToolShell(props: {
           </h2>
           <p
             style={{
-              color: theme.colors.tx2,
+              color: theme.colors.ink2,
               fontSize: 11,
               lineHeight: 1.5,
               margin: "3px 0 0",
@@ -75,10 +75,10 @@ export function HealthConsentNotice(props: {
     <label
       style={{
         alignItems: "flex-start",
-        background: accentAlpha(theme, 0.08),
-        border: `1px solid ${accentAlpha(theme, 0.28)}`,
+        background: withAlpha(theme.colors.primary, 0.08),
+        border: `1px solid ${withAlpha(theme.colors.primary, 0.28)}`,
         borderRadius: 12,
-        color: theme.colors.tx2,
+        color: theme.colors.ink2,
         display: "flex",
         fontSize: 11,
         gap: 9,
@@ -89,7 +89,7 @@ export function HealthConsentNotice(props: {
       <input
         checked={props.accepted}
         onChange={(event) => props.onChange(event.target.checked)}
-        style={{ accentColor: theme.colors.ac, marginTop: 2 }}
+        style={{ accentColor: theme.colors.primary, marginTop: 2 }}
         type="checkbox"
       />
       <span>
@@ -99,7 +99,7 @@ export function HealthConsentNotice(props: {
         <a
           href="/legal/privacy.html"
           rel="noreferrer"
-          style={{ color: theme.colors.ac, marginLeft: 3 }}
+          style={{ color: theme.colors.primary, marginLeft: 3 }}
           target="_blank"
         >
           隐私政策
@@ -117,10 +117,10 @@ export function InlineStatus(props: {
   const { theme } = useTheme();
   const color =
     props.tone === "error"
-      ? theme.colors.red
+      ? theme.colors.danger
       : props.tone === "success"
-        ? theme.colors.green
-        : theme.colors.tx2;
+        ? theme.colors.ok
+        : theme.colors.ink2;
 
   return (
     <p aria-live="polite" style={{ color, fontSize: 12, margin: 0 }}>

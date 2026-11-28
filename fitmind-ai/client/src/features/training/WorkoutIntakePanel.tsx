@@ -13,7 +13,7 @@ import { ExerciseLibraryScreen } from "./ExerciseLibraryScreen";
 import { getExerciseDisplayName } from "./exercise-display";
 import { appendSpeechTranscript } from "./speech-recognition-utils";
 import { useSpeechRecognition } from "./use-speech-recognition";
-import { BRAND_NEON, brandAlpha } from "../../theme/tokens";
+import { withAlpha } from "../../theme/tokens";
 import {
   parseWorkoutIntake,
   type WorkoutIntakeDraft,
@@ -298,10 +298,10 @@ export function WorkoutIntakePanel(props: WorkoutIntakePanelProps) {
     <>
       {isTextEntry ? (
         <div style={textEntryStyle}>
-          <p style={{ ...copyStyle, color: theme.colors.tx2 }}>
+          <p style={{ ...copyStyle, color: theme.colors.ink2 }}>
             {COPY.textHelp}
           </p>
-          <label style={{ ...labelStyle, color: theme.colors.tx2 }}>
+          <label style={{ ...labelStyle, color: theme.colors.ink2 }}>
             {COPY.inputLabel}
             <textarea
               autoFocus
@@ -313,10 +313,10 @@ export function WorkoutIntakePanel(props: WorkoutIntakePanelProps) {
               placeholder={COPY.placeholder}
               style={{
                 ...textareaStyle,
-                backgroundColor: theme.colors.surf2,
-                border: `1px solid ${theme.colors.bdr}`,
+                backgroundColor: theme.colors.sunk,
+                border: `1px solid ${theme.colors.line}`,
                 borderRadius: theme.radius.control,
-                color: theme.colors.tx,
+                color: theme.colors.ink,
                 fontFamily: theme.fonts.body,
               }}
               value={text}
@@ -355,17 +355,17 @@ export function WorkoutIntakePanel(props: WorkoutIntakePanelProps) {
             aria-label={COPY.speechTrigger}
             disabled={isBusy}
             onClick={handleVoiceStart}
-            style={micButtonStyle}
+            style={micButtonStyle(theme)}
             title={COPY.speechTrigger}
             type="button"
           >
-            <span style={micIconRingStyle} aria-hidden="true">
+            <span style={micIconRingStyle(theme)} aria-hidden="true">
               <Icon name="mic" size={22} />
             </span>
             <span style={{ fontSize: 14, fontWeight: 800 }}>
               {COPY.speechTriggerLong}
             </span>
-            <span style={micHintStyle}>说动作、重量、次数和组数</span>
+            <span style={micHintStyle(theme)}>说动作、重量、次数和组数</span>
           </button>
         </div>
       )}
@@ -416,7 +416,7 @@ export function WorkoutIntakePanel(props: WorkoutIntakePanelProps) {
         title={COPY.modalTitle}
       >
         {!speechRecognition.isSupported ? (
-          <p style={{ ...copyStyle, color: theme.colors.orange }}>
+          <p style={{ ...copyStyle, color: theme.colors.onSunSoft }}>
             {COPY.speechFallback}
           </p>
         ) : null}
@@ -429,7 +429,7 @@ export function WorkoutIntakePanel(props: WorkoutIntakePanelProps) {
           />
         ) : null}
 
-        <label style={{ ...labelStyle, color: theme.colors.tx2 }}>
+        <label style={{ ...labelStyle, color: theme.colors.ink2 }}>
           {COPY.inputLabel}
           <textarea
             disabled={isBusy}
@@ -440,10 +440,10 @@ export function WorkoutIntakePanel(props: WorkoutIntakePanelProps) {
             placeholder={COPY.placeholder}
             style={{
               ...textareaStyle,
-              backgroundColor: theme.colors.surf2,
-              border: `1px solid ${theme.colors.bdr}`,
+              backgroundColor: theme.colors.sunk,
+              border: `1px solid ${theme.colors.line}`,
               borderRadius: theme.radius.control,
-              color: theme.colors.tx,
+              color: theme.colors.ink,
               fontFamily: theme.fonts.body,
             }}
             value={text}
@@ -493,20 +493,20 @@ export function WorkoutIntakePanel(props: WorkoutIntakePanelProps) {
             return (
               <div
                 key={`${exercise.input_name}-${index}`}
-                style={{ ...resolveRowStyle, borderColor: theme.colors.bdr }}
+                style={{ ...resolveRowStyle, borderColor: theme.colors.line }}
               >
                 <div style={resolveRowHeaderStyle}>
-                  <span style={{ color: theme.colors.tx, fontWeight: 700 }}>
+                  <span style={{ color: theme.colors.ink, fontWeight: 700 }}>
                     {exercise.input_name}
                   </span>
-                  <span style={{ color: theme.colors.tx3, fontSize: 12 }}>
+                  <span style={{ color: theme.colors.ink3, fontSize: 12 }}>
                     {summarizeSets(exercise)}
                   </span>
                 </div>
 
                 {resolution?.type === "keep" ? (
                   <div style={resolveStatusRowStyle}>
-                    <span style={{ color: theme.colors.ac, fontSize: 13 }}>
+                    <span style={{ color: theme.colors.primary, fontSize: 13 }}>
                       {exercise.match_status === "matched"
                         ? COPY.resolveMatched
                         : COPY.resolveSelected}
@@ -524,7 +524,7 @@ export function WorkoutIntakePanel(props: WorkoutIntakePanelProps) {
                   </div>
                 ) : resolution?.type === "remove" ? (
                   <div style={resolveStatusRowStyle}>
-                    <span style={{ color: theme.colors.tx3, fontSize: 13 }}>
+                    <span style={{ color: theme.colors.ink3, fontSize: 13 }}>
                       {COPY.resolveRemoved}
                     </span>
                     <button
@@ -537,7 +537,7 @@ export function WorkoutIntakePanel(props: WorkoutIntakePanelProps) {
                   </div>
                 ) : exercise.candidate_exercises.length > 0 ? (
                   <div style={resolveChoicesStyle}>
-                    <span style={{ color: theme.colors.tx2, fontSize: 12 }}>
+                    <span style={{ color: theme.colors.ink2, fontSize: 12 }}>
                       {COPY.resolveAmbiguous}
                     </span>
                     <div style={resolveCandidateGridStyle}>
@@ -577,7 +577,9 @@ export function WorkoutIntakePanel(props: WorkoutIntakePanelProps) {
                   </div>
                 ) : (
                   <div style={resolveChoicesStyle}>
-                    <span style={{ color: theme.colors.orange, fontSize: 12 }}>
+                    <span
+                      style={{ color: theme.colors.onSunSoft, fontSize: 12 }}
+                    >
                       {COPY.resolveUnmatched}
                     </span>
                     <div style={resolveCandidateGridStyle}>
@@ -640,9 +642,9 @@ export function WorkoutIntakePanel(props: WorkoutIntakePanelProps) {
               50% { transform: scaleY(1); opacity: 1; }
             }
             @keyframes fitmindMicPulse {
-              0% { box-shadow: 0 0 0 0 ${brandAlpha(0.35)}; }
-              70% { box-shadow: 0 0 0 16px ${brandAlpha(0)}; }
-              100% { box-shadow: 0 0 0 0 ${brandAlpha(0)}; }
+              0% { box-shadow: 0 0 0 0 ${withAlpha(theme.colors.primary, 0.35)}; }
+              70% { box-shadow: 0 0 0 16px ${withAlpha(theme.colors.primary, 0)}; }
+              100% { box-shadow: 0 0 0 0 ${withAlpha(theme.colors.primary, 0)}; }
             }
           `}
         </style>
@@ -650,7 +652,7 @@ export function WorkoutIntakePanel(props: WorkoutIntakePanelProps) {
           <div
             aria-hidden="true"
             style={{
-              ...voiceMicRingStyle,
+              ...voiceMicRingStyle(theme),
               animation: speechRecognition.isListening
                 ? "fitmindMicPulse 1.8s ease-out infinite"
                 : "none",
@@ -668,16 +670,16 @@ export function WorkoutIntakePanel(props: WorkoutIntakePanelProps) {
                   animationPlayState: speechRecognition.isListening
                     ? "running"
                     : "paused",
-                  backgroundColor: theme.colors.ac,
+                  backgroundColor: theme.colors.primary,
                 }}
               />
             ))}
           </div>
-          <p style={{ ...copyStyle, color: theme.colors.tx2 }}>
+          <p style={{ ...copyStyle, color: theme.colors.ink2 }}>
             {COPY.speechHelp}
           </p>
           <label
-            style={{ ...labelStyle, color: theme.colors.tx2, width: "100%" }}
+            style={{ ...labelStyle, color: theme.colors.ink2, width: "100%" }}
           >
             {COPY.inputLabel}
             <textarea
@@ -686,10 +688,10 @@ export function WorkoutIntakePanel(props: WorkoutIntakePanelProps) {
               placeholder={COPY.placeholder}
               style={{
                 ...textareaStyle,
-                backgroundColor: theme.colors.surf2,
-                border: `1px solid ${theme.colors.bdr}`,
+                backgroundColor: theme.colors.sunk,
+                border: `1px solid ${theme.colors.line}`,
                 borderRadius: theme.radius.control,
-                color: theme.colors.tx,
+                color: theme.colors.ink,
                 fontFamily: theme.fonts.body,
                 minHeight: 120,
               }}
@@ -864,7 +866,7 @@ function resolveLinkStyle(
   return {
     background: "none",
     border: "none",
-    color: theme.colors.tx3,
+    color: theme.colors.ink3,
     cursor: "pointer",
     fontSize: 12,
     justifySelf: "end",
@@ -873,36 +875,48 @@ function resolveLinkStyle(
   };
 }
 
-const micButtonStyle: React.CSSProperties = {
-  alignItems: "center",
-  background: BRAND_NEON,
-  border: "none",
-  borderRadius: 18,
-  boxShadow: `0 8px 22px ${brandAlpha(0.24)}`,
-  color: "#0f0f0f",
-  cursor: "pointer",
-  display: "grid",
-  gap: 8,
-  justifyItems: "center",
-  padding: "20px 14px",
-  width: "100%",
-};
+function micButtonStyle(
+  theme: ReturnType<typeof useTheme>["theme"],
+): React.CSSProperties {
+  return {
+    alignItems: "center",
+    background: theme.colors.primary,
+    border: "none",
+    borderRadius: 18,
+    boxShadow: "none",
+    color: theme.colors.onPrimary,
+    cursor: "pointer",
+    display: "grid",
+    gap: 8,
+    justifyItems: "center",
+    padding: "20px 14px",
+    width: "100%",
+  };
+}
 
-const micIconRingStyle: React.CSSProperties = {
-  alignItems: "center",
-  background: "rgba(15,15,15,0.12)",
-  borderRadius: "50%",
-  display: "flex",
-  height: 48,
-  justifyContent: "center",
-  width: 48,
-};
+function micIconRingStyle(
+  theme: ReturnType<typeof useTheme>["theme"],
+): React.CSSProperties {
+  return {
+    alignItems: "center",
+    background: withAlpha(theme.colors.onPrimary, 0.16),
+    borderRadius: "50%",
+    display: "flex",
+    height: 48,
+    justifyContent: "center",
+    width: 48,
+  };
+}
 
-const micHintStyle: React.CSSProperties = {
-  color: "rgba(15,15,15,0.62)",
-  fontSize: 11,
-  fontWeight: 600,
-};
+function micHintStyle(
+  theme: ReturnType<typeof useTheme>["theme"],
+): React.CSSProperties {
+  return {
+    color: withAlpha(theme.colors.onPrimary, 0.8),
+    fontSize: 11,
+    fontWeight: 600,
+  };
+}
 
 const actionGridStyle: React.CSSProperties = {
   display: "grid",
@@ -940,16 +954,20 @@ const voiceContentStyle: React.CSSProperties = {
   justifyItems: "center",
 };
 
-const voiceMicRingStyle: React.CSSProperties = {
-  alignItems: "center",
-  background: BRAND_NEON,
-  borderRadius: "50%",
-  color: "#0f0f0f",
-  display: "flex",
-  height: 72,
-  justifyContent: "center",
-  width: 72,
-};
+function voiceMicRingStyle(
+  theme: ReturnType<typeof useTheme>["theme"],
+): React.CSSProperties {
+  return {
+    alignItems: "center",
+    background: theme.colors.primary,
+    borderRadius: "50%",
+    color: theme.colors.onPrimary,
+    display: "flex",
+    height: 72,
+    justifyContent: "center",
+    width: 72,
+  };
+}
 
 const voiceWaveStyle: React.CSSProperties = {
   alignItems: "center",

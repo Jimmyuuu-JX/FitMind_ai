@@ -1,9 +1,9 @@
 import type { AppTabKey } from "../app-navigation";
 
 import { useTheme } from "../theme/ThemeContext";
+import { TYPE } from "../theme/tokens";
 import { Icon, type IconName } from "./Icon";
-import { useToast } from "./ToastProvider";
-import { BRAND_NEON, brandAlpha } from "../theme/tokens";
+import { MOTION } from "./motion";
 
 export type { AppTabKey } from "../app-navigation";
 
@@ -15,15 +15,20 @@ export interface AppShellProps {
   subtitle: string;
 }
 
+type ThemeValue = ReturnType<typeof useTheme>["theme"];
+
+/**
+ * Transitional shell for batch 1: new colors, no theme switch. Batch 2
+ * replaces it with the four-tab navigation.
+ */
 export function AppShell(props: AppShellProps) {
-  const { isDark, theme, toggleTheme } = useTheme();
-  const { showToast } = useToast();
+  const { theme } = useTheme();
 
   return (
     <div
       style={{
         backgroundColor: theme.colors.bg,
-        color: theme.colors.tx,
+        color: theme.colors.ink,
         margin: "0 auto",
         maxWidth: 430,
         minHeight: "100dvh",
@@ -34,7 +39,7 @@ export function AppShell(props: AppShellProps) {
       <header
         style={{
           backgroundColor: theme.colors.bg,
-          borderBottom: `1px solid ${theme.colors.bdr}`,
+          borderBottom: `1px solid ${theme.colors.line}`,
           padding: "max(12px, env(safe-area-inset-top, 0px)) 16px 12px",
           position: "sticky",
           top: 0,
@@ -57,18 +62,16 @@ export function AppShell(props: AppShellProps) {
               minWidth: 0,
             }}
           >
-            <span style={logoOuterStyle(theme)}>
-              <span style={logoMidStyle}>
-                <span style={logoInnerStyle}>
-                  <Icon name="dumbbell" size={11} />
-                </span>
-              </span>
+            <span style={logoStyle(theme)}>
+              <Icon name="dumbbell" size={14} />
             </span>
             <div style={{ minWidth: 0 }}>
-              <strong style={{ display: "block", fontSize: 15 }}>
+              <strong
+                style={{ display: "block", ...TYPE.body, fontWeight: 600 }}
+              >
                 FitMind AI
               </strong>
-              <span style={{ color: theme.colors.tx3, fontSize: 11 }}>
+              <span style={{ color: theme.colors.ink3, ...TYPE.small }}>
                 {props.subtitle}
               </span>
             </div>
@@ -82,17 +85,6 @@ export function AppShell(props: AppShellProps) {
               gap: 8,
             }}
           >
-            <button
-              aria-label="切换主题"
-              onClick={() => {
-                toggleTheme();
-                showToast(isDark ? "已切换为浅色主题" : "已切换为深色主题");
-              }}
-              style={themeToggleStyle(theme)}
-              type="button"
-            >
-              <Icon name={isDark ? "sun" : "moon"} size={14} />
-            </button>
             {props.secondaryAction}
           </div>
         </div>
@@ -129,7 +121,7 @@ export function AppShell(props: AppShellProps) {
         <button
           aria-label="AI 助手"
           onClick={() => props.onSelectTab("assistant")}
-          style={assistantFabStyle(props.activeTab === "assistant")}
+          style={assistantFabStyle(theme, props.activeTab === "assistant")}
           type="button"
         >
           <Icon name="bot" size={26} />
@@ -156,7 +148,7 @@ function TabButton(props: TabButtonProps) {
         alignItems: "center",
         background: "transparent",
         border: "none",
-        color: props.active ? theme.colors.tx : theme.colors.tx3,
+        color: props.active ? theme.colors.primary : theme.colors.ink3,
         cursor: "pointer",
         display: "flex",
         flexDirection: "column",
@@ -164,9 +156,8 @@ function TabButton(props: TabButtonProps) {
         minHeight: 48,
         minWidth: 0,
         padding: "5px 0",
-        // Keep labels above the sliding glass pill.
         position: "relative",
-        transition: "color 0.3s ease",
+        transition: `color ${MOTION.quickMs}ms ${MOTION.standard}`,
         WebkitTouchCallout: "none",
         WebkitUserSelect: "none",
         userSelect: "none",
@@ -177,7 +168,7 @@ function TabButton(props: TabButtonProps) {
       <span
         style={{
           fontSize: 11,
-          fontWeight: props.active ? 700 : 500,
+          fontWeight: props.active ? 600 : 400,
           lineHeight: 1.2,
           whiteSpace: "nowrap",
         }}
@@ -188,15 +179,12 @@ function TabButton(props: TabButtonProps) {
   );
 }
 
-/** Design: nested logo mark — dark tile, grey inner, neon square with a barbell. */
-function logoOuterStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
+function logoStyle(theme: ThemeValue): React.CSSProperties {
   return {
     alignItems: "center",
-    background: theme.isDark ? "#0d0d0d" : theme.colors.surf2,
-    border: `1px solid ${theme.colors.bdr}`,
-    borderRadius: 9,
+    background: theme.colors.primary,
+    borderRadius: theme.radius.control,
+    color: theme.colors.onPrimary,
     display: "flex",
     flex: "0 0 30px",
     height: 30,
@@ -205,47 +193,7 @@ function logoOuterStyle(
   };
 }
 
-const logoMidStyle: React.CSSProperties = {
-  alignItems: "center",
-  background: "#3a3a3a",
-  borderRadius: 7,
-  display: "flex",
-  height: 23,
-  justifyContent: "center",
-  width: 23,
-};
-
-const logoInnerStyle: React.CSSProperties = {
-  alignItems: "center",
-  background: BRAND_NEON,
-  borderRadius: 4,
-  color: "#0f0f0f",
-  display: "flex",
-  height: 15,
-  justifyContent: "center",
-  width: 15,
-};
-
-/** Design: 32px square theme switch in the header. */
-function themeToggleStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    alignItems: "center",
-    background: theme.colors.surf2,
-    border: `1px solid ${theme.colors.bdr}`,
-    borderRadius: 10,
-    color: theme.colors.tx3,
-    cursor: "pointer",
-    display: "inline-flex",
-    flex: "0 0 32px",
-    height: 32,
-    justifyContent: "center",
-    width: 32,
-  };
-}
-
-/** Fixed bottom row that holds the tab nav (left) and the AI FAB (right). */
+/** Fixed bottom row that holds the tab nav (left) and the assistant button (right). */
 const bottomBarStyle: React.CSSProperties = {
   alignItems: "flex-end",
   bottom: "max(10px, env(safe-area-inset-bottom, 0px))",
@@ -259,14 +207,11 @@ const bottomBarStyle: React.CSSProperties = {
   zIndex: 300,
 };
 
-function navStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
+function navStyle(theme: ThemeValue): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.surf,
-    border: `1px solid ${theme.colors.bdr}`,
-    borderRadius: 18,
-    boxShadow: theme.shadows.card,
+    backgroundColor: theme.colors.card,
+    border: `1px solid ${theme.colors.line}`,
+    borderRadius: theme.radius.card,
     display: "grid",
     flex: "1 1 auto",
     gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
@@ -276,60 +221,38 @@ function navStyle(
   };
 }
 
-/**
- * Always-visible AI assistant FAB (design: 62px neon-green round button).
- *
- * The neon green is intentionally hardcoded: the design keeps the FAB
- * `#c8f035` in both themes, unlike the theme accent which darkens in light
- * mode. On the assistant view it gains a neon ring instead of a nav pill.
- *
- * @param isAssistantActive - Whether the assistant view is currently shown
- * @returns FAB style with elevation and active ring
- */
-function assistantFabStyle(isAssistantActive: boolean): React.CSSProperties {
+function assistantFabStyle(
+  theme: ThemeValue,
+  isAssistantActive: boolean,
+): React.CSSProperties {
   return {
     alignItems: "center",
-    background: BRAND_NEON,
-    border: "none",
+    background: isAssistantActive ? theme.colors.primary : theme.colors.card,
+    border: `1px solid ${isAssistantActive ? theme.colors.primary : theme.colors.lineStrong}`,
     borderRadius: "50%",
-    boxShadow: isAssistantActive
-      ? `0 8px 20px rgba(0,0,0,0.45), 0 0 0 3px ${brandAlpha(0.35)}`
-      : "0 8px 20px rgba(0,0,0,0.45)",
-    color: "#0f0f0f",
+    boxShadow: theme.shadows.float,
+    color: isAssistantActive ? theme.colors.onPrimary : theme.colors.primary,
     cursor: "pointer",
     display: "flex",
     flex: "0 0 62px",
     height: 62,
     justifyContent: "center",
     marginBottom: 6,
-    transition: "box-shadow 0.3s ease",
     width: 62,
   };
 }
 
 const NAV_TAB_ORDER: AppTabKey[] = ["training", "history", "profile"];
 
-/**
- * Sliding glass pill that marks the active tab (design segmented-control range).
- *
- * When the assistant view is active no nav tab is selected: the pill fades out
- * and slides home, mirroring the design's `navPillOn` behavior.
- *
- * @param theme - Active theme tokens
- * @param activeTab - Currently selected tab
- * @returns Absolutely positioned pill style translated to the active column
- */
 function navPillStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
+  theme: ThemeValue,
   activeTab: AppTabKey,
 ): React.CSSProperties {
   const activeIndex = Math.max(0, NAV_TAB_ORDER.indexOf(activeTab));
 
   return {
-    background: `linear-gradient(180deg, ${theme.colors.glassA}, ${theme.colors.glassB})`,
-    border: `1px solid ${theme.colors.glassA}`,
-    borderRadius: 13,
-    boxShadow: `inset 0 1px 0 ${theme.colors.glassC}, 0 6px 14px ${theme.colors.sh40}`,
+    background: theme.colors.primarySoft,
+    borderRadius: theme.radius.control,
     height: "calc(100% - 14px)",
     left: 6,
     opacity: NAV_TAB_ORDER.includes(activeTab) ? 1 : 0,
@@ -337,8 +260,7 @@ function navPillStyle(
     position: "absolute",
     top: 7,
     transform: `translateX(${activeIndex * 100}%)`,
-    transition:
-      "transform 0.5s cubic-bezier(0.3, 1.4, 0.4, 1), opacity 0.25s ease",
+    transition: `transform ${MOTION.quickMs}ms ${MOTION.standard}, opacity ${MOTION.quickMs}ms ${MOTION.standard}`,
     width: "calc((100% - 12px) / 3)",
   };
 }

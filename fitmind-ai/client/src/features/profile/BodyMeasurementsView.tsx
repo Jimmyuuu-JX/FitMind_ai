@@ -317,7 +317,10 @@ export function BodyMeasurementsView(props: {
                     })
                     .catch(() => setStatus("删除失败，请稍后重试。"));
                 }}
-                style={{ background: theme.colors.red, color: "#fff" }}
+                style={{
+                  background: theme.colors.danger,
+                  color: theme.colors.onPrimary,
+                }}
               >
                 确认删除
               </Button>
@@ -368,7 +371,10 @@ export function BodyMeasurementsView(props: {
                       })
                       .catch(() => setStatus("删除失败，请稍后重试。"));
                   }}
-                  style={{ background: theme.colors.red, color: "#fff" }}
+                  style={{
+                    background: theme.colors.danger,
+                    color: theme.colors.onPrimary,
+                  }}
                 >
                   全部删除
                 </Button>
@@ -378,7 +384,7 @@ export function BodyMeasurementsView(props: {
         ) : (
           <button
             onClick={() => setConfirmingDeleteAll(true)}
-            style={{ ...textButtonStyle(theme), color: theme.colors.red }}
+            style={{ ...textButtonStyle(theme), color: theme.colors.danger }}
             type="button"
           >
             删除全部身体数据
@@ -434,7 +440,7 @@ function DataPanel(props: {
                 key={item.id}
                 style={{
                   alignItems: "center",
-                  borderTop: `1px solid ${theme.colors.divider}`,
+                  borderTop: `1px solid ${theme.colors.line}`,
                   display: "flex",
                   gap: 8,
                   paddingTop: 9,
@@ -449,10 +455,10 @@ function DataPanel(props: {
                   }}
                   type="button"
                 >
-                  <strong style={{ color: theme.colors.tx, display: "block" }}>
+                  <strong style={{ color: theme.colors.ink, display: "block" }}>
                     {item.measuredOn}
                   </strong>
-                  <span style={{ color: theme.colors.tx2, fontSize: 11 }}>
+                  <span style={{ color: theme.colors.ink2, fontSize: 11 }}>
                     {formatWeight(item.weightKg, props.unit)} ·{" "}
                     {item.bodyFatPercent == null
                       ? "体脂未填"
@@ -462,7 +468,10 @@ function DataPanel(props: {
                 </button>
                 <button
                   onClick={() => props.onDelete(item.id)}
-                  style={{ ...textButtonStyle(theme), color: theme.colors.red }}
+                  style={{
+                    ...textButtonStyle(theme),
+                    color: theme.colors.danger,
+                  }}
                   type="button"
                 >
                   删除
@@ -499,21 +508,21 @@ function TrendPanel(props: { items: BodyMeasurementDto[]; unit: WeightUnit }) {
               <div key={point.id} style={{ display: "grid", gap: 4 }}>
                 <div
                   style={{
-                    color: theme.colors.tx2,
+                    color: theme.colors.ink2,
                     display: "flex",
                     fontSize: 11,
                     justifyContent: "space-between",
                   }}
                 >
                   <span>{point.measuredOn}</span>
-                  <strong style={{ color: theme.colors.tx }}>
+                  <strong style={{ color: theme.colors.ink }}>
                     {formatWeight(value, props.unit)}
                   </strong>
                 </div>
                 <meter
                   max={max}
                   min={Math.max(0, min - 5)}
-                  style={{ accentColor: theme.colors.ac, width: "100%" }}
+                  style={{ accentColor: theme.colors.primary, width: "100%" }}
                   value={value}
                 />
               </div>
@@ -576,7 +585,7 @@ function BodyCalendar(props: {
             <span
               key={day}
               style={{
-                color: theme.colors.tx2,
+                color: theme.colors.ink2,
                 fontSize: 10,
                 textAlign: "center",
               }}
@@ -590,8 +599,8 @@ function BodyCalendar(props: {
               <div
                 key={cell.key}
                 style={{
-                  background: item ? theme.colors.surf2 : "transparent",
-                  border: `1px solid ${item ? theme.colors.bdr : "transparent"}`,
+                  background: item ? theme.colors.sunk : "transparent",
+                  border: `1px solid ${item ? theme.colors.line : "transparent"}`,
                   borderRadius: 8,
                   display: "grid",
                   fontSize: 10,
@@ -604,7 +613,7 @@ function BodyCalendar(props: {
               >
                 <span>{cell.day}</span>
                 {item?.weightKg != null ? (
-                  <strong style={{ color: theme.colors.ac, fontSize: 9 }}>
+                  <strong style={{ color: theme.colors.primary, fontSize: 9 }}>
                     {formatWeight(item.weightKg, props.unit)
                       .replace(" 公斤", "")
                       .replace(" 斤", "")}
@@ -624,13 +633,15 @@ function SummaryCard(props: { label: string; value: string }) {
   return (
     <div
       style={{
-        background: theme.colors.surf,
-        border: `1px solid ${theme.colors.bdr}`,
+        background: theme.colors.card,
+        border: `1px solid ${theme.colors.line}`,
         borderRadius: 14,
         padding: "12px 10px",
       }}
     >
-      <span style={{ color: theme.colors.tx2, display: "block", fontSize: 10 }}>
+      <span
+        style={{ color: theme.colors.ink2, display: "block", fontSize: 10 }}
+      >
         {props.label}
       </span>
       <strong style={{ display: "block", fontSize: 15, marginTop: 5 }}>
@@ -743,7 +754,7 @@ function buildCalendar(month: Date) {
 function labelStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
-  return { color: theme.colors.tx2, display: "grid", fontSize: 11, gap: 5 };
+  return { color: theme.colors.ink2, display: "grid", fontSize: 11, gap: 5 };
 }
 
 function unitButtonStyle(
@@ -751,10 +762,10 @@ function unitButtonStyle(
   active: boolean,
 ): React.CSSProperties {
   return {
-    background: active ? theme.colors.ac : theme.colors.surf2,
-    border: `1px solid ${active ? theme.colors.ac : theme.colors.bdr}`,
+    background: active ? theme.colors.primary : theme.colors.sunk,
+    border: `1px solid ${active ? theme.colors.primary : theme.colors.line}`,
     borderRadius: 9,
-    color: active ? theme.colors.acText : theme.colors.tx2,
+    color: active ? theme.colors.onPrimary : theme.colors.ink2,
     cursor: "pointer",
     fontSize: 10,
     padding: "7px 8px",
@@ -767,7 +778,7 @@ function textButtonStyle(
   return {
     background: "transparent",
     border: "none",
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     cursor: "pointer",
     fontSize: 11,
     padding: 4,

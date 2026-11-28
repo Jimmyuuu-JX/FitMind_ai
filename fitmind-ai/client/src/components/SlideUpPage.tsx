@@ -85,7 +85,7 @@ export function SlideUpPage(props: SlideUpPageProps) {
           borderRadius: variant === "sheet" ? "20px 20px 0 0" : 0,
           bottom: 0,
           boxShadow: "0 -12px 32px rgba(0,0,0,0.35)",
-          color: theme.colors.tx,
+          color: theme.colors.ink,
           display: "flex",
           flexDirection: "column",
           left: "50%",

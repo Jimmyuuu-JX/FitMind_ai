@@ -1,12 +1,9 @@
-:root {
-  color-scheme: dark;
-}
+/*
+ * Theme values come from ThemeProvider: it sets data-theme, color-scheme and
+ * the --fm-* variables on :root. The colors themselves live in tokens.ts only.
+ */
 
-:root[data-theme="light"] {
-  color-scheme: light;
-}
-
-/* Set-completion "jelly" pop (design fmjelly). */
+/* Set-completion pop (design fmjelly). */
 @keyframes fmjelly {
   0% {
     transform: scale(1);
@@ -65,6 +62,69 @@
   }
 }
 
+/* Content swaps (tab bodies, calendar and list): short fade-rise. */
+@keyframes fmViewIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* History and analysis: slide in from the side the tapped segment sits on. */
+@keyframes fmSlideFromRight {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fmSlideFromLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* One pop for a checkmark or a finished workout: 0 -> .55 -> 1.12 -> 1. */
+@keyframes fmPop {
+  0% {
+    transform: scale(0);
+  }
+  40% {
+    transform: scale(0.55);
+  }
+  70% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* Skeleton blocks breathing between full and .45 opacity. */
+@keyframes fmSkeleton {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* Reduced motion: every animation and transition switches directly. */
 @media (prefers-reduced-motion: reduce) {
   @keyframes fmjelly {
     from,
@@ -73,7 +133,6 @@
     }
   }
 
-  /* Keep the spinner readable as a static ring rather than a strobe. */
   @keyframes fmspin {
     from,
     to {
@@ -102,131 +161,7 @@
       opacity: 1;
     }
   }
-}
 
-* {
-  box-sizing: border-box;
-}
-
-html,
-body,
-#root {
-  margin: 0;
-  min-height: 100%;
-  overflow-x: hidden;
-  width: 100%;
-}
-
-body {
-  font-family: -apple-system, "PingFang SC", "Helvetica Neue", sans-serif;
-  background: #0f0f0f;
-  color: #f0f0f0;
-  line-height: 1.5;
-  -webkit-text-size-adjust: 100%;
-  text-size-adjust: 100%;
-}
-
-button,
-input,
-select,
-textarea {
-  font: inherit;
-}
-
-button {
-  appearance: none;
-  touch-action: manipulation;
-  transition:
-    opacity 150ms ease,
-    transform 150ms ease,
-    border-color 150ms ease;
-  user-select: none;
-  -webkit-tap-highlight-color: transparent;
-  -webkit-touch-callout: none;
-  -webkit-user-select: none;
-}
-
-button:disabled {
-  cursor: not-allowed;
-  opacity: 0.56;
-}
-
-input,
-textarea,
-select {
-  min-width: 0;
-  transition:
-    border-color 150ms ease,
-    opacity 150ms ease;
-}
-
-/*
- * iOS Safari zooms the viewport when a text-entry field smaller than 16px takes
- * focus, so those are pinned regardless of what a component asks for.
- *
- * `select` is deliberately excluded: tapping one opens the native picker
- * instead of focusing inline, so it never triggers the zoom, and forcing 16px
- * there made the design's compact 12-13px dropdowns render oversized.
- */
-input,
-textarea {
-  font-size: 16px !important;
-}
-
-input::placeholder,
-textarea::placeholder {
-  color: #777777;
-}
-
-summary {
-  cursor: pointer;
-  list-style: none;
-}
-
-summary::-webkit-details-marker {
-  display: none;
-}
-
-textarea {
-  resize: vertical;
-}
-
-/* Content swaps (tab bodies, calendar ⇄ list): short fade-rise. */
-@keyframes fmViewIn {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-/* 历史 ⇄ 分析: slide in from the side the tapped segment sits on. */
-@keyframes fmSlideFromRight {
-  from {
-    opacity: 0;
-    transform: translateX(18px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@keyframes fmSlideFromLeft {
-  from {
-    opacity: 0;
-    transform: translateX(-18px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
   @keyframes fmViewIn {
     from,
     to {
@@ -250,6 +185,122 @@ textarea {
       transform: none;
     }
   }
+
+  @keyframes fmPop {
+    from,
+    to {
+      transform: none;
+    }
+  }
+
+  @keyframes fmSkeleton {
+    from,
+    to {
+      opacity: 1;
+    }
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  min-height: 100%;
+  overflow-x: hidden;
+  width: 100%;
+}
+
+body {
+  font-family:
+    -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", system-ui, sans-serif;
+  background: var(--fm-bg);
+  color: var(--fm-ink);
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button {
+  appearance: none;
+  touch-action: manipulation;
+  transition:
+    opacity 200ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    transform 120ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    background-color 200ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-color 200ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    color 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+input,
+textarea,
+select {
+  min-width: 0;
+  transition:
+    border-color 200ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/*
+ * iOS Safari zooms the viewport when a text-entry field smaller than 16px takes
+ * focus, so those are pinned regardless of what a component asks for.
+ *
+ * `select` is deliberately excluded: tapping one opens the native picker
+ * instead of focusing inline, so it never triggers the zoom.
+ */
+input,
+textarea {
+  font-size: 16px !important;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--fm-ink3);
+}
+
+:focus-visible {
+  outline: 2px solid var(--fm-primary);
+  outline-offset: 2px;
+}
+
+summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
+textarea {
+  resize: vertical;
 }
 
 /*

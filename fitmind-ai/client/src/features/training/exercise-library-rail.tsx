@@ -45,9 +45,9 @@ export function ExerciseLibraryRail(props: ExerciseLibraryRailProps) {
               onClick={() => props.onSelect(entry.part, null)}
               style={{
                 alignItems: "center",
-                background: isActivePart ? theme.colors.soft : "transparent",
+                background: isActivePart ? theme.colors.sunk : "transparent",
                 border: "none",
-                color: isActivePart ? theme.colors.tx : theme.colors.tx2,
+                color: isActivePart ? theme.colors.ink : theme.colors.ink2,
                 cursor: "pointer",
                 display: "flex",
                 fontSize: 15,
@@ -64,7 +64,7 @@ export function ExerciseLibraryRail(props: ExerciseLibraryRailProps) {
               <span
                 aria-hidden="true"
                 style={{
-                  backgroundColor: theme.colors.ac,
+                  backgroundColor: theme.colors.primary,
                   borderRadius: "0 3px 3px 0",
                   bottom: 10,
                   left: 0,
@@ -105,8 +105,8 @@ export function ExerciseLibraryRail(props: ExerciseLibraryRailProps) {
                           background: "none",
                           border: "none",
                           color: isActiveSub
-                            ? theme.colors.ac
-                            : theme.colors.tx2,
+                            ? theme.colors.primary
+                            : theme.colors.ink2,
                           cursor: "pointer",
                           display: "block",
                           fontSize: 13,

@@ -1295,10 +1295,10 @@ function notePreviewStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    background: theme.colors.surf,
-    border: `1px solid ${theme.colors.bdr}`,
+    background: theme.colors.card,
+    border: `1px solid ${theme.colors.line}`,
     borderRadius: theme.radius.card,
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     cursor: "pointer",
     display: "grid",
     gap: 6,
@@ -1313,7 +1313,7 @@ function notePreviewHeadStyle(
 ): React.CSSProperties {
   return {
     alignItems: "center",
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     display: "flex",
     fontSize: 12,
     fontWeight: 700,
@@ -1325,7 +1325,7 @@ function notePreviewTextStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     display: "-webkit-box",
     fontSize: 14,
     lineHeight: 1.6,
@@ -1340,7 +1340,7 @@ function timeEditorLabelStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     display: "grid",
     fontSize: 12,
     fontWeight: 700,
@@ -1352,10 +1352,10 @@ function timeEditorInputStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.surf2,
-    border: `1px solid ${theme.colors.bdr}`,
+    backgroundColor: theme.colors.sunk,
+    border: `1px solid ${theme.colors.line}`,
     borderRadius: theme.radius.control,
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     padding: "10px 12px",
   };
 }
@@ -1364,7 +1364,7 @@ function timeEditorSummaryStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     fontSize: 12,
     lineHeight: 1.6,
     margin: "4px 0 0",
@@ -1375,7 +1375,7 @@ function timeEditorErrorStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.red,
+    color: theme.colors.danger,
     fontSize: 12,
     lineHeight: 1.6,
     margin: 0,
@@ -1386,7 +1386,7 @@ function confirmCopyStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     fontSize: 13,
     lineHeight: 1.6,
     margin: 0,
@@ -1403,7 +1403,7 @@ function dangerConfirmButtonStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    borderColor: theme.colors.red,
-    color: theme.colors.red,
+    borderColor: theme.colors.danger,
+    color: theme.colors.danger,
   };
 }

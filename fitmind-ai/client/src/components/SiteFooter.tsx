@@ -19,14 +19,14 @@ export function SiteFooter() {
   });
 
   const linkStyle: React.CSSProperties = {
-    color: theme.colors.tx3,
+    color: theme.colors.ink3,
     textDecoration: "none",
   };
 
   return (
     <footer
       style={{
-        color: theme.colors.tx3,
+        color: theme.colors.ink3,
         display: "grid",
         fontSize: 11,
         gap: 6,

@@ -81,7 +81,7 @@ export function ProfileView(props: ProfileViewProps) {
             </div>
             <div
               style={{
-                color: theme.colors.tx2,
+                color: theme.colors.ink2,
                 fontSize: 12,
                 marginTop: 3,
                 overflow: "hidden",
@@ -142,7 +142,7 @@ export function ProfileView(props: ProfileViewProps) {
         {profileStatusText ? (
           <div
             aria-live="polite"
-            style={{ color: theme.colors.green, fontSize: 12, marginTop: 8 }}
+            style={{ color: theme.colors.ok, fontSize: 12, marginTop: 8 }}
           >
             {profileStatusText}
           </div>
@@ -175,14 +175,14 @@ function ProfileToolRow(props: {
   const { theme } = useTheme();
   const toneColor =
     props.tone === "pink"
-      ? theme.colors.pink
+      ? theme.colors.primary
       : props.tone === "green"
-        ? theme.colors.green
+        ? theme.colors.ok
         : props.tone === "orange"
-          ? theme.colors.orange
+          ? theme.colors.onSunSoft
           : props.tone === "blue"
-            ? theme.colors.blue
-            : theme.colors.ac;
+            ? theme.colors.ink2
+            : theme.colors.primary;
 
   return (
     <button
@@ -197,7 +197,7 @@ function ProfileToolRow(props: {
         <strong style={{ fontSize: 14 }}>{props.label}</strong>
         <span
           style={{
-            color: theme.colors.tx2,
+            color: theme.colors.ink2,
             fontSize: 11,
             overflow: "hidden",
             textOverflow: "ellipsis",
@@ -207,7 +207,7 @@ function ProfileToolRow(props: {
           {props.description}
         </span>
       </span>
-      <span style={{ color: theme.colors.tx3, marginLeft: "auto" }}>
+      <span style={{ color: theme.colors.ink3, marginLeft: "auto" }}>
         <Icon name="chevron-right" size={17} />
       </span>
     </button>
@@ -219,10 +219,10 @@ function avatarStyle(
 ): React.CSSProperties {
   return {
     alignItems: "center",
-    backgroundColor: theme.colors.soft,
-    border: `1px solid ${theme.colors.bdr}`,
+    backgroundColor: theme.colors.sunk,
+    border: `1px solid ${theme.colors.line}`,
     borderRadius: "50%",
-    color: theme.colors.ac,
+    color: theme.colors.primary,
     display: "flex",
     flex: "0 0 46px",
     fontSize: 18,
@@ -240,8 +240,8 @@ function profileRowStyle(
     alignItems: "center",
     background: "transparent",
     border: "none",
-    borderBottom: `1px solid ${theme.colors.divider}`,
-    color: theme.colors.tx,
+    borderBottom: `1px solid ${theme.colors.line}`,
+    color: theme.colors.ink,
     cursor: "pointer",
     display: "flex",
     gap: 10,
@@ -256,7 +256,7 @@ function rowIconStyle(
 ): React.CSSProperties {
   return {
     alignItems: "center",
-    backgroundColor: theme.colors.divider,
+    backgroundColor: theme.colors.line,
     borderRadius: 9,
     display: "flex",
     flex: "0 0 30px",
@@ -273,7 +273,7 @@ function logoutStyle(
     background: "rgba(255,92,92,0.12)",
     border: "1px solid rgba(255,92,92,0.35)",
     borderRadius: 12,
-    color: theme.colors.red,
+    color: theme.colors.danger,
     cursor: "pointer",
     fontSize: 13,
     fontWeight: 700,

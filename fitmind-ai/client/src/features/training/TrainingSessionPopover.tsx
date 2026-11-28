@@ -109,7 +109,7 @@ export function TrainingSessionPopover(props: TrainingSessionPopoverProps) {
         aria-hidden="true"
         onClick={props.onClose}
         style={{
-          background: theme.colors.sh40,
+          background: theme.colors.scrim,
           inset: 0,
           opacity: presence.isVisible ? 1 : 0,
           position: "absolute",
@@ -124,11 +124,11 @@ export function TrainingSessionPopover(props: TrainingSessionPopoverProps) {
         style={{
           ...placement.position,
           backgroundColor: theme.isDark
-            ? theme.colors.surf3
-            : theme.colors.surf,
-          border: `1px solid ${theme.colors.bdr2}`,
+            ? theme.colors.sunkStrong
+            : theme.colors.card,
+          border: `1px solid ${theme.colors.lineStrong}`,
           borderRadius: 16,
-          boxShadow: `0 16px 40px ${theme.colors.sh40}`,
+          boxShadow: theme.shadows.float,
           maxWidth: `calc(100vw - ${EDGE_GAP * 2}px)`,
           minWidth: 196,
           opacity: presence.isVisible ? 1 : 0,
@@ -146,7 +146,7 @@ export function TrainingSessionPopover(props: TrainingSessionPopoverProps) {
               <div
                 aria-hidden="true"
                 style={{
-                  background: theme.colors.bdr2,
+                  background: theme.colors.lineStrong,
                   height: 1,
                   margin: "4px 0",
                 }}
@@ -238,7 +238,7 @@ function itemStyle(
     alignItems: "center",
     background: "transparent",
     border: "none",
-    color: tone === "danger" ? theme.colors.red : theme.colors.tx,
+    color: tone === "danger" ? theme.colors.danger : theme.colors.ink,
     cursor: "pointer",
     display: "flex",
     fontSize: 15,
@@ -257,7 +257,7 @@ function itemIconStyle(
   tone: "default" | "danger",
 ): React.CSSProperties {
   return {
-    color: tone === "danger" ? theme.colors.red : theme.colors.ac,
+    color: tone === "danger" ? theme.colors.danger : theme.colors.primary,
     display: "inline-flex",
   };
 }

@@ -8,15 +8,19 @@ import { useEffect, useState } from "react";
  * a little quicker so dismissing never feels like waiting.
  */
 export const MOTION = {
-  /** Sheets and pages sliding in. */
+  /** Press feedback: scale down on touch, spring back on release. */
+  pressMs: 120,
+  /** State changes: color, selection, row background, progress. */
+  quickMs: 200,
+  /** Sheets, pages and floating bars sliding in. */
   enterMs: 320,
-  /** Sheets and pages sliding out. */
+  /** Sheets, pages and floating bars sliding out. */
   exitMs: 220,
-  /** Small state changes: tabs, pills, content cross-fades. */
-  quickMs: 180,
+  /** A single pop: checkmarks, finishing a workout. */
+  popMs: 260,
+  standard: "cubic-bezier(0.2, 0.8, 0.2, 1)",
   easeOut: "cubic-bezier(0.32, 0.72, 0, 1)",
   easeIn: "cubic-bezier(0.4, 0, 1, 1)",
-  standard: "cubic-bezier(0.2, 0, 0, 1)",
 } as const;
 
 export interface Presence {

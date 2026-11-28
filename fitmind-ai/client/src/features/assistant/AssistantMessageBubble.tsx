@@ -8,7 +8,6 @@ import type {
   AssistantChatMessage,
   AssistantPlanDraft,
 } from "./assistant-types";
-import { BRAND_NEON } from "../../theme/tokens";
 
 export interface AssistantMessageBubbleProps {
   isSaved?: boolean | undefined;
@@ -107,7 +106,7 @@ export function AssistantMessageBubble(props: AssistantMessageBubbleProps) {
 
       {hasFooter ? (
         <div style={footerStyle}>
-          {message.isStreaming ? <Badge tone="info">生成中</Badge> : null}
+          {message.isStreaming ? <Badge tone="neutral">生成中</Badge> : null}
           {!message.isStreaming && message.faithfulness ? (
             <Badge
               tone={
@@ -255,12 +254,8 @@ function columnStyle(isUser: boolean): React.CSSProperties {
 /**
  * Design's chat bubble.
  *
- * The user bubble keeps the fixed neon green in both themes, like the FAB and
- * the chart's latest bar.
- *
- * The coach bubble takes a hairline border in light mode only: the design's
- * inset fill (#e9e9ef) sits almost on top of the light page background
- * (#f2f2f7), and the thread has no card behind it to give the bubble an edge.
+ * The user bubble is a primary fill. The coach bubble is a sunk fill with a
+ * hairline border in light mode, so it keeps an edge on the cream page.
  *
  * @param theme - Active theme tokens
  * @param isAssistant - Whether the coach authored the message
@@ -271,13 +266,13 @@ function bubbleStyle(
   isAssistant: boolean,
 ): React.CSSProperties {
   return {
-    background: isAssistant ? theme.colors.surf2 : BRAND_NEON,
+    background: isAssistant ? theme.colors.sunk : theme.colors.primary,
     border:
       isAssistant && !theme.isDark
-        ? `1px solid ${theme.colors.bdr}`
+        ? `1px solid ${theme.colors.line}`
         : "1px solid transparent",
     borderRadius: isAssistant ? "14px 14px 14px 4px" : "14px 14px 4px 14px",
-    color: isAssistant ? theme.colors.tx : "#0f0f0f",
+    color: isAssistant ? theme.colors.ink : theme.colors.onPrimary,
     fontSize: 13,
     lineHeight: 1.6,
     maxWidth: "85%",
@@ -291,12 +286,12 @@ function typingBubbleStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.surf2,
+    backgroundColor: theme.colors.sunk,
     border: theme.isDark
       ? "1px solid transparent"
-      : `1px solid ${theme.colors.bdr}`,
+      : `1px solid ${theme.colors.line}`,
     borderRadius: "14px 14px 14px 4px",
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     fontSize: 13,
     padding: "10px 12px",
   };
@@ -326,10 +321,10 @@ function candidateStyle(
   isDisabled: boolean,
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.divider,
+    backgroundColor: theme.colors.line,
     border: "none",
-    borderRadius: theme.radius.capsule,
-    color: theme.colors.tx,
+    borderRadius: theme.radius.full,
+    color: theme.colors.ink,
     cursor: isDisabled ? "not-allowed" : "pointer",
     fontSize: 12,
     fontWeight: 600,
@@ -353,7 +348,7 @@ function textButtonStyle(
   return {
     background: "transparent",
     border: "none",
-    color: isDone ? theme.colors.ac : theme.colors.tx3,
+    color: isDone ? theme.colors.primary : theme.colors.ink3,
     cursor: isDone ? "default" : "pointer",
     fontSize: 11,
     padding: 0,
@@ -364,7 +359,7 @@ function basisStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.soft,
+    backgroundColor: theme.colors.sunk,
     borderRadius: 12,
     marginTop: 2,
     padding: "9px 12px",
@@ -376,7 +371,7 @@ function basisSummaryStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     cursor: "pointer",
     fontSize: 11,
     fontWeight: 700,
@@ -397,20 +392,20 @@ const basisBlockStyle: React.CSSProperties = {
 function basisLabelStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
-  return { color: theme.colors.tx2, fontSize: 11, fontWeight: 700 };
+  return { color: theme.colors.ink2, fontSize: 11, fontWeight: 700 };
 }
 
 function basisLineStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
-  return { color: theme.colors.tx3, fontSize: 11, fontWeight: 700 };
+  return { color: theme.colors.ink3, fontSize: 11, fontWeight: 700 };
 }
 
 function basisListStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx3,
+    color: theme.colors.ink3,
     display: "grid",
     fontSize: 11,
     gap: 4,

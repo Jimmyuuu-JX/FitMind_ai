@@ -1,4 +1,6 @@
 import { useTheme } from "../theme/ThemeContext";
+import { TYPE } from "../theme/tokens";
+import { MOTION } from "./motion";
 
 export interface SegmentedControlOption<TValue extends string> {
   label: string;
@@ -13,12 +15,13 @@ export interface SegmentedControlProps<TValue extends string> {
   value: TValue;
 }
 
-/** Design: 8px gap between segments, 5px padding around them. */
-const SEGMENT_GAP = 8;
-const TRACK_PADDING = 5;
+const TRACK_PADDING = 3;
+
+type ThemeValue = ReturnType<typeof useTheme>["theme"];
 
 /**
- * Design's segmented control: a glass pill that slides to the active segment.
+ * Segmented control (docs/UI_SPEC.md 3.8): a sunk track with a flat card
+ * thumb that slides to the active segment. For views of the same data only.
  *
  * @param props - Options, selected value, and change handler
  * @returns Segmented control element
@@ -41,7 +44,7 @@ export function SegmentedControl<TValue extends string>(
     >
       <div
         aria-hidden="true"
-        style={pillStyle(theme, segmentCount, activeIndex)}
+        style={thumbStyle(theme, segmentCount, activeIndex)}
       />
       {props.options.map((option) => {
         const isActive = option.value === props.value;
@@ -64,70 +67,55 @@ export function SegmentedControl<TValue extends string>(
 }
 
 function trackStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
+  theme: ThemeValue,
   segmentCount: number,
 ): React.CSSProperties {
   return {
-    background: `${theme.gradients.card}, ${theme.colors.surf}`,
-    border: `1px solid ${theme.colors.bdr}`,
-    borderRadius: 14,
+    backgroundColor: theme.colors.sunk,
+    borderRadius: theme.radius.control,
     display: "grid",
-    gap: SEGMENT_GAP,
     gridTemplateColumns: `repeat(${segmentCount}, minmax(0, 1fr))`,
     padding: TRACK_PADDING,
     position: "relative",
   };
 }
 
-/**
- * Sliding glass pill behind the active segment.
- *
- * Width subtracts the inter-segment gaps and the track padding so the pill
- * lines up with one column; the translate adds one gap per column crossed.
- *
- * @param theme - Active theme tokens
- * @param segmentCount - Number of segments in the track
- * @param activeIndex - Index of the selected segment
- * @returns Absolutely positioned pill style
- */
-function pillStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
+function thumbStyle(
+  theme: ThemeValue,
   segmentCount: number,
   activeIndex: number,
 ): React.CSSProperties {
-  const inset = (segmentCount - 1) * SEGMENT_GAP + TRACK_PADDING * 2;
-
   return {
-    background: `linear-gradient(180deg, ${theme.colors.glassA}, ${theme.colors.glassB})`,
-    border: `1px solid ${theme.colors.glassA}`,
-    borderRadius: 10,
-    boxShadow: `inset 0 1px 0 ${theme.colors.glassC}, 0 6px 14px ${theme.colors.sh40}`,
+    backgroundColor: theme.colors.card,
+    border: `1px solid ${theme.colors.line}`,
+    borderRadius: theme.radius.control - TRACK_PADDING,
     height: `calc(100% - ${TRACK_PADDING * 2}px)`,
     left: TRACK_PADDING,
     pointerEvents: "none",
     position: "absolute",
     top: TRACK_PADDING,
-    transform: `translateX(calc(${activeIndex * 100}% + ${activeIndex * SEGMENT_GAP}px))`,
-    transition: "transform 0.5s cubic-bezier(0.3, 1.4, 0.4, 1)",
-    width: `calc((100% - ${inset}px) / ${segmentCount})`,
+    transform: `translateX(${activeIndex * 100}%)`,
+    transition: `transform ${MOTION.quickMs}ms ${MOTION.standard}`,
+    width: `calc((100% - ${TRACK_PADDING * 2}px) / ${segmentCount})`,
   };
 }
 
 function segmentStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
+  theme: ThemeValue,
   isActive: boolean,
 ): React.CSSProperties {
   return {
     background: "transparent",
     border: "none",
-    borderRadius: 10,
-    color: isActive ? theme.colors.tx : theme.colors.tx2,
+    borderRadius: theme.radius.control - TRACK_PADDING,
+    color: isActive ? theme.colors.ink : theme.colors.ink2,
     cursor: "pointer",
-    fontSize: 12,
-    fontWeight: isActive ? 700 : 500,
-    padding: "8px 0",
-    // Keep labels above the sliding glass pill.
+    ...TYPE.caption,
+    fontWeight: 600,
+    minHeight: 38,
+    padding: "0 8px",
+    // Keep labels above the sliding thumb.
     position: "relative",
-    transition: "color 0.3s ease",
+    transition: `color ${MOTION.quickMs}ms ${MOTION.standard}`,
   };
 }

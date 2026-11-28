@@ -127,7 +127,7 @@ function headerStyle(
 ): React.CSSProperties {
   return {
     background: theme.colors.bg,
-    borderBottom: `1px solid ${theme.colors.bdr}`,
+    borderBottom: `1px solid ${theme.colors.line}`,
     display: "grid",
     gap: 14,
     padding: "max(14px, env(safe-area-inset-top, 14px)) 16px 14px",
@@ -147,7 +147,7 @@ function durationStyle(
   isUnset: boolean,
 ): React.CSSProperties {
   return {
-    color: isUnset ? theme.colors.tx3 : theme.colors.tx,
+    color: isUnset ? theme.colors.ink3 : theme.colors.ink,
     fontSize: isUnset ? 26 : 38,
     fontVariantNumeric: "tabular-nums",
     fontWeight: 800,
@@ -168,10 +168,10 @@ function cancelPillStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    background: theme.colors.surf2,
+    background: theme.colors.sunk,
     border: "none",
     borderRadius: 999,
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     cursor: "pointer",
     fontSize: 14,
     fontWeight: 700,
@@ -184,10 +184,10 @@ function completePillStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    background: theme.colors.ac,
+    background: theme.colors.primary,
     border: "none",
     borderRadius: 999,
-    color: theme.colors.acText,
+    color: theme.colors.onPrimary,
     cursor: "pointer",
     fontSize: 15,
     fontWeight: 800,
@@ -209,7 +209,7 @@ function statusStyle(
 ): React.CSSProperties {
   return {
     alignItems: "center",
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     display: "flex",
     fontSize: 17,
     fontWeight: 600,
@@ -224,7 +224,7 @@ function statusDotStyle(
 ): React.CSSProperties {
   return {
     animation: isRunning ? "fmpulse 1.6s ease-in-out infinite" : "none",
-    background: isRunning ? theme.colors.ac : theme.colors.tx3,
+    background: isRunning ? theme.colors.primary : theme.colors.ink3,
     borderRadius: 999,
     height: 8,
     transition: `background ${MOTION.quickMs}ms ${MOTION.standard}`,
@@ -239,7 +239,7 @@ function timeButtonStyle(
     alignItems: "center",
     background: "transparent",
     border: "none",
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     cursor: "pointer",
     display: "flex",
     fontSize: 16,
@@ -260,7 +260,7 @@ function progressStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     display: "grid",
     flex: "0 0 auto",
     fontSize: 12,
@@ -276,7 +276,7 @@ function progressValueStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     fontWeight: 700,
   };
 }
@@ -321,7 +321,7 @@ export function TrainingSessionToolbar(props: TrainingSessionToolbarProps) {
         type="button"
       >
         <span style={addCircleStyle(theme)}>
-          <SessionIcon name="plus" size={22} strokeWidth={2.6} />
+          <SessionIcon name="plus" size={22} />
         </span>
         <span>加动作</span>
       </button>
@@ -342,7 +342,7 @@ function ToolbarButton(props: { action: ToolbarAction }) {
       type="button"
     >
       <span style={toolbarIconStyle}>
-        <SessionIcon name={props.action.icon} size={24} strokeWidth={1.8} />
+        <SessionIcon name={props.action.icon} size={24} />
         {props.action.isMarked ? (
           <span aria-hidden="true" style={markStyle(theme)} />
         ) : null}
@@ -358,7 +358,7 @@ function toolbarStyle(
 ): React.CSSProperties {
   return {
     background: theme.colors.bg,
-    borderTop: `1px solid ${theme.colors.bdr}`,
+    borderTop: `1px solid ${theme.colors.line}`,
     display: "grid",
     gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
     padding: "8px 8px calc(8px + env(safe-area-inset-bottom, 0px))",
@@ -372,7 +372,7 @@ function toolbarButtonStyle(
     alignItems: "center",
     background: "transparent",
     border: "none",
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     cursor: "pointer",
     display: "grid",
     fontSize: 11,
@@ -396,7 +396,7 @@ function markStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    background: theme.colors.ac,
+    background: theme.colors.primary,
     borderRadius: 999,
     height: 7,
     position: "absolute",
@@ -411,9 +411,9 @@ function addCircleStyle(
 ): React.CSSProperties {
   return {
     alignItems: "center",
-    background: theme.colors.ac,
+    background: theme.colors.primary,
     borderRadius: 999,
-    color: theme.colors.acText,
+    color: theme.colors.onPrimary,
     display: "flex",
     height: 34,
     justifyContent: "center",
@@ -453,12 +453,12 @@ export function TrainingSessionMinimizedPill(
       onClick={props.onRestore}
       style={{
         alignItems: "center",
-        background: theme.colors.ac,
+        background: theme.colors.primary,
         border: "none",
         borderRadius: 999,
         bottom: "calc(max(10px, env(safe-area-inset-bottom, 0px)) + 74px)",
-        boxShadow: `0 10px 28px ${theme.colors.sh40}`,
-        color: theme.colors.acText,
+        boxShadow: theme.shadows.float,
+        color: theme.colors.onPrimary,
         cursor: "pointer",
         display: "flex",
         fontSize: 14,
@@ -474,11 +474,7 @@ export function TrainingSessionMinimizedPill(
       }}
       type="button"
     >
-      <SessionIcon
-        name={props.isRunning ? "timer" : "pause"}
-        size={16}
-        strokeWidth={2.4}
-      />
+      <SessionIcon name={props.isRunning ? "timer" : "pause"} size={16} />
       <span style={{ fontVariantNumeric: "tabular-nums" }}>
         {formatElapsedTime(props.elapsedSeconds)}
       </span>

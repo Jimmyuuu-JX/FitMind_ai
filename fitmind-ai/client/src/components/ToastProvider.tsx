@@ -8,63 +8,137 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { brandAlpha } from "../theme/tokens";
+
+import { useTheme } from "../theme/ThemeContext";
+import { TYPE } from "../theme/tokens";
+import { presenceTransition, usePresence } from "./motion";
+
+export interface ToastOptions {
+  actionLabel: string;
+  onAction: () => void;
+}
 
 export interface ToastContextValue {
-  /** Shows one transient confirmation; a new call replaces the current toast. */
-  showToast: (message: string) => void;
+  /**
+   * Shows one toast; a new call replaces the current one. With an action the
+   * toast stays 5s and the action runs once, immediately, then dismisses it.
+   */
+  showToast: (message: string, options?: ToastOptions | undefined) => void;
 }
 
 const ToastContext = createContext<ToastContextValue | null>(null);
 
-/** Design: the toast clears itself after 2.2s. */
-const TOAST_DURATION_MS = 2200;
+/** docs/UI_SPEC.md 3.5: plain notices clear after 2.2s, actionable ones after 5s. */
+const NOTICE_DURATION_MS = 2200;
+const ACTION_DURATION_MS = 5000;
+
+interface ToastState {
+  message: string;
+  options: ToastOptions | undefined;
+}
 
 export interface ToastProviderProps {
   children: React.ReactNode;
 }
 
 /**
- * App-wide transient confirmations.
- *
- * The design's toast keeps its dark pill and neon outline in both themes, so
- * the colors here are intentionally literal rather than theme tokens.
+ * App-wide toast layer (docs/UI_SPEC.md 3.5): a floating bar above the bottom
+ * navigation that slides up from below.
  *
  * @param props - Subtree that can raise toasts
  * @returns Provider with the toast layer mounted at the document root
  */
 export function ToastProvider(props: ToastProviderProps) {
-  const [message, setMessage] = useState<string | null>(null);
+  const { theme } = useTheme();
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const [open, setOpen] = useState(false);
   const timerRef = useRef<number | null>(null);
+  const presence = usePresence(open);
 
-  useEffect(() => {
-    return () => {
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current);
-      }
-    };
-  }, []);
-
-  const showToast = useCallback((nextMessage: string) => {
+  const clearTimer = useCallback(() => {
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
-    }
-
-    setMessage(nextMessage);
-    timerRef.current = window.setTimeout(() => {
-      setMessage(null);
       timerRef.current = null;
-    }, TOAST_DURATION_MS);
+    }
   }, []);
+
+  useEffect(() => clearTimer, [clearTimer]);
+
+  const showToast = useCallback(
+    (message: string, options?: ToastOptions | undefined) => {
+      clearTimer();
+      setToast({ message, options });
+      setOpen(true);
+      timerRef.current = window.setTimeout(
+        () => {
+          setOpen(false);
+          timerRef.current = null;
+        },
+        options ? ACTION_DURATION_MS : NOTICE_DURATION_MS,
+      );
+    },
+    [clearTimer],
+  );
+
+  const runAction = useCallback(() => {
+    clearTimer();
+    setOpen(false);
+    toast?.options?.onAction();
+  }, [clearTimer, toast]);
 
   return (
     <ToastContext value={{ showToast }}>
       {props.children}
-      {message === null
+      {toast === null || !presence.isMounted
         ? null
         : createPortal(
-            <div aria-live="polite" role="status" style={toastStyle}>
-              {message}
+            <div
+              aria-live="polite"
+              role="status"
+              style={{
+                alignItems: "center",
+                backgroundColor: theme.colors.float,
+                borderRadius: theme.radius.card,
+                bottom: "calc(84px + env(safe-area-inset-bottom, 0px) + 12px)",
+                boxShadow: theme.shadows.float,
+                color: theme.colors.onFloat,
+                display: "flex",
+                gap: 8,
+                left: "50%",
+                maxWidth: "min(390px, calc(100% - 40px))",
+                minHeight: 52,
+                opacity: presence.isVisible ? 1 : 0,
+                padding: toast.options ? "4px 4px 4px 16px" : "12px 16px",
+                position: "fixed",
+                transform: presence.isVisible
+                  ? "translate(-50%, 0)"
+                  : "translate(-50%, 24px)",
+                transition: presenceTransition(presence),
+                // Above the bottom bar, below the action sheets.
+                zIndex: 400,
+                ...TYPE.body,
+              }}
+            >
+              <span style={{ flex: "1 1 auto" }}>{toast.message}</span>
+              {toast.options ? (
+                <button
+                  onClick={runAction}
+                  style={{
+                    background: "transparent",
+                    border: "none",
+                    color: theme.colors.onFloat,
+                    cursor: "pointer",
+                    flex: "0 0 auto",
+                    ...TYPE.body,
+                    fontWeight: 600,
+                    minHeight: 44,
+                    padding: "0 12px",
+                  }}
+                  type="button"
+                >
+                  {toast.options.actionLabel}
+                </button>
+              ) : null}
             </div>,
             document.body,
           )}
@@ -87,22 +161,3 @@ export function useToast(): ToastContextValue {
 
   return value;
 }
-
-/** Design: dark pill with a neon outline, floating above the bottom bar. */
-const toastStyle: React.CSSProperties = {
-  background: "rgba(15,15,15,0.92)",
-  border: `1px solid ${brandAlpha(0.4)}`,
-  borderRadius: 999,
-  bottom: "calc(96px + env(safe-area-inset-bottom, 0px))",
-  boxShadow: "0 8px 24px rgba(0,0,0,0.5)",
-  color: "#f2f2f2",
-  fontSize: 12,
-  fontWeight: 600,
-  left: "50%",
-  maxWidth: "calc(100% - 48px)",
-  padding: "10px 18px",
-  position: "fixed",
-  transform: "translateX(-50%)",
-  // Above the bottom bar and FAB, below the action sheets.
-  zIndex: 400,
-};

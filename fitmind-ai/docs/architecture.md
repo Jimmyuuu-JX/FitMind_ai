@@ -38,7 +38,7 @@ shared/  客户端与服务端共用的跨边界类型
 - **导航。** 没有路由库。`App.tsx` 用状态切换四个分区，各分区保持挂载、按显示隐藏切换；进入主界面前依次经过会话恢复、登录注册和补签同意。
 - **按业务域组织。** `features/` 下是 `training`（记录、历史、分析、动作库）、`assistant`（教练对话、周计划、周报、洞察）、`profile`（个人工具与训练档案）、`auth`、`feedback`。每个域自带页面、组件、hooks 和 `*-api.ts` 端点封装。
 - **共享层。** `components/` 是与业务无关的界面组件；`services/http-client.ts` 统一处理请求、cookie 会话和错误。跨组件状态用 React state 与 feature 内的 hook/context，不使用全局状态库。
-- **样式。** 主题 token 定义在 `theme/`，组件用内联样式引用 token；品牌色字面量由 ESLint 拦截。界面规范以 [`UI_SPEC.md`](./UI_SPEC.md) 为准。
+- **样式。** 主题 token 定义在 `theme/`，组件用内联样式引用 token；浅色为主、深色跟随系统，组件里的十六进制色值由 ESLint 拦截。界面规范以 [`UI_SPEC.md`](./UI_SPEC.md) 为准。
 - **PWA。** 生产构建注册 service worker，缓存应用外壳和静态资源，离线时显示兜底页。
 
 ---

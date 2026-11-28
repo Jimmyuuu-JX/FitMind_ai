@@ -57,7 +57,7 @@ function statusStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.green,
+    color: theme.colors.ok,
     fontSize: 11,
     lineHeight: 1.35,
     maxWidth: 132,

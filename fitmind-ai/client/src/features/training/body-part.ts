@@ -1,4 +1,4 @@
-import type { Theme } from "../../theme/tokens";
+import type { Theme, TrainingTypeKey } from "../../theme/tokens";
 
 /**
  * Coarse body parts used to group the fine-grained muscle dictionary.
@@ -153,22 +153,39 @@ export function getWorkoutBodyPart(workout: {
  * so a part keeps its color everywhere.
  */
 export function getBodyPartColor(theme: Theme, part: BodyPart | null): string {
+  return theme.trainingTypes[getTrainingTypeForBodyPart(part)].dot;
+}
+
+/** Tag background and text colors for a body part (docs/UI_SPEC.md 1.1). */
+export function getBodyPartTagColors(
+  theme: Theme,
+  part: BodyPart | null,
+): { background: string; color: string } {
+  const type = theme.trainingTypes[getTrainingTypeForBodyPart(part)];
+
+  return { background: type.tagBg, color: type.tagText };
+}
+
+/**
+ * Maps a body part to a training type (docs/UI_SPEC.md 1.1): chest, shoulders
+ * and triceps push; back and biceps pull; legs and glutes are legs; the rest
+ * is other. The mixed "upper" type needs the whole session, so a single part
+ * never maps to it.
+ */
+export function getTrainingTypeForBodyPart(
+  part: BodyPart | null,
+): TrainingTypeKey {
   switch (part) {
     case "胸":
-      return theme.colors.pink;
-    case "背":
-      return theme.colors.purple;
     case "肩":
-      return theme.colors.blue;
-    case "腿":
-      return theme.colors.orange;
-    case "二头":
-      return theme.colors.green;
     case "三头":
-      return theme.colors.red;
-    case "核心":
-      return theme.colors.ac;
+      return "push";
+    case "背":
+    case "二头":
+      return "pull";
+    case "腿":
+      return "leg";
     default:
-      return theme.colors.tx3;
+      return "other";
   }
 }

@@ -4,7 +4,7 @@ import { CURRENT_PRIVACY_POLICY_VERSION } from "../../../../shared/src/consent";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
 import { useTheme } from "../../theme/ThemeContext";
-import { accentAlpha } from "../../theme/tokens";
+import { withAlpha } from "../../theme/tokens";
 import {
   deleteMenstrualRecords,
   getMenstrualOverview,
@@ -180,7 +180,7 @@ export function MenstrualTrackerView(props: {
 
           <div
             style={{
-              background: theme.colors.soft,
+              background: theme.colors.sunk,
               borderRadius: 12,
               display: "grid",
               gap: 4,
@@ -188,7 +188,7 @@ export function MenstrualTrackerView(props: {
             }}
           >
             <strong style={{ fontSize: 12 }}>本月记录</strong>
-            <span style={{ color: theme.colors.tx2, fontSize: 11 }}>
+            <span style={{ color: theme.colors.ink2, fontSize: 11 }}>
               {ranges.length > 0
                 ? `${ranges.join("、")}，共 ${dates.length} 天`
                 : loading
@@ -220,7 +220,7 @@ export function MenstrualTrackerView(props: {
         >
           <span>
             <strong style={{ display: "block" }}>在历史日历中显示经期</strong>
-            <span style={{ color: theme.colors.tx2, fontSize: 11 }}>
+            <span style={{ color: theme.colors.ink2, fontSize: 11 }}>
               仅显示日期标记，不展示预测信息
             </span>
           </span>
@@ -236,7 +236,7 @@ export function MenstrualTrackerView(props: {
                 setStatus("显示设置没有保存成功。");
               });
             }}
-            style={{ accentColor: theme.colors.ac }}
+            style={{ accentColor: theme.colors.primary }}
             type="checkbox"
           />
         </label>
@@ -280,7 +280,10 @@ export function MenstrualTrackerView(props: {
                     })
                     .catch(() => setStatus("删除失败，请稍后重试。"));
                 }}
-                style={{ background: theme.colors.red, color: "#fff" }}
+                style={{
+                  background: theme.colors.danger,
+                  color: theme.colors.onPrimary,
+                }}
               >
                 确认删除
               </Button>
@@ -292,9 +295,9 @@ export function MenstrualTrackerView(props: {
           onClick={() => setConfirmingDelete(true)}
           style={{
             background: "transparent",
-            border: `1px solid ${theme.colors.bdr}`,
+            border: `1px solid ${theme.colors.line}`,
             borderRadius: 12,
-            color: theme.colors.red,
+            color: theme.colors.danger,
             cursor: "pointer",
             fontSize: 12,
             padding: 10,
@@ -339,7 +342,7 @@ function weekdayStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     fontSize: 10,
     fontWeight: 700,
     textAlign: "center",
@@ -350,10 +353,10 @@ function monthButtonStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    background: theme.colors.surf2,
-    border: `1px solid ${theme.colors.bdr}`,
+    background: theme.colors.sunk,
+    border: `1px solid ${theme.colors.line}`,
     borderRadius: 9,
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     cursor: "pointer",
     fontSize: 11,
     padding: "6px 9px",
@@ -368,15 +371,15 @@ function dateButtonStyle(
     alignItems: "center",
     aspectRatio: "1",
     background: state.selected
-      ? theme.colors.pink
+      ? theme.colors.primary
       : state.today
-        ? accentAlpha(theme, 0.12)
+        ? withAlpha(theme.colors.primary, 0.12)
         : "transparent",
     border: state.today
-      ? `1px solid ${theme.colors.ac}`
+      ? `1px solid ${theme.colors.primary}`
       : "1px solid transparent",
     borderRadius: 10,
-    color: state.selected ? "#fff" : theme.colors.tx,
+    color: state.selected ? theme.colors.onPrimary : theme.colors.ink,
     cursor: state.current ? "pointer" : "default",
     display: "flex",
     fontSize: 12,

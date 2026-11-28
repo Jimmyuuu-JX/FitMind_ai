@@ -39,7 +39,6 @@
 
 - [`er-arc-plan.md`](./er-arc-plan.md) — 助手实体解析（动作/日期/拒答文案），ER-1 至 ER-3 与离线评测均已合入
 - [`ar-arc-plan.md`](./ar-arc-plan.md) — 真实模型接入与成本护栏。AR-0/1/2 已完成；真实流式与真实模型评测并入路线图阶段 1
-- [`color-token-consolidation-plan.md`](./color-token-consolidation-plan.md) — 色值 token 收口，留作分类依据
 - [`china-launch-plan.md`](./china-launch-plan.md) — 境内上线（个人备案 + 邀请制），腾讯云实例已上线
 
 ## 我要上线 / 排查线上

@@ -160,20 +160,20 @@ const titleStyle: React.CSSProperties = {
 function eyebrowStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
-  return { color: theme.colors.tx3, fontSize: 11 };
+  return { color: theme.colors.ink3, fontSize: 11 };
 }
 
 function noteStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
-  return { color: theme.colors.tx2, fontSize: 12, lineHeight: 1.6, margin: 0 };
+  return { color: theme.colors.ink2, fontSize: 12, lineHeight: 1.6, margin: 0 };
 }
 
 function listStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.soft,
+    backgroundColor: theme.colors.sunk,
     borderRadius: 14,
     display: "grid",
     overflow: "hidden",
@@ -188,8 +188,8 @@ function rowStyle(
     alignItems: "center",
     background: "transparent",
     border: "none",
-    borderBottom: `1px solid ${theme.colors.divider}`,
-    color: theme.colors.tx,
+    borderBottom: `1px solid ${theme.colors.line}`,
+    color: theme.colors.ink,
     cursor: "pointer",
     display: "flex",
     gap: 8,
@@ -205,7 +205,7 @@ function rowNameStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     fontSize: 13,
     fontWeight: 600,
     letterSpacing: "-0.1px",
@@ -220,7 +220,7 @@ function rowMetaStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     flex: "0 0 auto",
     fontSize: 12,
     fontVariantNumeric: "tabular-nums",

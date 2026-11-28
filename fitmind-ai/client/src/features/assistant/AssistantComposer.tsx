@@ -1,5 +1,4 @@
 import { useTheme } from "../../theme/ThemeContext";
-import { BRAND_NEON } from "../../theme/tokens";
 
 export interface AssistantComposerProps {
   canRetry: boolean;
@@ -38,13 +37,13 @@ export function AssistantComposer(props: AssistantComposerProps) {
         {props.isStreaming ? (
           <button
             onClick={props.onStop}
-            style={primaryButtonStyle(false)}
+            style={primaryButtonStyle(theme, false)}
             type="button"
           >
             停止
           </button>
         ) : (
-          <button style={primaryButtonStyle(false)} type="submit">
+          <button style={primaryButtonStyle(theme, false)} type="submit">
             发送追问
           </button>
         )}
@@ -76,10 +75,10 @@ function composerStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    background: `${theme.gradients.card}, ${theme.colors.surf}`,
-    border: `1px solid ${theme.colors.bdr}`,
+    background: theme.colors.card,
+    border: `1px solid ${theme.colors.line}`,
     borderRadius: theme.radius.card,
-    boxShadow: theme.shadows.card,
+    boxShadow: "none",
     display: "grid",
     gap: 10,
     padding: 14,
@@ -90,10 +89,10 @@ function textareaStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.soft,
-    border: `1px solid ${theme.colors.bdr2}`,
+    backgroundColor: theme.colors.sunk,
+    border: `1px solid ${theme.colors.lineStrong}`,
     borderRadius: 14,
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     font: "inherit",
     // The design asks for 15px, but the global rule pins text-entry fields to
     // 16px so iOS does not zoom the viewport on focus.
@@ -111,13 +110,16 @@ const actionRowStyle: React.CSSProperties = {
   gridTemplateColumns: "2fr 1fr 1fr",
 };
 
-/** Design keeps the primary action neon in both themes. */
-function primaryButtonStyle(isDisabled: boolean): React.CSSProperties {
+/** Primary action. */
+function primaryButtonStyle(
+  theme: ReturnType<typeof useTheme>["theme"],
+  isDisabled: boolean,
+): React.CSSProperties {
   return {
-    background: BRAND_NEON,
+    background: theme.colors.primary,
     border: "none",
     borderRadius: 12,
-    color: "#0f0f0f",
+    color: theme.colors.onPrimary,
     cursor: isDisabled ? "not-allowed" : "pointer",
     fontSize: 13,
     fontWeight: 700,
@@ -130,10 +132,10 @@ function secondaryButtonStyle(
   isDisabled: boolean,
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.surf2,
-    border: `1px solid ${theme.colors.bdr}`,
+    backgroundColor: theme.colors.sunk,
+    border: `1px solid ${theme.colors.line}`,
     borderRadius: 12,
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     cursor: isDisabled ? "not-allowed" : "pointer",
     fontSize: 13,
     fontWeight: 700,

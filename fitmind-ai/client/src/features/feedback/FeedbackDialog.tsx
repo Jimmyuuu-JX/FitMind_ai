@@ -127,10 +127,10 @@ function starButtonStyle(
 ): React.CSSProperties {
   return {
     alignItems: "center",
-    backgroundColor: isActive ? theme.colors.ac : theme.colors.surf2,
-    border: `1px solid ${isActive ? theme.colors.ac : theme.colors.bdr}`,
+    backgroundColor: isActive ? theme.colors.primary : theme.colors.sunk,
+    border: `1px solid ${isActive ? theme.colors.primary : theme.colors.line}`,
     borderRadius: theme.radius.control,
-    color: isActive ? theme.colors.acText : theme.colors.tx3,
+    color: isActive ? theme.colors.onPrimary : theme.colors.ink3,
     cursor: "pointer",
     display: "flex",
     fontSize: 20,
@@ -145,10 +145,10 @@ function textareaStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.surf2,
-    border: `1px solid ${theme.colors.bdr}`,
+    backgroundColor: theme.colors.sunk,
+    border: `1px solid ${theme.colors.line}`,
     borderRadius: theme.radius.control,
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     font: "inherit",
     fontSize: 14,
     lineHeight: 1.5,
@@ -164,7 +164,7 @@ function errorStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.red,
+    color: theme.colors.danger,
     fontSize: 12,
     lineHeight: 1.5,
     margin: 0,

@@ -1,88 +1,78 @@
-/**
- * The design's brand neon.
- *
- * @remarks
- * Deliberately not a per-theme token. The handoff fixes this exact value in
- * both themes for the brand button, the FAB, the logo, the toast outline and
- * the highlighted chart bar. Reach for {@link ThemeColors.ac} instead whenever
- * the element is supposed to darken in light mode.
- */
-export const BRAND_NEON = "#c8f035";
-
-/** Foreground on a {@link BRAND_NEON} fill; also theme-invariant. */
-export const BRAND_NEON_TEXT = "#0f0f0f";
-
-/** RGB channels of {@link BRAND_NEON}, for translucent derivatives. */
-const BRAND_NEON_RGB = "200, 240, 53";
+import type { CSSProperties } from "react";
 
 /**
- * Translucent brand neon, for rings, glows, and keyframes on brand chrome.
- *
- * @param alpha - Opacity between 0 and 1
- * @returns An `rgba()` string that is identical in both themes
+ * Colors of one theme. Values live in `lightTheme` / `darkTheme` below and
+ * mirror docs/UI_SPEC.md 1.1; components read them through `useTheme()`.
  */
-export function brandAlpha(alpha: number): string {
-  return `rgba(${BRAND_NEON_RGB}, ${alpha})`;
-}
-
-/**
- * Translucent accent, which unlike {@link brandAlpha} follows the theme.
- *
- * @param theme - Active theme
- * @param alpha - Opacity between 0 and 1
- * @returns An `rgba()` string built from the theme's accent channels
- */
-export function accentAlpha(theme: Theme, alpha: number): string {
-  return `rgba(${theme.colors.accentRgb}, ${alpha})`;
-}
-
 export interface ThemeColors {
+  /** Page background, sheets. */
   bg: string;
-  surf: string;
-  surf2: string;
-  surf3: string;
-  bdr: string;
-  bdr2: string;
-  tx: string;
-  tx2: string;
-  tx3: string;
-  ac: string;
-  acText: string;
-  /** RGB channels of {@link ThemeColors.ac}, consumed by `accentAlpha`. */
-  accentRgb: string;
-  blue: string;
-  red: string;
-  orange: string;
-  green: string;
-  purple: string;
-  pink: string;
-  /** Dimmed accent for supporting accent text (design --fm-accDim). */
-  accDim: string;
-  /** Translucent inner surface for nested blocks (design --fm-soft). */
-  soft: string;
-  /** Hairline divider inside cards (design --fm-div). */
-  divider: string;
-  /** Top inner highlight used in card/inset insets (design --fm-sheen). */
-  sheen: string;
-  /** Drawer grab-handle color (design --fm-grab). */
-  grab: string;
-  /** Inactive chart-bar fill (design --fm-bar). */
-  bar: string;
-  /** Glass slider gradient stops for segmented controls (design --fm-glassA/B/C). */
-  glassA: string;
-  glassB: string;
-  glassC: string;
-  /** Elevation shadow tones (design --fm-sh25 / --fm-sh40). */
-  sh25: string;
-  sh40: string;
+  /** Cards, inputs. */
+  card: string;
+  /** Secondary buttons, number cells, skeletons. */
+  sunk: string;
+  /** One level below `sunk` (pressed, disabled fill). */
+  sunkStrong: string;
+  /** Hairlines and list dividers. */
+  line: string;
+  /** Outlines, dashed empty slots, grab handle. */
+  lineStrong: string;
+  ink: string;
+  ink2: string;
+  ink3: string;
+  /** Icons only; never text. */
+  ink4: string;
+  primary: string;
+  onPrimary: string;
+  primarySoft: string;
+  /** Completion, celebration, coach reminders only. */
+  sun: string;
+  onSun: string;
+  sunSoft: string;
+  onSunSoft: string;
+  /** Mascot accents only; never text. */
+  blush: string;
+  ok: string;
+  onOk: string;
+  okSoft: string;
+  onOkSoft: string;
+  danger: string;
+  dangerSoft: string;
+  /** Floating surfaces: rest bar, toast. */
+  float: string;
+  onFloat: string;
+  onFloat2: string;
+  floatButton: string;
+  scrim: string;
+  tabBar: string;
+}
+
+export type TrainingTypeKey = "push" | "pull" | "upper" | "leg" | "other";
+
+export interface TrainingTypeColors {
+  /** Calendar dot and type marker. */
+  dot: string;
+  tagBg: string;
+  tagText: string;
+}
+
+/** All sizes are numbers in px. */
+export interface ThemeRadius {
+  sheet: number;
+  card: number;
+  button: number;
+  control: number;
+  full: number;
 }
 
 export interface ThemeSpacing {
-  xs: string;
-  sm: string;
-  md: string;
-  lg: string;
-  xl: string;
+  xs: number;
+  sm: number;
+  md: number;
+  lg: number;
+  xl: number;
+  xxl: number;
+  xxxl: number;
 }
 
 export interface ThemeFonts {
@@ -91,149 +81,175 @@ export interface ThemeFonts {
 }
 
 export interface ThemeShadows {
-  card: string;
-}
-
-export interface ThemeGradients {
-  /** Top micro-sheen layered over a card surface (design card range). */
-  card: string;
+  /** The one lifted card per screen. */
+  raised: string;
+  /** Floating surfaces: rest bar, toast, sheet. */
+  float: string;
 }
 
 export interface Theme {
   colors: ThemeColors;
   fonts: ThemeFonts;
-  gradients: ThemeGradients;
   isDark: boolean;
-  radius: {
-    card: string;
-    control: string;
-    pill: string;
-    soft: string;
-    /** Bottom-drawer top corners (design 24px). */
-    sheet: string;
-    /** True capsule / pill shape (design 999px). */
-    capsule: string;
-  };
+  radius: ThemeRadius;
   shadows: ThemeShadows;
   spacing: ThemeSpacing;
+  trainingTypes: Record<TrainingTypeKey, TrainingTypeColors>;
 }
 
-const sharedCardGradient =
-  "linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0))";
-
 const sharedFonts: ThemeFonts = {
-  body: "-apple-system, 'PingFang SC', 'Helvetica Neue', sans-serif",
+  body: '-apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif',
   mono: "'SF Mono', 'Menlo', 'Consolas', monospace",
 };
 
+const sharedRadius: ThemeRadius = {
+  sheet: 28,
+  card: 20,
+  button: 16,
+  control: 12,
+  full: 999,
+};
+
 const sharedSpacing: ThemeSpacing = {
-  xs: "4px",
-  sm: "8px",
-  md: "12px",
-  lg: "16px",
-  xl: "24px",
+  xs: 4,
+  sm: 8,
+  md: 12,
+  lg: 16,
+  xl: 20,
+  xxl: 24,
+  xxxl: 32,
+};
+
+export type TypeKey =
+  | "title"
+  | "number"
+  | "conclusion"
+  | "heading"
+  | "row"
+  | "body"
+  | "caption"
+  | "small";
+
+export interface TypeStyle {
+  fontSize: number;
+  /** A px string: a bare number would be a unitless multiplier in CSS. */
+  lineHeight: string;
+  fontWeight: number;
+}
+
+/** Type scale from docs/UI_SPEC.md 1.2; spread into a style object. */
+export const TYPE: Record<TypeKey, TypeStyle> = {
+  title: { fontSize: 30, lineHeight: "36px", fontWeight: 700 },
+  number: { fontSize: 24, lineHeight: "30px", fontWeight: 700 },
+  conclusion: { fontSize: 20, lineHeight: "26px", fontWeight: 700 },
+  heading: { fontSize: 17, lineHeight: "24px", fontWeight: 600 },
+  row: { fontSize: 16, lineHeight: "22px", fontWeight: 400 },
+  body: { fontSize: 15, lineHeight: "22px", fontWeight: 400 },
+  caption: { fontSize: 13, lineHeight: "18px", fontWeight: 400 },
+  small: { fontSize: 12, lineHeight: "16px", fontWeight: 400 },
+};
+
+/** Digits line up in columns. */
+export const NUMERIC: CSSProperties = { fontVariantNumeric: "tabular-nums" };
+
+export const lightTheme: Theme = {
+  isDark: false,
+  colors: {
+    bg: "#FBF7EF",
+    card: "#FFFFFF",
+    sunk: "#F3ECDF",
+    sunkStrong: "#EAE1D0",
+    line: "#EFE8DB",
+    lineStrong: "#DCD1BC",
+    ink: "#15333A",
+    ink2: "#4A6166",
+    ink3: "#586C6F",
+    ink4: "#7C8D8F",
+    primary: "#1D5C66",
+    onPrimary: "#FFFFFF",
+    primarySoft: "#E3EFEF",
+    sun: "#FFD54A",
+    onSun: "#15333A",
+    sunSoft: "#FFF3C4",
+    onSunSoft: "#5F4F16",
+    blush: "#F49AAE",
+    ok: "#2E7D50",
+    onOk: "#FFFFFF",
+    okSoft: "#EAF4EC",
+    onOkSoft: "#246A42",
+    danger: "#B93A2B",
+    dangerSoft: "#FBE9E6",
+    float: "#15333A",
+    onFloat: "#FFFFFF",
+    onFloat2: "#B9C9C8",
+    floatButton: "rgba(255,255,255,.12)",
+    scrim: "rgba(21,51,58,.32)",
+    tabBar: "rgba(251,247,239,.94)",
+  },
+  fonts: sharedFonts,
+  radius: sharedRadius,
+  shadows: {
+    raised: "0 1px 2px rgba(21,51,58,.05), 0 10px 30px rgba(21,51,58,.07)",
+    float: "0 12px 30px rgba(21,51,58,.26)",
+  },
+  spacing: sharedSpacing,
+  trainingTypes: {
+    push: { dot: "#E8798F", tagBg: "#FDE5EA", tagText: "#8A2E44" },
+    pull: { dot: "#1D5C66", tagBg: "#E3EFEF", tagText: "#1D5C66" },
+    upper: { dot: "#D9A400", tagBg: "#FFF3C4", tagText: "#5F4F16" },
+    leg: { dot: "#B9783F", tagBg: "#F3E6D6", tagText: "#7A4A1F" },
+    other: { dot: "#7C8D8F", tagBg: "#F3ECDF", tagText: "#4A6166" },
+  },
 };
 
 export const darkTheme: Theme = {
   isDark: true,
   colors: {
-    bg: "#0f0f0f",
-    surf: "#1a1a1a",
-    surf2: "#222222",
-    surf3: "#2c2c2c",
-    bdr: "rgba(255,255,255,0.08)",
-    bdr2: "rgba(255,255,255,0.15)",
-    tx: "#f0f0f0",
-    tx2: "#999999",
-    tx3: "#555555",
-    ac: BRAND_NEON,
-    acText: BRAND_NEON_TEXT,
-    accentRgb: BRAND_NEON_RGB,
-    blue: "#4a9eff",
-    red: "#ff5c5c",
-    orange: "#ff9b42",
-    green: "#4ade80",
-    purple: "#a78bfa",
-    pink: "#f472b6",
-    accDim: "rgba(200,240,53,0.6)",
-    soft: "rgba(255,255,255,0.04)",
-    divider: "rgba(255,255,255,0.06)",
-    sheen: "rgba(255,255,255,0.06)",
-    grab: "rgba(255,255,255,0.18)",
-    bar: "rgba(255,255,255,0.14)",
-    glassA: "rgba(255,255,255,0.16)",
-    glassB: "rgba(255,255,255,0.05)",
-    glassC: "rgba(255,255,255,0.22)",
-    sh25: "rgba(0,0,0,0.25)",
-    sh40: "rgba(0,0,0,0.4)",
+    bg: "#12191A",
+    card: "#1A2426",
+    sunk: "#243033",
+    sunkStrong: "#2C3A3D",
+    line: "#263336",
+    lineStrong: "#3A4D51",
+    ink: "#F3EEE4",
+    ink2: "#C5CFCD",
+    ink3: "#9FB0AF",
+    ink4: "#7F9092",
+    primary: "#5FB3BA",
+    onPrimary: "#0E2226",
+    primarySoft: "#1B3336",
+    sun: "#FFD54A",
+    onSun: "#15333A",
+    sunSoft: "#3A3212",
+    onSunSoft: "#F4DE8C",
+    blush: "#F49AAE",
+    ok: "#6CC08B",
+    onOk: "#0E2226",
+    okSoft: "#1C3327",
+    onOkSoft: "#8FD6A8",
+    danger: "#F0897A",
+    dangerSoft: "#3A1F1B",
+    float: "#2D3D40",
+    onFloat: "#F3EEE4",
+    onFloat2: "#A9B8B7",
+    floatButton: "rgba(255,255,255,.10)",
+    scrim: "rgba(0,0,0,.55)",
+    tabBar: "rgba(18,25,26,.94)",
   },
   fonts: sharedFonts,
-  gradients: {
-    card: sharedCardGradient,
-  },
-  radius: {
-    card: "20px",
-    control: "12px",
-    pill: "20px",
-    soft: "10px",
-    sheet: "24px",
-    capsule: "999px",
-  },
+  radius: sharedRadius,
   shadows: {
-    card: "inset 0 1px 0 rgba(255,255,255,0.06), 0 10px 24px rgba(0,0,0,0.25)",
+    raised: "0 0 0 1px #263336",
+    float: "0 12px 30px rgba(0,0,0,.5)",
   },
   spacing: sharedSpacing,
-};
-
-export const lightTheme: Theme = {
-  isDark: false,
-  colors: {
-    bg: "#f2f2f7",
-    surf: "#ffffff",
-    surf2: "#e9e9ef",
-    surf3: "#dededc",
-    bdr: "rgba(0,0,0,0.08)",
-    bdr2: "rgba(0,0,0,0.14)",
-    tx: "#1c1c1e",
-    tx2: "#6d6d72",
-    tx3: "#94949a",
-    ac: "#5c7404",
-    acText: "#ffffff",
-    accentRgb: "92, 116, 4",
-    blue: "#1a6fd4",
-    red: "#c93030",
-    orange: "#c06010",
-    green: "#1a9a46",
-    purple: "#6d28d9",
-    pink: "#c0306a",
-    accDim: "rgba(92,116,4,0.65)",
-    soft: "rgba(0,0,0,0.04)",
-    divider: "rgba(0,0,0,0.07)",
-    sheen: "rgba(255,255,255,0.6)",
-    grab: "rgba(0,0,0,0.18)",
-    bar: "rgba(0,0,0,0.12)",
-    glassA: "#ffffff",
-    glassB: "rgba(255,255,255,0.88)",
-    glassC: "rgba(255,255,255,0.95)",
-    sh25: "rgba(0,0,0,0.08)",
-    sh40: "rgba(0,0,0,0.14)",
+  trainingTypes: {
+    push: { dot: "#F08BA0", tagBg: "#40222B", tagText: "#F4A9B9" },
+    pull: { dot: "#5FB3BA", tagBg: "#1B3336", tagText: "#8ED0D6" },
+    upper: { dot: "#E5B62A", tagBg: "#3A3212", tagText: "#F4DE8C" },
+    leg: { dot: "#D9A06A", tagBg: "#3A2C1E", tagText: "#E9C29A" },
+    other: { dot: "#7F9092", tagBg: "#243033", tagText: "#C5CFCD" },
   },
-  fonts: sharedFonts,
-  gradients: {
-    card: sharedCardGradient,
-  },
-  radius: {
-    card: "20px",
-    control: "12px",
-    pill: "20px",
-    soft: "10px",
-    sheet: "24px",
-    capsule: "999px",
-  },
-  shadows: {
-    card: "inset 0 1px 0 rgba(255,255,255,0.6), 0 10px 24px rgba(0,0,0,0.08)",
-  },
-  spacing: sharedSpacing,
 };
 
 export type SemanticTone =
@@ -241,10 +257,16 @@ export type SemanticTone =
   | "success"
   | "warning"
   | "danger"
-  | "info"
-  | "analysis"
   | "neutral";
 
+/**
+ * Soft background plus readable text for one semantic tone
+ * (docs/UI_SPEC.md 1.1, "语义提示").
+ *
+ * @param theme - Active theme
+ * @param tone - Semantic tone
+ * @returns Background, border (same as background) and text colors
+ */
 export function getToneColors(
   theme: Theme,
   tone: SemanticTone,
@@ -253,48 +275,35 @@ export function getToneColors(
   border: string;
   text: string;
 } {
-  const alpha = theme.isDark ? 0.18 : 0.12;
+  const { colors } = theme;
 
-  if (tone === "accent") {
-    return buildTone(theme.colors.ac);
-  }
-
-  if (tone === "success") {
-    return buildTone(theme.colors.green);
-  }
-
-  if (tone === "warning") {
-    return buildTone(theme.colors.orange);
-  }
-
-  if (tone === "danger") {
-    return buildTone(theme.colors.red);
-  }
-
-  if (tone === "info") {
-    return buildTone(theme.colors.blue);
-  }
-
-  if (tone === "analysis") {
-    return buildTone(theme.colors.purple);
-  }
-
-  return {
-    background: theme.colors.surf2,
-    border: theme.colors.bdr,
-    text: theme.colors.tx2,
-  };
-
-  function buildTone(color: string) {
-    return {
-      background: withAlpha(color, alpha),
-      border: withAlpha(color, alpha + 0.12),
-      text: color,
-    };
+  switch (tone) {
+    case "accent":
+      return soft(colors.primarySoft, colors.primary);
+    case "success":
+      return soft(colors.okSoft, colors.onOkSoft);
+    case "warning":
+      return soft(colors.sunSoft, colors.onSunSoft);
+    case "danger":
+      return soft(colors.dangerSoft, colors.danger);
+    case "neutral":
+      return soft(colors.sunk, colors.ink2);
   }
 }
 
-function withAlpha(hex: string, alpha: number): string {
+function soft(background: string, text: string) {
+  return { background, border: background, text };
+}
+
+/**
+ * Hex color with an alpha channel, for the rare place that needs a
+ * translucent value.
+ *
+ * @param hex - `#rrggbb` color
+ * @param alpha - Opacity between 0 and 1
+ * @returns An `rgba()` string
+ */
+export function withAlpha(hex: string, alpha: number): string {
   const normalized = hex.replace("#", "");
   const safeAlpha = Math.max(0, Math.min(alpha, 1));
   const red = Number.parseInt(normalized.slice(0, 2), 16);

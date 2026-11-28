@@ -4,7 +4,7 @@ import type { DraftSet, EffortLevel } from "./training-session-draft";
 
 import { MOTION } from "../../components/motion";
 import { useTheme } from "../../theme/ThemeContext";
-import { accentAlpha } from "../../theme/tokens";
+import { withAlpha } from "../../theme/tokens";
 import { SessionIcon } from "./TrainingSessionIcons";
 import {
   TrainingSessionPopover,
@@ -187,7 +187,7 @@ export function TrainingSessionSetRow(props: TrainingSessionSetRowProps) {
           style={moreButtonStyle(theme)}
           type="button"
         >
-          <SessionIcon name="more" size={22} strokeWidth={3} />
+          <SessionIcon name="more" size={22} />
         </button>
       </div>
 
@@ -276,7 +276,7 @@ function rowStyle(isPopping: boolean): React.CSSProperties {
   return {
     alignItems: "center",
     animation: isPopping
-      ? "fmjelly 0.5s cubic-bezier(0.34, 1.56, 0.64, 1)"
+      ? `fmjelly ${MOTION.popMs}ms ${MOTION.standard}`
       : "none",
     display: "grid",
     gap: 6,
@@ -286,7 +286,7 @@ function rowStyle(isPopping: boolean): React.CSSProperties {
 
 /** Uncompleted tile fill: a step darker/lighter than the card surface. */
 function tileBackground(theme: ReturnType<typeof useTheme>["theme"]): string {
-  return theme.isDark ? theme.colors.bg : theme.colors.surf2;
+  return theme.isDark ? theme.colors.bg : theme.colors.sunk;
 }
 
 function indexTileStyle(
@@ -298,7 +298,7 @@ function indexTileStyle(
     background: tileBackground(theme),
     border: "none",
     borderRadius: 12,
-    color: isWarmup ? theme.colors.orange : theme.colors.tx,
+    color: isWarmup ? theme.colors.onSunSoft : theme.colors.ink,
     cursor: "pointer",
     display: "flex",
     fontSize: 16,
@@ -319,11 +319,11 @@ function valueTileStyle(
   return {
     alignItems: "center",
     background: isCompleted
-      ? accentAlpha(theme, theme.isDark ? 0.2 : 0.16)
+      ? withAlpha(theme.colors.primary, theme.isDark ? 0.2 : 0.16)
       : tileBackground(theme),
     borderRadius: 12,
-    boxShadow: isFocused ? `inset 0 0 0 1.5px ${theme.colors.ac}` : "none",
-    color: theme.colors.tx,
+    boxShadow: isFocused ? `inset 0 0 0 1.5px ${theme.colors.primary}` : "none",
+    color: theme.colors.ink,
     cursor: "text",
     display: "flex",
     height: TILE_HEIGHT,
@@ -339,7 +339,7 @@ function tileCaptionStyle(
   isCompleted: boolean,
 ): React.CSSProperties {
   return {
-    color: isCompleted ? theme.colors.accDim : theme.colors.tx3,
+    color: isCompleted ? theme.colors.ink3 : theme.colors.ink3,
     fontSize: 10,
     fontWeight: 600,
     left: 7,
@@ -356,7 +356,7 @@ function valueInputStyle(
   return {
     background: "transparent",
     border: "none",
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     fontVariantNumeric: "tabular-nums",
     fontWeight: 700,
     height: "100%",
@@ -373,10 +373,10 @@ function checkTileStyle(
 ): React.CSSProperties {
   return {
     alignItems: "center",
-    background: isCompleted ? theme.colors.ac : tileBackground(theme),
+    background: isCompleted ? theme.colors.primary : tileBackground(theme),
     border: "none",
     borderRadius: 12,
-    color: isCompleted ? theme.colors.acText : theme.colors.tx3,
+    color: isCompleted ? theme.colors.onPrimary : theme.colors.ink3,
     cursor: "pointer",
     display: "flex",
     height: TILE_HEIGHT,
@@ -400,10 +400,10 @@ function effortChipStyle(
 ): React.CSSProperties {
   const color =
     effort === "easy"
-      ? theme.colors.green
+      ? theme.colors.ok
       : effort === "hard"
-        ? theme.colors.red
-        : theme.colors.orange;
+        ? theme.colors.danger
+        : theme.colors.onSunSoft;
 
   return {
     background: "transparent",
@@ -427,7 +427,7 @@ function moreButtonStyle(
     alignItems: "center",
     background: "transparent",
     border: "none",
-    color: theme.colors.ac,
+    color: theme.colors.primary,
     cursor: "pointer",
     display: "flex",
     height: TILE_HEIGHT,
@@ -440,7 +440,7 @@ function restNoteStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx3,
+    color: theme.colors.ink3,
     fontSize: 11,
     fontVariantNumeric: "tabular-nums",
     margin: "-2px 0 6px 46px",

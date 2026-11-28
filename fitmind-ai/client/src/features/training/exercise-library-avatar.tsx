@@ -37,7 +37,7 @@ export function ExerciseAvatar(props: ExerciseAvatarProps) {
       aria-hidden="true"
       style={{
         alignItems: "center",
-        background: `radial-gradient(circle at 32% 28%, color-mix(in srgb, ${color} ${theme.isDark ? 30 : 22}%, transparent), color-mix(in srgb, ${color} ${theme.isDark ? 12 : 8}%, transparent) 72%), ${theme.colors.surf2}`,
+        background: `radial-gradient(circle at 32% 28%, color-mix(in srgb, ${color} ${theme.isDark ? 30 : 22}%, transparent), color-mix(in srgb, ${color} ${theme.isDark ? 12 : 8}%, transparent) 72%), ${theme.colors.sunk}`,
         borderRadius: "50%",
         boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${color} 30%, transparent)`,
         color,

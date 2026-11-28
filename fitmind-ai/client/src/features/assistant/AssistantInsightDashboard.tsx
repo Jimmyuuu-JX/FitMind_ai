@@ -267,7 +267,7 @@ function subtitleStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx3,
+    color: theme.colors.ink3,
     fontSize: 11,
     lineHeight: 1.6,
   };
@@ -276,7 +276,7 @@ function subtitleStyle(
 function mutedStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
-  return { color: theme.colors.tx2, fontSize: 12, lineHeight: 1.6, margin: 0 };
+  return { color: theme.colors.ink2, fontSize: 12, lineHeight: 1.6, margin: 0 };
 }
 
 function cardStyle(
@@ -284,10 +284,10 @@ function cardStyle(
   isButton: boolean,
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.soft,
+    backgroundColor: theme.colors.sunk,
     border: "none",
     borderRadius: 14,
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     cursor: isButton ? "pointer" : "default",
     display: "grid",
     gap: 6,
@@ -312,26 +312,26 @@ const cardTagStyle: React.CSSProperties = {
 function cardBodyStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
-  return { color: theme.colors.tx, fontSize: 13, lineHeight: 1.7, margin: 0 };
+  return { color: theme.colors.ink, fontSize: 13, lineHeight: 1.7, margin: 0 };
 }
 
 function cardHintStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
-  return { color: theme.colors.orange, fontSize: 11, lineHeight: 1.6 };
+  return { color: theme.colors.onSunSoft, fontSize: 11, lineHeight: 1.6 };
 }
 
 function cardFootStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
-  return { color: theme.colors.tx3, fontSize: 11, lineHeight: 1.6 };
+  return { color: theme.colors.ink3, fontSize: 11, lineHeight: 1.6 };
 }
 
 function limitationStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.soft,
+    backgroundColor: theme.colors.sunk,
     borderRadius: 14,
     display: "grid",
     gap: 4,
@@ -342,14 +342,14 @@ function limitationStyle(
 function limitationTitleStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
-  return { color: theme.colors.tx2, fontSize: 11, fontWeight: 700 };
+  return { color: theme.colors.ink2, fontSize: 11, fontWeight: 700 };
 }
 
 function limitationBodyStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx3,
+    color: theme.colors.ink3,
     display: "grid",
     fontSize: 11,
     lineHeight: 1.7,

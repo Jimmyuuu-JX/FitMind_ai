@@ -1,6 +1,7 @@
 import { createPortal } from "react-dom";
 
 import { useTheme } from "../theme/ThemeContext";
+import { TYPE } from "../theme/tokens";
 import { Icon } from "./Icon";
 import { presenceTransition, usePresence, type Presence } from "./motion";
 
@@ -16,8 +17,11 @@ export interface ActionSheetProps {
   tone?: "default" | "danger" | undefined;
 }
 
+type ThemeValue = ReturnType<typeof useTheme>["theme"];
+
 /**
- * Renders a viewport-level mobile action sheet with a scrollable body.
+ * Bottom sheet (docs/UI_SPEC.md 3.4): slides up in 320ms, leaves in 220ms,
+ * 28px top corners, grab handle, scrim behind.
  *
  * @param props - Sheet content, close behavior, and optional footer actions
  * @returns Portal-mounted action sheet
@@ -47,7 +51,8 @@ export function ActionSheet(props: ActionSheetProps) {
         onClick={(event) => event.stopPropagation()}
         style={sheetStyle(theme, presence)}
       >
-        <header style={headerStyle(theme)}>
+        <div aria-hidden="true" style={grabStyle(theme)} />
+        <header style={headerStyle}>
           <div style={headerTitleRowStyle}>
             <h2 style={titleStyle(theme, props.tone)}>{props.title}</h2>
             {props.showCloseButton ? (
@@ -58,7 +63,7 @@ export function ActionSheet(props: ActionSheetProps) {
                 title="关闭"
                 type="button"
               >
-                <Icon name="x" size={16} />
+                <Icon name="x" size={18} />
               </button>
             ) : null}
           </div>
@@ -85,39 +90,37 @@ const headerTitleRowStyle: React.CSSProperties = {
   justifyContent: "space-between",
 };
 
-function closeButtonStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
+function closeButtonStyle(theme: ThemeValue): React.CSSProperties {
   return {
     alignItems: "center",
-    backgroundColor: theme.colors.surf2,
-    border: `1px solid ${theme.colors.bdr}`,
-    borderRadius: 10,
-    color: theme.colors.tx2,
+    backgroundColor: theme.colors.sunk,
+    border: "none",
+    borderRadius: theme.radius.control,
+    color: theme.colors.ink2,
     cursor: "pointer",
     display: "flex",
     flex: "0 0 auto",
-    height: 32,
+    height: 44,
     justifyContent: "center",
     padding: 0,
-    width: 32,
+    width: 44,
   };
 }
 
 function backdropStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
+  theme: ThemeValue,
   presence: Presence,
 ): React.CSSProperties {
   return {
     opacity: presence.isVisible ? 1 : 0,
     transition: presenceTransition(presence, ["opacity"]),
     alignItems: "end",
-    backgroundColor: theme.isDark ? "rgba(0,0,0,0.58)" : "rgba(12,16,24,0.38)",
+    backgroundColor: theme.colors.scrim,
     bottom: 0,
     display: "flex",
     justifyContent: "center",
     left: 0,
-    padding: "16px 12px calc(18px + env(safe-area-inset-bottom, 0px))",
+    padding: "16px 0 0",
     position: "fixed",
     right: 0,
     top: 0,
@@ -126,58 +129,58 @@ function backdropStyle(
 }
 
 function sheetStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
+  theme: ThemeValue,
   presence: Presence,
 ): React.CSSProperties {
   return {
-    transform: presence.isVisible
-      ? "translateY(0)"
-      : "translateY(calc(100% + 24px))",
+    transform: presence.isVisible ? "translateY(0)" : "translateY(100%)",
     transition: presenceTransition(presence, ["transform"]),
-    backgroundColor: theme.colors.surf,
-    border: `1px solid ${theme.colors.bdr2}`,
-    borderRadius: "18px 18px 14px 14px",
-    boxShadow: theme.shadows.card,
-    color: theme.colors.tx,
+    backgroundColor: theme.colors.bg,
+    borderRadius: `${theme.radius.sheet}px ${theme.radius.sheet}px 0 0`,
+    boxShadow: theme.shadows.float,
+    color: theme.colors.ink,
     display: "flex",
     flexDirection: "column",
-    maxHeight: "min(720px, calc(100dvh - 32px))",
-    maxWidth: 420,
+    maxHeight: "min(720px, calc(100dvh - 16px))",
+    maxWidth: 430,
     minHeight: 0,
     overflow: "hidden",
-    width: "min(420px, 100%)",
+    width: "min(430px, 100%)",
   };
 }
 
-function headerStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
+function grabStyle(theme: ThemeValue): React.CSSProperties {
   return {
-    borderBottom: `1px solid ${theme.colors.bdr}`,
+    alignSelf: "center",
+    backgroundColor: theme.colors.lineStrong,
+    borderRadius: theme.radius.full,
     flex: "0 0 auto",
-    padding: "18px 18px 12px",
+    height: 5,
+    marginTop: 8,
+    width: 36,
   };
 }
+
+const headerStyle: React.CSSProperties = {
+  flex: "0 0 auto",
+  padding: "12px 20px 8px",
+};
 
 function titleStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
+  theme: ThemeValue,
   tone: ActionSheetProps["tone"],
 ): React.CSSProperties {
   return {
-    color: tone === "danger" ? theme.colors.red : theme.colors.tx,
-    fontSize: 16,
-    lineHeight: 1.35,
+    color: tone === "danger" ? theme.colors.danger : theme.colors.ink,
+    ...TYPE.conclusion,
     margin: 0,
   };
 }
 
-function descriptionStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
+function descriptionStyle(theme: ThemeValue): React.CSSProperties {
   return {
-    color: theme.colors.tx2,
-    fontSize: 12,
-    lineHeight: 1.6,
+    color: theme.colors.ink3,
+    ...TYPE.caption,
     margin: "6px 0 0",
   };
 }
@@ -188,17 +191,15 @@ const bodyStyle: React.CSSProperties = {
   gap: 12,
   minHeight: 0,
   overflowY: "auto",
-  padding: 18,
+  padding: "8px 20px 20px",
   WebkitOverflowScrolling: "touch",
 };
 
-function footerStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
+function footerStyle(theme: ThemeValue): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.surf,
-    borderTop: `1px solid ${theme.colors.bdr}`,
+    backgroundColor: theme.colors.bg,
+    borderTop: `1px solid ${theme.colors.line}`,
     flex: "0 0 auto",
-    padding: "12px 18px 16px",
+    padding: "12px 20px calc(16px + env(safe-area-inset-bottom, 0px))",
   };
 }

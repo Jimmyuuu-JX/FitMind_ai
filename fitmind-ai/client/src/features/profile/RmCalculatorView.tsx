@@ -50,11 +50,11 @@ export function RmCalculatorView(props: { onBack: () => void }) {
                 onClick={() => changeUnit(value)}
                 style={{
                   background:
-                    unit === value ? theme.colors.ac : theme.colors.surf2,
-                  border: `1px solid ${unit === value ? theme.colors.ac : theme.colors.bdr}`,
+                    unit === value ? theme.colors.primary : theme.colors.sunk,
+                  border: `1px solid ${unit === value ? theme.colors.primary : theme.colors.line}`,
                   borderRadius: 9,
                   color:
-                    unit === value ? theme.colors.acText : theme.colors.tx2,
+                    unit === value ? theme.colors.onPrimary : theme.colors.ink2,
                   cursor: "pointer",
                   fontSize: 11,
                   padding: "7px 10px",
@@ -70,7 +70,7 @@ export function RmCalculatorView(props: { onBack: () => void }) {
           >
             <label
               style={{
-                color: theme.colors.tx2,
+                color: theme.colors.ink2,
                 display: "grid",
                 fontSize: 11,
                 gap: 5,
@@ -89,7 +89,7 @@ export function RmCalculatorView(props: { onBack: () => void }) {
             </label>
             <label
               style={{
-                color: theme.colors.tx2,
+                color: theme.colors.ink2,
                 display: "grid",
                 fontSize: 11,
                 gap: 5,
@@ -116,7 +116,7 @@ export function RmCalculatorView(props: { onBack: () => void }) {
             <div style={{ textAlign: "center" }}>
               <span
                 style={{
-                  color: theme.colors.tx2,
+                  color: theme.colors.ink2,
                   display: "block",
                   fontSize: 11,
                 }}
@@ -125,7 +125,7 @@ export function RmCalculatorView(props: { onBack: () => void }) {
               </span>
               <strong
                 style={{
-                  color: theme.colors.ac,
+                  color: theme.colors.primary,
                   display: "block",
                   fontSize: 28,
                   marginTop: 6,
@@ -150,7 +150,7 @@ export function RmCalculatorView(props: { onBack: () => void }) {
                   <div
                     key={item.percentage}
                     style={{
-                      background: theme.colors.soft,
+                      background: theme.colors.sunk,
                       borderRadius: 10,
                       padding: "9px 6px",
                       textAlign: "center",
@@ -158,7 +158,7 @@ export function RmCalculatorView(props: { onBack: () => void }) {
                   >
                     <span
                       style={{
-                        color: theme.colors.tx2,
+                        color: theme.colors.ink2,
                         display: "block",
                         fontSize: 10,
                       }}

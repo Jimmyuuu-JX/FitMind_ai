@@ -187,10 +187,10 @@ function miniButtonStyle(
   isAccent: boolean,
 ): React.CSSProperties {
   return {
-    background: theme.colors.surf2,
-    border: `1px solid ${theme.colors.bdr}`,
+    background: theme.colors.sunk,
+    border: `1px solid ${theme.colors.line}`,
     borderRadius: 10,
-    color: isAccent ? theme.colors.ac : theme.colors.tx2,
+    color: isAccent ? theme.colors.primary : theme.colors.ink2,
     cursor: "pointer",
     fontSize: 12,
     fontWeight: 700,

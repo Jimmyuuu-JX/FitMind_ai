@@ -32,7 +32,7 @@ export function SessionIcon(props: {
       stroke="currentColor"
       strokeLinecap="round"
       strokeLinejoin="round"
-      strokeWidth={props.strokeWidth ?? 2}
+      strokeWidth={props.strokeWidth ?? (props.name === "check" ? 2.6 : 2)}
       style={{ display: "block", flexShrink: 0 }}
       viewBox="0 0 24 24"
       width={size}

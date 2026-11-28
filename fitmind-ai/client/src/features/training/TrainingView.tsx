@@ -15,7 +15,6 @@ import { TrainingSessionComposer } from "./TrainingSessionComposer";
 import { TrainingStatsStrip } from "./TrainingStatsStrip";
 import { WorkoutIntakePanel } from "./WorkoutIntakePanel";
 import { mapWorkoutIntakeDraftToSessionInitialDraft } from "./workout-intake-to-session-draft";
-import { BRAND_NEON, brandAlpha } from "../../theme/tokens";
 
 export interface TrainingViewProps {
   currentPlan: UseCurrentPlanResult;
@@ -57,7 +56,7 @@ export function TrainingView(props: TrainingViewProps) {
         <div style={recordActionsStyle}>
           <button
             onClick={() => setIntakeEntryMode("voice")}
-            style={voiceRecordButtonStyle}
+            style={voiceRecordButtonStyle(theme)}
             type="button"
           >
             <svg
@@ -195,19 +194,23 @@ const recordActionsStyle: React.CSSProperties = {
   gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
 };
 
-/** Design: neon-green voice record button (green stays fixed in both themes). */
-const voiceRecordButtonStyle: React.CSSProperties = {
-  background: BRAND_NEON,
-  border: "none",
-  borderRadius: 18,
-  boxShadow: `0 8px 20px ${brandAlpha(0.2)}`,
-  color: "#0f0f0f",
-  cursor: "pointer",
-  display: "grid",
-  gap: 4,
-  justifyItems: "center",
-  padding: "14px 10px",
-};
+/** Voice record button. */
+function voiceRecordButtonStyle(
+  theme: ReturnType<typeof useTheme>["theme"],
+): React.CSSProperties {
+  return {
+    background: theme.colors.sunk,
+    border: "none",
+    borderRadius: 18,
+    boxShadow: "none",
+    color: theme.colors.ink,
+    cursor: "pointer",
+    display: "grid",
+    gap: 4,
+    justifyItems: "center",
+    padding: "14px 10px",
+  };
+}
 
 const recordButtonLabelStyle: React.CSSProperties = {
   fontSize: 12,
@@ -221,11 +224,11 @@ function manualRecordButtonStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    background: `linear-gradient(180deg, rgba(255,255,255,0.07), rgba(255,255,255,0.03)), ${theme.colors.surf}`,
-    border: `1px solid ${theme.colors.bdr}`,
+    background: `linear-gradient(180deg, rgba(255,255,255,0.07), rgba(255,255,255,0.03)), ${theme.colors.card}`,
+    border: `1px solid ${theme.colors.line}`,
     borderRadius: 18,
-    boxShadow: `inset 0 1px 0 ${theme.colors.bdr}`,
-    color: theme.colors.tx,
+    boxShadow: `inset 0 1px 0 ${theme.colors.line}`,
+    color: theme.colors.ink,
     cursor: "pointer",
     display: "grid",
     gap: 4,
@@ -252,7 +255,7 @@ function dictionaryCopyStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx3,
+    color: theme.colors.ink3,
     fontSize: 12,
   };
 }

@@ -1,5 +1,6 @@
 import { Icon, type IconName } from "./Icon";
 import { useTheme } from "../theme/ThemeContext";
+import { getToneColors, TYPE } from "../theme/tokens";
 
 export interface StateNoticeProps {
   description: string;
@@ -9,43 +10,27 @@ export interface StateNoticeProps {
 }
 
 /**
- * Renders a small shared state block for loading, empty, and error cases.
+ * In-place notice for loading, empty, and error cases (docs/UI_SPEC.md 3.9).
  *
  * @param props - State copy and optional semantic styling
  * @returns Shared notice UI
  */
 export function StateNotice(props: StateNoticeProps) {
   const { theme } = useTheme();
-  const tone = props.tone ?? "default";
-  const semanticColor =
-    tone === "error"
-      ? theme.colors.red
-      : tone === "warning"
-        ? theme.colors.orange
-        : theme.colors.tx3;
-  const backgroundColor =
-    tone === "error"
-      ? theme.isDark
-        ? "rgba(255,92,92,0.1)"
-        : "rgba(201,48,48,0.08)"
-      : tone === "warning"
-        ? theme.isDark
-          ? "rgba(255,155,66,0.1)"
-          : "rgba(192,96,16,0.08)"
-        : theme.colors.surf2;
-  const borderColor =
-    tone === "default"
-      ? theme.colors.bdr
-      : theme.isDark
-        ? `${semanticColor}55`
-        : `${semanticColor}44`;
+  const tone = getToneColors(
+    theme,
+    props.tone === "error"
+      ? "danger"
+      : props.tone === "warning"
+        ? "warning"
+        : "neutral",
+  );
 
   return (
     <div
       style={{
         alignItems: "center",
-        backgroundColor,
-        border: `1px solid ${borderColor}`,
+        backgroundColor: tone.background,
         borderRadius: theme.radius.card,
         display: "grid",
         gap: 8,
@@ -58,9 +43,9 @@ export function StateNotice(props: StateNoticeProps) {
         <div
           style={{
             alignItems: "center",
-            backgroundColor: theme.colors.surf,
-            borderRadius: 12,
-            color: semanticColor,
+            backgroundColor: theme.colors.card,
+            borderRadius: theme.radius.control,
+            color: tone.text,
             display: "inline-flex",
             height: 36,
             justifyContent: "center",
@@ -70,14 +55,15 @@ export function StateNotice(props: StateNoticeProps) {
           <Icon name={props.icon} size={18} />
         </div>
       ) : null}
-      <strong style={{ color: theme.colors.tx, fontSize: 14 }}>
+      <strong
+        style={{ color: theme.colors.ink, ...TYPE.body, fontWeight: 600 }}
+      >
         {props.title}
       </strong>
       <p
         style={{
-          color: tone === "default" ? theme.colors.tx2 : semanticColor,
-          fontSize: 12,
-          lineHeight: 1.6,
+          color: tone.text,
+          ...TYPE.caption,
           margin: 0,
         }}
       >

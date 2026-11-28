@@ -1,4 +1,5 @@
 import { Card } from "../../components/Card";
+import { MOTION } from "../../components/motion";
 import { StateNotice } from "../../components/StateNotice";
 import { useTheme } from "../../theme/ThemeContext";
 import type { MuscleLoadResponse } from "./muscle-load-api";
@@ -130,7 +131,7 @@ function BodyPartShareRow(props: BodyPartShareRowProps) {
             <span style={dotStyle(color)} />
             <span style={rowNameStyle(theme)}>{share.part}</span>
             {share.groups.length > 1 ? (
-              <span style={{ color: theme.colors.tx3, fontSize: 11 }}>
+              <span style={{ color: theme.colors.ink3, fontSize: 11 }}>
                 {share.groups.length} 个肌群
               </span>
             ) : null}
@@ -166,7 +167,7 @@ function childListStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     display: "grid",
     fontSize: 12,
     gap: 6,
@@ -212,14 +213,14 @@ const titleStyle: React.CSSProperties = {
 function eyebrowStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
-  return { color: theme.colors.tx3, fontSize: 11 };
+  return { color: theme.colors.ink3, fontSize: 11 };
 }
 
 function listStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.soft,
+    backgroundColor: theme.colors.sunk,
     borderRadius: 14,
     display: "grid",
     overflow: "hidden",
@@ -230,7 +231,7 @@ function rowStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    borderBottom: `1px solid ${theme.colors.divider}`,
+    borderBottom: `1px solid ${theme.colors.line}`,
     display: "grid",
     gap: 7,
     padding: "12px 14px",
@@ -265,7 +266,7 @@ function rowNameStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     fontSize: 13,
     fontWeight: 600,
     letterSpacing: "-0.1px",
@@ -279,7 +280,7 @@ function rowValueStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx,
+    color: theme.colors.ink,
     flex: "0 0 auto",
     fontSize: 13,
     fontVariantNumeric: "tabular-nums",
@@ -291,7 +292,7 @@ function trackStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.bdr,
+    backgroundColor: theme.colors.line,
     borderRadius: 999,
     height: 5,
     overflow: "hidden",
@@ -303,7 +304,7 @@ function fillStyle(color: string, percent: number): React.CSSProperties {
     background: color,
     borderRadius: 999,
     height: 5,
-    transition: "width 0.6s cubic-bezier(0.65, 0, 0.35, 1)",
+    transition: `width ${MOTION.quickMs}ms ${MOTION.standard}`,
     width: `${percent}%`,
   };
 }
@@ -312,7 +313,7 @@ function detailsStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.soft,
+    backgroundColor: theme.colors.sunk,
     borderRadius: 14,
     padding: "11px 14px",
   };
@@ -322,7 +323,7 @@ function summaryStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     cursor: "pointer",
     fontSize: 11,
     fontWeight: 700,
@@ -333,7 +334,7 @@ function rulesListStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx3,
+    color: theme.colors.ink3,
     display: "grid",
     fontSize: 11,
     gap: 6,
@@ -346,5 +347,5 @@ function rulesListStyle(
 function copyStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
-  return { color: theme.colors.tx2, fontSize: 12, lineHeight: 1.6, margin: 0 };
+  return { color: theme.colors.ink2, fontSize: 12, lineHeight: 1.6, margin: 0 };
 }

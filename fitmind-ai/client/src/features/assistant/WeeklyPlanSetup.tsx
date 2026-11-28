@@ -261,7 +261,7 @@ function copyStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    color: theme.colors.tx3,
+    color: theme.colors.ink3,
     fontSize: 11,
     lineHeight: 1.6,
     margin: "4px 0 0",
@@ -272,10 +272,10 @@ function profileSummaryStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    backgroundColor: theme.colors.surf2,
-    border: `1px solid ${theme.colors.bdr}`,
+    backgroundColor: theme.colors.sunk,
+    border: `1px solid ${theme.colors.line}`,
     borderRadius: 10,
-    color: theme.colors.tx2,
+    color: theme.colors.ink2,
     display: "flex",
     flexWrap: "wrap",
     fontSize: 11,
@@ -287,7 +287,7 @@ function profileSummaryStyle(
 function labelStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
-  return { color: theme.colors.tx2, fontSize: 12 };
+  return { color: theme.colors.ink2, fontSize: 12 };
 }
 
 function choiceStyle(
@@ -296,10 +296,10 @@ function choiceStyle(
   disabled: boolean,
 ): React.CSSProperties {
   return {
-    backgroundColor: active ? theme.colors.ac : theme.colors.surf2,
-    border: `1px solid ${active ? theme.colors.ac : theme.colors.bdr}`,
-    borderRadius: theme.radius.pill,
-    color: active ? theme.colors.acText : theme.colors.tx2,
+    backgroundColor: active ? theme.colors.primary : theme.colors.sunk,
+    border: `1px solid ${active ? theme.colors.primary : theme.colors.line}`,
+    borderRadius: theme.radius.full,
+    color: active ? theme.colors.onPrimary : theme.colors.ink2,
     cursor: disabled ? "not-allowed" : "pointer",
     fontSize: 11,
     fontWeight: 700,
