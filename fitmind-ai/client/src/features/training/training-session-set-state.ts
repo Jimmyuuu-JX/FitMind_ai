@@ -91,18 +91,20 @@ export function updateDraftSet<TField extends keyof DraftSet>(
           return setDraft;
         }
 
-        return {
-          ...setDraft,
-          completed:
-            field === "weightKg" || field === "reps"
-              ? false
-              : setDraft.completed,
-          restSeconds:
-            field === "weightKg" || field === "reps"
-              ? null
-              : setDraft.restSeconds,
-          [field]: value,
-        };
+        const next = { ...setDraft, [field]: value };
+
+        // A correction keeps a done set done (docs/UI_SPEC.md 4.2.3); only a
+        // value that no longer makes a valid set, such as a cleared weight,
+        // takes the tick away, as ticking would refuse it.
+        if (
+          (field === "weightKg" || field === "reps") &&
+          next.completed &&
+          !isDraftSetValid(next, draftExercise)
+        ) {
+          return { ...next, completed: false, restSeconds: null };
+        }
+
+        return next;
       }),
     };
   });

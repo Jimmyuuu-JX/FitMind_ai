@@ -38,6 +38,10 @@ export function Stepper(props: StepperProps) {
   const { colors } = theme;
   const presence = usePresence(props.open);
   const [isTyping, setIsTyping] = useState(false);
+  // What is in the field. A field emptied on the way to a new number is
+  // not passed on (it would read as a cleared weight and untick a done set);
+  // it counts only if it is still empty when typing ends.
+  const [typed, setTyped] = useState("");
   // Enter swaps the field back for the big number; focus follows it there
   // instead of dropping to the page.
   const refocusValue = useRef(false);
@@ -56,6 +60,14 @@ export function Stepper(props: StepperProps) {
   }
 
   const shown = props.value.trim() === "" ? "–" : props.value;
+
+  function finishTyping(): void {
+    if (typed === "" && props.value !== "") {
+      props.onChange("");
+    }
+
+    setIsTyping(false);
+  }
 
   return createPortal(
     <div
@@ -115,10 +127,18 @@ export function Stepper(props: StepperProps) {
             aria-label={`输入${props.quantity}`}
             autoFocus
             inputMode={props.inputMode}
-            onBlur={() => setIsTyping(false)}
+            onBlur={finishTyping}
             onChange={(event) => {
-              if (props.inputPattern.test(event.target.value)) {
-                props.onChange(event.target.value);
+              const next = event.target.value;
+
+              if (!props.inputPattern.test(next)) {
+                return;
+              }
+
+              setTyped(next);
+
+              if (next !== "") {
+                props.onChange(next);
               }
             }}
             onFocus={(event) => event.currentTarget.select()}
@@ -128,7 +148,7 @@ export function Stepper(props: StepperProps) {
                 // opens the field again.
                 event.preventDefault();
                 refocusValue.current = true;
-                setIsTyping(false);
+                finishTyping();
               }
             }}
             style={{
@@ -144,12 +164,15 @@ export function Stepper(props: StepperProps) {
               width: "min(140px, 100%)",
             }}
             type="text"
-            value={props.value}
+            value={typed}
           />
         ) : (
           <button
             aria-label={`${props.quantity} ${shown} ${props.unit}，点按输入`}
-            onClick={() => setIsTyping(true)}
+            onClick={() => {
+              setTyped(props.value);
+              setIsTyping(true);
+            }}
             ref={(node) => {
               if (node && refocusValue.current) {
                 refocusValue.current = false;

@@ -100,6 +100,19 @@ describe("followSetValue", () => {
 
     expect(followSetValue(draft, "squat", "s1", "reps", "8")[0]).toBe(draft[0]);
   });
+
+  // Clearing a number is not a new number for the later sets to take.
+  it("does not carry a cleared value to later sets", () => {
+    const draft = [exercise("squat", [set("s1"), set("s2"), set("s3")])];
+    const updated = updateDraftSet(draft, "squat", "s1", "weightKg", "");
+    const next = followSetValue(updated, "squat", "s1", "weightKg", " ");
+
+    expect(next[0]?.sets.map((item) => item.weightKg)).toEqual([
+      "",
+      "100",
+      "100",
+    ]);
+  });
 });
 
 describe("undoing a set delete", () => {

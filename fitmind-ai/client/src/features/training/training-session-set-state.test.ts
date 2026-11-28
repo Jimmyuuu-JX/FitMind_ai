@@ -129,7 +129,9 @@ describe("training-session-set-state", () => {
     ).toEqual([multiple]);
   });
 
-  it("resets completion and rest only for weight or rep edits", () => {
+  // Correcting what was lifted keeps the set done: an un-ticked set is left
+  // out on save, so a forgotten re-tick would delete it.
+  it("keeps a done set done when its weight or reps change", () => {
     const persisted = createSet({ completed: true, restSeconds: 120 });
     const exercise = createExercise({ sets: [persisted] });
 
@@ -141,29 +143,48 @@ describe("training-session-set-state", () => {
         "weightKg",
         "62.5",
       ),
+    ).toEqual([{ ...exercise, sets: [{ ...persisted, weightKg: "62.5" }] }]);
+    expect(
+      setState.updateDraftSet([exercise], "exercise-1", "set-1", "reps", "9"),
+    ).toEqual([{ ...exercise, sets: [{ ...persisted, reps: "9" }] }]);
+  });
+
+  it("un-ticks a done set whose new value is no longer valid", () => {
+    const persisted = createSet({ completed: true, restSeconds: 120 });
+    const exercise = createExercise({ sets: [persisted] });
+
+    expect(
+      setState.updateDraftSet(
+        [exercise],
+        "exercise-1",
+        "set-1",
+        "weightKg",
+        "",
+      ),
     ).toEqual([
       {
         ...exercise,
         sets: [
-          {
-            ...persisted,
-            completed: false,
-            restSeconds: null,
-            weightKg: "62.5",
-          },
+          { ...persisted, completed: false, restSeconds: null, weightKg: "" },
         ],
       },
     ]);
     expect(
-      setState.updateDraftSet([exercise], "exercise-1", "set-1", "reps", "9"),
+      setState.updateDraftSet([exercise], "exercise-1", "set-1", "reps", "0"),
     ).toEqual([
       {
         ...exercise,
         sets: [
-          { ...persisted, completed: false, reps: "9", restSeconds: null },
+          { ...persisted, completed: false, reps: "0", restSeconds: null },
         ],
       },
     ]);
+  });
+
+  it("leaves completion alone for other fields and unknown sets", () => {
+    const persisted = createSet({ completed: true, restSeconds: 120 });
+    const exercise = createExercise({ sets: [persisted] });
+
     expect(
       setState.updateDraftSet(
         [exercise],

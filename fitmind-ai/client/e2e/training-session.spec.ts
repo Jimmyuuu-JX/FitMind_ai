@@ -394,6 +394,51 @@ test("the stepper moves weight by 2.5 and reps by 1, takes typed numbers, and la
   await expect(repsStepper).toHaveCount(0);
 });
 
+test("correcting a done set keeps it done; only a number left empty takes the tick away", async ({
+  page,
+}) => {
+  await installTrainingApp(page);
+  await startBlankSession(page);
+  await addExercise(page, "杠铃深蹲");
+
+  const squat = card(page, "杠铃深蹲");
+  const repsCell = squat.getByRole("button", {
+    exact: true,
+    name: "第 1 组次数",
+  });
+  const isDone = squat.getByRole("button", { name: "取消完成第 1 组" });
+
+  await squat.getByRole("button", { name: "完成第 1 组" }).click();
+  await expect(isDone).toBeVisible();
+
+  await repsCell.click();
+  const repsStepper = page.getByRole("group", { name: "调整次数" });
+
+  await repsStepper.getByRole("button", { name: "减少次数" }).click();
+  await expect(repsCell).toHaveText("4");
+  await expect(isDone).toBeVisible();
+
+  // Emptying the field on the way to a new number is not a cleared set.
+  await repsStepper.getByRole("button", { name: /^次数 4 次/ }).click();
+  const repsInput = repsStepper.getByRole("textbox", { name: "输入次数" });
+
+  await repsInput.fill("");
+  await repsInput.fill("6");
+  await expect(repsCell).toHaveText("6");
+  await expect(isDone).toBeVisible();
+
+  // Left empty, it is: an empty count is not a done set, and the later sets
+  // keep their numbers.
+  await repsInput.fill("");
+  await repsInput.press("Enter");
+  await expect(
+    squat.getByRole("button", { name: "完成第 1 组" }),
+  ).toBeVisible();
+  await expect(
+    squat.getByRole("button", { exact: true, name: "第 2 组次数" }),
+  ).toHaveText("6");
+});
+
 test("ticking a set starts the rest, the bar adjusts and turns sun at 0, and the last set adds nothing", async ({
   page,
 }) => {

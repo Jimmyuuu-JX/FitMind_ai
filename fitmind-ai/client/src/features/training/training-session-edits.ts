@@ -39,6 +39,11 @@ export function followSetValue(
   field: SetValueField,
   value: string,
 ): DraftExercise[] {
+  // A cleared cell is not a new value to follow.
+  if (value.trim() === "") {
+    return draftExercises;
+  }
+
   return draftExercises.map((draftExercise) => {
     if (draftExercise.id !== draftExerciseId) {
       return draftExercise;
