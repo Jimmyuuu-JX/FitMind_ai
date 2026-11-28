@@ -211,7 +211,7 @@ function buildFixtureAnswer(
   return {
     summary,
     bullets,
-    conclusion: "这些数字来自已记录训练，不是模型凭空猜测。",
+    conclusion: "这些数字都来自你记下的训练。",
     recommendation: "下周保持相近频率，只做小幅优化。",
     evidence: {
       source: "deterministic_tool_executor",
@@ -242,7 +242,7 @@ export const faithfulnessEvalCases: FaithfulnessEvalCase[] = [
     id: "faithful-formatted",
     message: "帮我做一份本周训练报告",
     answer: buildFixtureAnswer("总训练量约 12,000 kg，占比最高肌群约 40.0%。", [
-      "这个总结来自 2 条已记录 workout 和 1 条 set。",
+      "这个总结来自你记下的 2 次训练、1 组记录。",
     ]),
     toolOutputs: [weeklyEvalToolOutput],
     expectedStatus: "verified",

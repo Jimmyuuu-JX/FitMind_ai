@@ -45,7 +45,7 @@ function buildUnsupportedMessage(): AssistantProviderResponse {
   return {
     kind: "message",
     message:
-      "我目前更适合回答这些训练问题：最近训练总览、我今天练什么、我胸练得够吗、我是不是偏科、当前动作进展、AI 根据什么判断。",
+      "我目前更适合回答这些训练问题：最近训练总览、我今天练什么、我胸练得够吗、我是不是偏科、当前动作进展、这些判断依据什么。",
   };
 }
 

@@ -46,10 +46,10 @@ export const trainingKnowledgeChunks: TrainingKnowledgeChunk[] = [
   },
   {
     id: "deload",
-    title: "Deload 减量周",
+    title: "减量周",
     category: "recovery",
     chunk_text:
-      "Deload 是在一段高负荷训练后主动降低训练量或强度，让身体恢复。它通常用于疲劳累积、表现下降或训练压力较高时。",
+      "减量周是在一段高负荷训练后主动降低训练量或强度，让身体恢复。它通常用于疲劳累积、表现下降或训练压力较高时。",
     source_type: "seed",
     tags: ["deload", "减量周", "恢复"],
   },

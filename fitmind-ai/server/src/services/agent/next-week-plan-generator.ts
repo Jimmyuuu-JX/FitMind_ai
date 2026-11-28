@@ -1,3 +1,4 @@
+import type { Equipment } from "../athlete-profile-service.js";
 import type {
   NextWeekPlanDraft,
   PlanAdherenceContext,
@@ -60,6 +61,15 @@ const SETS_BY_MODE: Record<ProgressionMode, number> = {
   maintain: 3,
   add_frequency: 4,
 };
+/** Equipment codes named the way the plan setup sheet names them. */
+const EQUIPMENT_LABELS: Readonly<Record<string, string>> = {
+  barbell: "杠铃",
+  dumbbell: "哑铃",
+  machine: "固定器械",
+  cable: "绳索",
+  bodyweight: "自重",
+  kettlebell: "壶铃",
+} satisfies Record<Equipment, string>;
 
 interface ExerciseWeightBaseline {
   estimated1RmKg: number | null;
@@ -581,7 +591,7 @@ function buildAdherenceBasis(
   guidance: string,
 ): string {
   const statusCopy = adherence.status === "partial" ? "部分完成" : "未完成";
-  return `上次计划 ${statusCopy}：完成 ${adherence.performedSets}/${adherence.plannedSets} 组。${guidance}`;
+  return `上次计划${statusCopy}：完成 ${adherence.performedSets}/${adherence.plannedSets} 组。${guidance}`;
 }
 
 function resolveAdherenceAdjustedSets(
@@ -651,27 +661,37 @@ function buildNotes(
   if (input.profile) {
     notes.push(describeGoal(input.profile.goal));
     for (const injury of input.profile.injuryConstraints) {
-      notes.push(`已按 ${injury} 约束过滤已知高风险动作；不适时立即停止。`);
+      notes.push(
+        `已按伤病限制（${injury}）避开已知高风险动作；不适时立即停止。`,
+      );
     }
   }
   if (settings.availableEquipment.length > 0) {
-    notes.push(`本次只使用：${settings.availableEquipment.join("、")}。`);
+    notes.push(
+      `本次只使用：${settings.availableEquipment.map(describeEquipment).join("、")}。`,
+    );
   }
   if (rawCatalog.length > allowedCatalog.length) {
     notes.push(
-      `器械与伤病约束已排除 ${rawCatalog.length - allowedCatalog.length} 个候选动作。`,
+      `因器械和伤病限制，排除了 ${rawCatalog.length - allowedCatalog.length} 个候选动作。`,
     );
   }
   if (input.preferences?.readiness === "fatigued") {
     notes.push("本周状态偏疲劳：计划自动切到巩固模式，不主动加量。");
   }
   if (input.weakArea)
-    notes.push(`记录较少的 ${input.weakArea} 仅作排序参考，不强行堆量。`);
+    notes.push(`记录较少的${input.weakArea}仅作排序参考，不强行堆量。`);
   if (input.topExercises.length === 0) {
-    notes.push("暂无近期动作基线：先使用合规 starter 动作，目标重量保持为空。");
+    notes.push(
+      "暂无近期动作记录可参考：先安排符合限制的入门动作，目标重量先留空。",
+    );
   }
   notes.push("这是规划草案而非医疗处方；出现疼痛、麻木或异常疲劳请停止训练。");
   return notes;
+}
+
+function describeEquipment(code: string): string {
+  return EQUIPMENT_LABELS[code] ?? code;
 }
 
 function normalizeName(name: string): string {

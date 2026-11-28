@@ -106,7 +106,7 @@ export function composeExerciseClarificationAnswer(
             "也可以先去“分析”页确认这个动作在不在动作库里。",
           ]
         : ["请直接回复完整动作名，例如“杠铃卧推”。"],
-    conclusion: "我不会猜测动作，也不会在动作未确认时调用训练分析工具。",
+    conclusion: "我不会猜测动作，动作确认之前也不会开始分析你的训练数据。",
     recommendation: hasOptions
       ? "点一个候选，或直接回复完整动作名即可；不需要去分析页选动作。"
       : validated.reason === "unresolved"
@@ -146,7 +146,8 @@ export function composeDateRangeClarificationAnswer(
       (option) =>
         `${option.label}（${option.start_date} 至 ${option.end_date}）`,
     ),
-    conclusion: "我不会替你选时间段，也不会在时间段未确认时调用训练分析工具。",
+    conclusion:
+      "我不会替你选时间段，时间段确认之前也不会开始分析你的训练数据。",
     recommendation: "点一个时间段，或直接回复其中一个，例如“本周”。",
     evidence: emptyEvidence,
     sources: [],
@@ -176,6 +177,24 @@ function toAnswerSources(
   }));
 }
 
+/** What each training-data tool looked at, in the words the answer uses. */
+const TOOL_SOURCE_LABELS: Record<string, string> = {
+  get_training_summary: "训练总览",
+  get_exercise_progress: "动作进展",
+  get_weekly_training_report: "周训练报告",
+  get_recommendation_context: "最近的训练分布",
+  get_muscle_load: "肌群训练量",
+};
+
+function describeToolSources(toolNames: string[]): string {
+  const labels = toolNames.flatMap((name) => {
+    const label = TOOL_SOURCE_LABELS[name];
+    return label === undefined ? [] : [label];
+  });
+
+  return labels.length > 0 ? labels.join("、") : "暂无训练数据";
+}
+
 function formatSourceTitles(sources: AssistantAnswerSource[]): string {
   if (sources.length === 0) {
     return "暂无训练知识来源";
@@ -192,7 +211,7 @@ export function composeKnowledgeAnswer(input: {
   const firstSource = sources[0];
   const conclusion = firstSource
     ? firstSource.chunk_text
-    : "我没有在当前训练知识库里找到足够可靠的资料来回答这个问题。";
+    : "我没有找到足够可靠的训练知识来回答这个问题。";
 
   return {
     summary: conclusion,
@@ -206,9 +225,7 @@ export function composeKnowledgeAnswer(input: {
     evidence: emptyEvidence,
     sources,
     intent: "knowledge",
-    limitations: [
-      "当前 RAG 来源来自 DB-backed 训练知识库；通用知识不代表医疗或康复建议。",
-    ],
+    limitations: ["这些是通用训练知识，不代表医疗或康复建议。"],
   };
 }
 
@@ -222,9 +239,9 @@ export function composeMixedToolRagAnswer(input: {
     "我会同时参考你的训练记录和训练知识来判断。训练记录负责回答你最近实际练了什么，训练知识负责解释可能原因。";
 
   return {
-    summary: `${conclusion} 当前回答已绑定 deterministic training evidence，并附上 RAG sources。`,
+    summary: `${conclusion}这次回答依据你的训练记录，并附上了参考资料。`,
     bullets: [
-      `训练数据依据：${input.toolEvidence.tool_names.join("、") || "暂无工具"}`,
+      `训练数据依据：${describeToolSources(input.toolEvidence.tool_names)}`,
       `参考知识：${formatSourceTitles(sources)}`,
       "如果训练记录较少，结论会更保守，不能把短期波动直接当作长期停滞。",
     ],
@@ -253,10 +270,10 @@ export function composeMixedToolRagAnswer(input: {
 export function composeOutOfScopeAnswer(): AssistantStructuredAnswer {
   return {
     summary:
-      "这个问题不在 FitMind 的范围内。我只解释你自己的训练记录，以及训练知识库里的内容，不提供饮食、医疗、心理或其他生活方面的建议。",
+      "这个问题不在 FitMind 的范围内。我只解释你自己的训练记录和常见的训练知识，不提供饮食、医疗、心理或其他生活方面的建议。",
     bullets: [
       "我能做的是：周训练报告、动作进展分析、平台期诊断、下周训练草案。",
-      "这些结论都会绑定你的真实训练记录，并给出可回溯的 Evidence。",
+      "这些结论都来自你真实的训练记录，每个数字都能查到对应的训练。",
     ],
     conclusion:
       "换个说法也不会让这个话题进入范围，所以我不会硬答一个我没有依据的结论。",
@@ -265,7 +282,7 @@ export function composeOutOfScopeAnswer(): AssistantStructuredAnswer {
     evidence: emptyEvidence,
     sources: [],
     intent: "unsupported",
-    limitations: ["这类问题不会调用训练工具，也不会生成泛化生活建议。"],
+    limitations: ["这类问题我不会去查你的训练记录，也不会给泛泛的生活建议。"],
   };
 }
 
@@ -284,12 +301,12 @@ export function composeUnrecognizedAnswer(): AssistantStructuredAnswer {
       "如果你想看训练问题定位，可以问“卧推平台期怎么诊断？”。",
     ],
     conclusion:
-      "FitMind 当前专注于训练记录解释、训练知识 Sources 和可回溯的 Evidence。",
+      "FitMind 目前专注于解释你的训练记录和相关的训练知识，结论都能对应到具体的训练。",
     recommendation: "说清楚“哪个动作”或“哪段时间”，通常就足够我开始分析了。",
     evidence: emptyEvidence,
     sources: [],
     intent: "unsupported",
-    limitations: ["这类问题不会调用训练工具，也不会生成泛化生活建议。"],
+    limitations: ["这类问题我不会去查你的训练记录，也不会给泛泛的生活建议。"],
   };
 }
 

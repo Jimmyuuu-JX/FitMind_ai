@@ -427,21 +427,21 @@ function buildPlanAnswer(
       workoutsPerWeek === null ? "" : `，近期约每周 ${workoutsPerWeek} 次`
     }。`,
     context.weakArea
-      ? `弱项：${context.weakArea} 记录偏少，可小幅、可控地补一点关注。`
+      ? `弱项：${context.weakArea}记录偏少，可小幅、可控地补一点关注。`
       : "弱项：当前分布相对均衡，没有明显被忽略的部位。",
     buildProgressBullet(context.progressResult),
     `策略：${describeProgressionGuidance(context.progressionMode)}，一次只改一个变量（组数 / 重量 / 次数 / 休息）。`,
     context.sources.length > 0
-      ? `Sources：${context.sources.map((source) => source.title).join("、")}。`
-      : "本次没有检索到可用训练知识来源，草案仅基于训练记录。",
+      ? `参考资料：${context.sources.map((source) => source.title).join("、")}。`
+      : "这次没有找到合适的训练知识可以参考，草案只根据训练记录。",
   ];
 
   return {
     summary:
-      "下面是一份基于你的训练 Evidence、弱项分析和训练知识 Sources 的保守下周训练草案。请把它当作规划草案，而不是处方。",
+      "下面是一份根据你的训练记录、弱项分析和训练知识整理的保守下周训练草案。请把它当作规划草案，而不是处方。",
     bullets,
     conclusion:
-      "多步规划只整合已记录训练与检索到的通用训练知识，给出下一步草案，而不是完整训练处方。",
+      "这份草案只整合你记下的训练和查到的通用训练知识，给出下一步安排，而不是完整的训练处方。",
     recommendation: describeProgressionRecommendation(
       context.progressionMode,
       context.weakArea,
@@ -465,18 +465,18 @@ function buildNoDataAnswer(
 
   return {
     summary: canBuildStarter
-      ? "这段时间还没有足够的训练记录，因此先按档案、器械和安全约束生成一份 starter 草案；所有没有真实基线的目标重量都保持为空。"
-      : "这段时间还没有足够的训练记录来规划下周计划。先记录几次包含组数、次数和重量的训练，多步规划才能基于真实 Evidence 给出草案。",
+      ? "这段时间还没有足够的训练记录，因此先按档案、器械和安全限制排一份入门草案；没有历史重量可参考的动作，目标重量都先留空。"
+      : "这段时间还没有足够的训练记录来规划下周计划。先记录几次包含组数、次数和重量的训练，我才能根据真实的训练记录给出草案。",
     bullets: [
       `统计范围：${input.startDate} 到 ${input.endDate}。`,
       canBuildStarter
-        ? "当前记录训练次数：0 次，历史分析停止，改走保守 starter 规则。"
-        : "当前记录训练次数：0 次，规划在第一步就停止了。",
-      "没有可用于容量、弱项或进展分析的 Evidence。",
+        ? "当前记录训练次数：0 次，没有历史可分析，改按保守的入门规则安排。"
+        : "当前记录训练次数：0 次，所以这次没有继续规划。",
+      "没有能用来分析训练量、弱项或进展的训练记录。",
     ],
     conclusion: canBuildStarter
-      ? "starter 草案只负责建立可执行起点；完成训练后，下次计划会改用真实记录。"
-      : "没有训练数据和动作目录时，更安全的行为是停止规划并提示先记录训练。",
+      ? "入门草案只是给你一个能开始练的起点；练过之后，下次计划会改用你的真实记录。"
+      : "没有训练记录、也没有可选的动作时，更稳妥的做法是先不排计划，等你记录几次训练。",
     recommendation: "先完成几次训练记录，然后再让助手规划下周。",
     evidence: buildAggregatedEvidence(accumulator),
     sources: [],
@@ -501,7 +501,7 @@ function buildProgressBullet(progressResult: unknown): string {
   const oneRm = readNumber(totals?.estimated_1rm_kg);
   const maxWeight = readNumber(totals?.max_weight_kg);
 
-  return `进展：${exerciseName} 估算 1RM ${formatKg(oneRm)}、最高重量 ${formatKg(maxWeight)}，作为推进幅度参考。`;
+  return `进展：${exerciseName}估算 1RM ${formatKg(oneRm)}、最高重量 ${formatKg(maxWeight)}，作为推进幅度参考。`;
 }
 
 function resolveWeakArea(
@@ -572,7 +572,7 @@ function describeProgressionRecommendation(
   weakArea: string | null,
 ): string {
   const weakClause = weakArea
-    ? `并给 ${weakArea} 安排一点可控的补充`
+    ? `并给${weakArea}安排一点可控的补充`
     : "并保持整体均衡";
 
   switch (mode) {

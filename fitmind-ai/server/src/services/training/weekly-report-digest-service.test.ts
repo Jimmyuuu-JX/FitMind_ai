@@ -71,8 +71,8 @@ function createDigestRow(overrides: Partial<WeeklyReportDigestRow> = {}) {
     week_start_date: "2026-06-22",
     week_end_date: "2026-06-28",
     status: "ready" as const,
-    title: "Weekly report 2026-06-22 to 2026-06-28",
-    summary: "Recorded 2 workouts and 12 sets from 2026-06-22 to 2026-06-28.",
+    title: "2026-06-22 到 2026-06-28 训练周报",
+    summary: "2026-06-22 到 2026-06-28 共记录 2 次训练、12 组。",
     report_snapshot: createReport(),
     generated_at: "2026-07-01T00:00:00.000Z",
     dismissed_at: null,
@@ -236,9 +236,9 @@ describe("weekly-report-digest-service", () => {
         createReport(),
       ),
     ).toEqual({
-      title: "Weekly report 2026-06-22 to 2026-06-28",
+      title: "2026-06-22 到 2026-06-28 训练周报",
       summary:
-        "Recorded 2 workouts and 12 sets from 2026-06-22 to 2026-06-28. Top exercise: Bench Press.",
+        "2026-06-22 到 2026-06-28 共记录 2 次训练、12 组。主要训练动作是Bench Press。",
     });
   });
 

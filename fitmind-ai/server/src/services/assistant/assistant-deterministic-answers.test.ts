@@ -214,9 +214,9 @@ describe("assistant deterministic answers characterization", () => {
     );
     expect(ready.bullets).toEqual([
       "统计范围：2026-08-01 到 2026-08-07",
-      "当前训练量最集中的动作是 Bench Press，累计约 100.5 kg。",
-      "这个总结来自 3 条已记录 workout。",
-      "这些数字来自已记录训练，不是模型凭空猜测。",
+      "当前训练量最集中的动作是Bench Press，累计约 100.5 kg。",
+      "这个总结来自你记下的 3 次训练。",
+      "这些数字都来自你记下的训练。",
     ]);
     expect(ready.evidence).toEqual({
       source: "deterministic_tool_executor",
@@ -245,11 +245,11 @@ describe("assistant deterministic answers characterization", () => {
     const ready = buildExerciseProgressAnswer(exerciseProgress);
 
     expect(empty.summary).toBe(
-      "当前动作 最近这段时间还没有训练记录，所以我暂时看不出这个动作的稳定进展。",
+      "当前动作最近这段时间还没有训练记录，所以我暂时看不出这个动作的稳定进展。",
     );
     expect(empty.bullets[0]).toBe("统计范围：2026-08-01 到 2026-08-07");
     expect(ready.summary).toBe(
-      "根据统计范围内的 Bench Press 训练记录，当前估算 1RM 约为 100.5 kg，观察到的最高训练重量约为 90 kg。",
+      "根据统计范围内的Bench Press训练记录，当前估算 1RM 约为 100.5 kg，观察到的最高训练重量约为 90 kg。",
     );
     expect(ready.evidence).toEqual({
       source: "deterministic_tool_executor",
@@ -281,13 +281,13 @@ describe("assistant deterministic answers characterization", () => {
     expect(empty.bullets).toEqual([
       "统计范围：2026-08-01 到 2026-08-07。",
       "当前记录训练次数：0 次。",
-      "这个范围内还没有可用于动作或肌群分布分析的 Evidence。",
+      "这个范围内还没有能用来分析动作或肌群分布的训练记录。",
     ]);
     expect(ready.summary).toBe(
       "统计范围：2026-08-01 到 2026-08-07。共记录 3 次训练，12 组，90 次，总训练量约 12,000 kg。",
     );
-    expect(ready.bullets).toContain("记录中占比最高的肌群是 Chest，约 40.0%。");
-    expect(ready.bullets).toContain("记录较少的肌群是 Back，约 12.4%。");
+    expect(ready.bullets).toContain("记录中占比最高的肌群是Chest，约 40.0%。");
+    expect(ready.bullets).toContain("记录较少的肌群是Back，约 12.4%。");
     expect(ready.evidence.workout_ids).toEqual(["w1", "w2"]);
     expect(ready.evidence.set_ids).toEqual(["s1", "s2"]);
   });
@@ -312,7 +312,7 @@ describe("assistant deterministic answers characterization", () => {
 
     expect(answer).toEqual({
       summary:
-        "当前还没有足够的训练记录可供判断。先记录几次训练后，我才能根据真实的 workout 和 set 给出更具体的解释。",
+        "当前还没有足够的训练记录可供判断。先记录几次训练后，我才能根据你真实的训练和每组数据给出更具体的解释。",
       bullets: [
         "统计范围：2026-08-01 到 2026-08-07",
         "当前没有可用的训练量分布和最近训练记录。",
@@ -353,19 +353,19 @@ describe("assistant deterministic answers characterization", () => {
       "根据统计范围内的训练记录，下一次训练可以优先补背部或腿部。",
     );
     expect(balance.summary).toBe(
-      "从最近记录看，胸部相关训练并不算少，训练量已经比较靠前。 当前动作字典的肌群信息有限，所以这个判断主要基于动作名称和训练量分布。",
+      "从最近记录看，胸部相关训练并不算少，训练量已经比较靠前。目前动作库里的肌群信息有限，所以这个判断主要基于动作名称和训练量分布。",
     );
     expect(imbalance.summary).toBe(
-      "最近训练量有一点集中在 Bench Press，从分布上看存在一定偏科倾向。",
+      "最近训练量有一点集中在Bench Press，从分布上看存在一定偏科倾向。",
     );
     expect(imbalance.bullets).toContain(
-      "Top 3 动作里，第一位约占 60% 的训练量。",
+      "训练量最多的前 3 个动作里，第一位约占 60% 的训练量。",
     );
     expect(evidence.bullets).toEqual([
       "统计范围：2026-08-01 到 2026-08-07",
-      "当前共参考 3 条 workout、3 条 set。",
-      "目前纳入 2 条 calculation rules。",
-      "如果当前动作字典的肌群信息不完整，我会更多依据动作名称、训练量和最近训练频率来解释。",
+      "这次共参考了 3 次训练、3 组记录。",
+      "计算时用到 2 条规则。",
+      "如果动作库里的肌群信息不完整，我会更多依据动作名称、训练量和最近训练频率来解释。",
     ]);
   });
 
@@ -380,7 +380,7 @@ describe("assistant deterministic answers characterization", () => {
     );
 
     expect(answer.summary).toBe(
-      "胸部相关训练在你最近记录里出现得不算少。 最近一次纳入参考的训练距离现在大约 2 天。 我只能根据训练记录做一般性提醒，不能判断疼痛、疲劳或健康风险。如果有疼痛或不适，应优先休息或咨询专业人士。",
+      "胸部相关训练在你最近记录里出现得不算少。最近一次纳入参考的训练距离现在大约 2 天。我只能根据训练记录做一般性提醒，不能判断疼痛、疲劳或健康风险。如果有疼痛或不适，应优先休息或咨询专业人士。",
     );
     expect(answer.bullets[0]).toBe("统计范围：2026-08-01 到 2026-08-07");
   });
@@ -414,11 +414,13 @@ describe("assistant deterministic answers characterization", () => {
     expect(noSources.bullets).toContain(
       "样本还偏少，所以不能直接判定为真正的平台期。",
     );
-    expect(noSources.bullets).toContain("这次诊断没有检索到可用训练知识来源。");
+    expect(noSources.bullets).toContain(
+      "这次诊断没有找到合适的训练知识可以参考。",
+    );
     expect(withSources.bullets).toContain(
       "样本已经可以做初步诊断，但短期表现波动仍然需要考虑。",
     );
-    expect(withSources.bullets).toContain("Sources：Progressive overload。");
+    expect(withSources.bullets).toContain("参考资料：Progressive overload。");
     expect(withSources.sources).toEqual([
       {
         id: "k1",

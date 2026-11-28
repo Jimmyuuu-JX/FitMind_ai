@@ -737,7 +737,7 @@ async function main(): Promise<void> {
       "evidence_explain",
     );
     assert(
-      evidenceExplain.answer.summary.includes("不是模型凭空猜测"),
+      evidenceExplain.answer.summary.includes("按固定的方法计算"),
       "evidence_explain should clarify the deterministic evidence basis.",
     );
 

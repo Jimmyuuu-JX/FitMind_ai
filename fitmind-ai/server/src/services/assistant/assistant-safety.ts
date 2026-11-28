@@ -158,7 +158,7 @@ export function composeMedicalSafetyAnswer(
     sources: [],
     intent: "unsupported",
     limitations: [
-      "这是安全边界提示，不是医疗诊断、治疗方案、用药建议或康复处方。",
+      "这只是安全提醒，不是医疗诊断、治疗方案、用药建议或康复处方。",
     ],
   };
 }

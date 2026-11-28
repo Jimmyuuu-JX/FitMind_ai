@@ -279,10 +279,10 @@ export function buildTrainingOverviewAnswer(
     bullets: [
       formatStatRangeLabel(result.range),
       topExercise
-        ? `当前训练量最集中的动作是 ${topExercise.exercise_name}，累计约 ${formatMetricKg(topExercise.total_volume)}。`
+        ? `当前训练量最集中的动作是${topExercise.exercise_name}，累计约 ${formatMetricKg(topExercise.total_volume)}。`
         : "当前时间范围内还没有明显集中的主要动作。",
-      `这个总结来自 ${result.evidence.workout_ids.length} 条已记录 workout。`,
-      "这些数字来自已记录训练，不是模型凭空猜测。",
+      `这个总结来自你记下的 ${result.evidence.workout_ids.length} 次训练。`,
+      "这些数字都来自你记下的训练。",
     ],
     evidence: buildEvidence("get_training_summary", result),
   };
@@ -295,7 +295,7 @@ export function buildExerciseProgressAnswer(
 
   if (result.totals.workout_count === 0) {
     return {
-      summary: `${exerciseName} 最近这段时间还没有训练记录，所以我暂时看不出这个动作的稳定进展。`,
+      summary: `${exerciseName}最近这段时间还没有训练记录，所以我暂时看不出这个动作的稳定进展。`,
       bullets: [
         formatStatRangeLabel(result.range),
         "当前训练次数：0 次",
@@ -306,11 +306,11 @@ export function buildExerciseProgressAnswer(
   }
 
   return {
-    summary: `根据统计范围内的 ${exerciseName} 训练记录，当前估算 1RM 约为 ${formatMetricKg(result.totals.estimated_1rm_kg)}，观察到的最高训练重量约为 ${formatMetricKg(result.totals.max_weight_kg)}。`,
+    summary: `根据统计范围内的${exerciseName}训练记录，当前估算 1RM 约为 ${formatMetricKg(result.totals.estimated_1rm_kg)}，观察到的最高训练重量约为 ${formatMetricKg(result.totals.max_weight_kg)}。`,
     bullets: [
       formatStatRangeLabel(result.range),
       `这个范围内共纳入 ${result.totals.workout_count} 次训练、${result.totals.set_count} 条相关训练组。`,
-      `这个判断来自 ${result.evidence.workout_ids.length} 条 workout 和 ${result.evidence.set_ids.length} 条 set。`,
+      `这个判断依据 ${result.evidence.workout_ids.length} 次训练、${result.evidence.set_ids.length} 组记录。`,
       "这里的 1RM 是训练信号，不是保证值，也不是医疗或专业教练建议。",
     ],
     evidence: buildEvidence("get_exercise_progress", result),
@@ -331,7 +331,7 @@ export function buildWeeklyTrainingReportAnswer(
       bullets: [
         `统计范围：${result.range.start_date} 到 ${result.range.end_date}。`,
         "当前记录训练次数：0 次。",
-        "这个范围内还没有可用于动作或肌群分布分析的 Evidence。",
+        "这个范围内还没有能用来分析动作或肌群分布的训练记录。",
       ],
       evidence: buildEvidence("get_weekly_training_report", result),
     };
@@ -343,13 +343,13 @@ export function buildWeeklyTrainingReportAnswer(
       `该统计范围内训练频率：${result.totals.workout_count} 次。`,
       `近 ${result.frequency.range_days} 天平均训练频率：约每周 ${result.frequency.workouts_per_week} 次，用于观察长期趋势。`,
       topExercise
-        ? `该统计范围内主要训练动作是 ${topExercise.exercise_name}，共 ${topExercise.set_count} 组，总量约 ${formatMetricKg(topExercise.total_volume)}。`
+        ? `该统计范围内主要训练动作是${topExercise.exercise_name}，共 ${topExercise.set_count} 组，总量约 ${formatMetricKg(topExercise.total_volume)}。`
         : "当前还没有明显的主要训练动作。",
       topMuscleGroup
-        ? `记录中占比最高的肌群是 ${topMuscleGroup.muscle_group_name}，约 ${formatPercent(topMuscleGroup.contribution_ratio)}。`
+        ? `记录中占比最高的肌群是${topMuscleGroup.muscle_group_name}，约 ${formatPercent(topMuscleGroup.contribution_ratio)}。`
         : "当前还没有明显占比最高的肌群。",
       lowVolumeGroup
-        ? `记录较少的肌群是 ${lowVolumeGroup.muscle_group_name}，约 ${formatPercent(lowVolumeGroup.contribution_ratio)}。`
+        ? `记录较少的肌群是${lowVolumeGroup.muscle_group_name}，约 ${formatPercent(lowVolumeGroup.contribution_ratio)}。`
         : "当前还没有可识别的低记录量肌群。",
     ],
     evidence: buildEvidence("get_weekly_training_report", result),
@@ -362,8 +362,7 @@ export function buildPlateauDiagnosisAnswer(input: {
   sources: RetrievedKnowledgeChunk[];
 }): AssistantStructuredAnswer {
   const evidence = buildEvidence("get_exercise_progress", input.result);
-  const exerciseName =
-    input.result.exercise.exercise_name ?? "selected exercise";
+  const exerciseName = input.result.exercise.exercise_name ?? "这个动作";
   const sources = input.sources.map((source) => ({
     id: source.id,
     title: source.title,
@@ -374,16 +373,16 @@ export function buildPlateauDiagnosisAnswer(input: {
   }));
 
   return {
-    summary: `${exerciseName} 的平台期诊断需要保持保守：我会先比较你的动作训练趋势，再结合训练知识 Sources 解释训练量、强度、恢复和渐进方式这些可能影响因素。`,
+    summary: `${exerciseName}的平台期诊断需要保持保守：我会先比较你这个动作的训练趋势，再结合训练知识解释训练量、强度、恢复和渐进方式这些可能的影响因素。`,
     bullets: [
       formatStatRangeLabel(input.result.range),
-      `Evidence：${input.result.totals.workout_count} 次相关训练，${input.result.totals.set_count} 组，最高重量 ${formatMetricKg(input.result.totals.max_weight_kg)}，估算 1RM ${formatMetricKg(input.result.totals.estimated_1rm_kg)}。`,
+      `训练记录：${input.result.totals.workout_count} 次相关训练，${input.result.totals.set_count} 组，最高重量 ${formatMetricKg(input.result.totals.max_weight_kg)}，估算 1RM ${formatMetricKg(input.result.totals.estimated_1rm_kg)}。`,
       input.result.totals.workout_count < 3
         ? "样本还偏少，所以不能直接判定为真正的平台期。"
         : "样本已经可以做初步诊断，但短期表现波动仍然需要考虑。",
       sources.length > 0
-        ? `Sources：${sources.map((source) => source.title).join("、")}。`
-        : "这次诊断没有检索到可用训练知识来源。",
+        ? `参考资料：${sources.map((source) => source.title).join("、")}。`
+        : "这次诊断没有找到合适的训练知识可以参考。",
     ],
     conclusion:
       "平台期诊断不能默认训练量就是唯一原因。调整计划前，应该同时比较频率、有效组数、重量推进、RPE、动作质量和恢复。",
@@ -407,7 +406,7 @@ export function buildRecommendationContextAnswer(
   if (result.summary.workout_count === 0) {
     return {
       summary:
-        "当前还没有足够的训练记录可供判断。先记录几次训练后，我才能根据真实的 workout 和 set 给出更具体的解释。",
+        "当前还没有足够的训练记录可供判断。先记录几次训练后，我才能根据你真实的训练和每组数据给出更具体的解释。",
       bullets: [
         formatStatRangeLabel(result.range),
         "当前没有可用的训练量分布和最近训练记录。",
@@ -443,10 +442,10 @@ function buildNextTrainingFocusAnswer(
     bullets: [
       formatStatRangeLabel(result.range),
       topExercise
-        ? `你当前训练量最集中的动作是 ${topExercise.exercise_name}。`
+        ? `你当前训练量最集中的动作是${topExercise.exercise_name}。`
         : "当前时间范围内还没有明显集中的主要动作。",
-      "这个建议只是基于已记录训练量和最近训练分布的保守提醒，不是生产级教练方案。",
-      "如果你的动作字典肌群信息还不完整，我会更多依据动作名称和训练量集中度来判断。",
+      "这个建议只是根据你记下的训练量和最近的训练分布给出的保守提醒，不是完整的教练方案。",
+      "如果动作库里的肌群信息还不完整，我会更多依据动作名称和训练量集中在哪些动作上来判断。",
     ],
     evidence: buildEvidence("get_recommendation_context", result),
   };
@@ -468,11 +467,11 @@ function buildMuscleBalanceAnswer(
         : `从最近记录看，${describeTargetArea(targetArea)}相关训练暂时不是最集中的部分，可能还有补充空间。`;
 
   return {
-    summary: `${summary} 当前动作字典的肌群信息有限，所以这个判断主要基于动作名称和训练量分布。`,
+    summary: `${summary}目前动作库里的肌群信息有限，所以这个判断主要基于动作名称和训练量分布。`,
     bullets: [
       formatStatRangeLabel(result.range),
       topExercise
-        ? `当前训练量最集中的动作是 ${topExercise.exercise_name}。`
+        ? `当前训练量最集中的动作是${topExercise.exercise_name}。`
         : "当前时间范围内没有明显排在最前的动作。",
       `这个范围内共参考 ${result.summary.workout_count} 次训练和 ${result.summary.set_count} 组记录。`,
     ],
@@ -497,14 +496,14 @@ function buildTrainingImbalanceAnswer(
   return {
     summary:
       firstRatio >= 0.55
-        ? `最近训练量有一点集中在 ${firstExercise?.exercise_name ?? "少数动作"}，从分布上看存在一定偏科倾向。`
+        ? `最近训练量有一点集中在${firstExercise?.exercise_name ?? "少数动作"}，从分布上看存在一定偏科倾向。`
         : "最近训练量没有明显只堆在单一动作上，整体分布看起来还算相对均衡。",
     bullets: [
       formatStatRangeLabel(result.range),
       firstExercise
-        ? `Top 3 动作里，第一位约占 ${(firstRatio * 100).toFixed(0)}% 的训练量。`
-        : "当前时间范围内还没有明显的 top exercise 分布。",
-      "这个判断主要来自统计范围内 top exercises 的训练量集中度，而不是模型主观猜测。",
+        ? `训练量最多的前 3 个动作里，第一位约占 ${(firstRatio * 100).toFixed(0)}% 的训练量。`
+        : "当前时间范围内还看不出训练量集中在哪些动作上。",
+      "这个判断主要看统计范围内训练量最多的几个动作各占多少。",
     ],
     evidence: buildEvidence("get_recommendation_context", result),
   };
@@ -526,11 +525,11 @@ function buildRecoveryCheckAnswer(
       : "从最近记录看，你确实有持续训练，但我不能只靠日志判断当天是否适合继续练同一部位。";
 
   return {
-    summary: `${relationCopy} ${daysSince === null ? "" : `最近一次纳入参考的训练距离现在大约 ${daysSince} 天。 `}${RECOVERY_BOUNDARY_COPY}`,
+    summary: `${relationCopy}${daysSince === null ? "" : `最近一次纳入参考的训练距离现在大约 ${daysSince} 天。`}${RECOVERY_BOUNDARY_COPY}`,
     bullets: [
       formatStatRangeLabel(result.range),
       "这类提醒主要依据最近训练时间和训练量分布，不包含疼痛、睡眠、主观疲劳等信息。",
-      "如果你今天有明显 soreness、疲劳或不适，应该优先休息而不是继续硬顶训练。",
+      "如果你今天有明显酸痛、疲劳或不适，应该优先休息而不是继续硬顶训练。",
     ],
     evidence: buildEvidence("get_recommendation_context", result),
   };
@@ -540,13 +539,12 @@ function buildEvidenceExplainAnswer(
   result: RecommendationContextResult,
 ): AssistantAnswerCore {
   return {
-    summary:
-      "这些判断来自已记录的 workout、set 和 calculation rules，不是模型凭空猜测。",
+    summary: "这些判断都来自你记下的训练和每一组的数据，按固定的方法计算出来。",
     bullets: [
       formatStatRangeLabel(result.range),
-      `当前共参考 ${result.evidence.workout_ids.length} 条 workout、${result.evidence.set_ids.length} 条 set。`,
-      `目前纳入 ${result.evidence.calculation_rules.length} 条 calculation rules。`,
-      "如果当前动作字典的肌群信息不完整，我会更多依据动作名称、训练量和最近训练频率来解释。",
+      `这次共参考了 ${result.evidence.workout_ids.length} 次训练、${result.evidence.set_ids.length} 组记录。`,
+      `计算时用到 ${result.evidence.calculation_rules.length} 条规则。`,
+      "如果动作库里的肌群信息不完整，我会更多依据动作名称、训练量和最近训练频率来解释。",
     ],
     evidence: buildEvidence("get_recommendation_context", result),
   };

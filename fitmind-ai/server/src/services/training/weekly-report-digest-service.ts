@@ -216,22 +216,22 @@ export function buildWeeklyReportDigestSnapshot(
   week: IsoWeekRange,
   report: WeeklyTrainingReportResponseData,
 ): { title: string; summary: string } {
-  const title = `Weekly report ${week.startDate} to ${week.endDate}`;
+  const title = `${week.startDate} 到 ${week.endDate} 训练周报`;
 
   if (report.status === "empty") {
     return {
       title,
-      summary: `No workouts were recorded from ${week.startDate} to ${week.endDate}.`,
+      summary: `${week.startDate} 到 ${week.endDate} 没有记录训练。`,
     };
   }
 
   const topExercise = report.top_exercises[0]?.exercise_name;
   const topExerciseText =
-    topExercise === undefined ? "" : ` Top exercise: ${topExercise}.`;
+    topExercise === undefined ? "" : `主要训练动作是${topExercise}。`;
 
   return {
     title,
-    summary: `Recorded ${report.totals.workout_count} workouts and ${report.totals.set_count} sets from ${week.startDate} to ${week.endDate}.${topExerciseText}`,
+    summary: `${week.startDate} 到 ${week.endDate} 共记录 ${report.totals.workout_count} 次训练、${report.totals.set_count} 组。${topExerciseText}`,
   };
 }
 
