@@ -6,7 +6,7 @@
 
 | 我要做的事 | 先读 | 为什么 |
 | --- | --- | --- |
-| 写/改任何前端组件 | [`UI_SPEC.md`](./UI_SPEC.md) | UI 唯一权威，源自设计交接稿。**动手前必读**（`AGENTS.md` 规则） |
+| 写/改任何前端组件 | [`UI_SPEC.md`](./UI_SPEC.md) | UI 唯一权威，视觉稿见文档开头的改版设计稿链接。**动手前必读**（`AGENTS.md` 规则） |
 | 改前端但怕破坏既有行为 | [`frontend-current-state.md`](./frontend-current-state.md) §2 | 不可破坏的契约、状态机、联动，以及诚实性条款 |
 | 加/改 API 端点 | [`api-contract.md`](./api-contract.md) | 契约之记录。有测试门禁：路由与文档不一致会红（`server/src/routes/api-contract.test.ts`） |
 | 改数据库 | [`db-schema.md`](./db-schema.md) | 表结构与关系 |

@@ -18,7 +18,7 @@
 
 ## 2. 重构不可破坏的约束
 
-`UI_SPEC §8` 引用本节。可以重做视觉与组件拆分，但以下语义必须保留或做等价迁移。
+`UI_SPEC` 第 7 节引用本节。可以重做视觉与组件拆分，但以下语义必须保留或做等价迁移。
 
 **契约层**
 
@@ -66,7 +66,7 @@
 
 ### 计划草案卡片（AssistantPlanCard，2026-06-14，roadmap §8 FE-1）
 
-助手消息带结构化 `plan`（`next_week_plan` 草案）时，在消息气泡内渲染 `AssistantPlanCard`：策略 chip + 动作行（名称 / 目标重量 / "N 组 × a~b 次" / basis）+ notes。`plan` 由 `mergeStructuredOutputIntoMessage` 的 `normalizePlan` 从 `structured_output.plan` 归一化。目标重量为 null 时显示"沿用上次重量"（不编造）。详见 `UI_SPEC §4.3.3`。
+助手消息带结构化 `plan`（`next_week_plan` 草案）时，在消息气泡内渲染 `AssistantPlanCard`：策略 chip + 动作行（名称 / 目标重量 / "N 组 × a~b 次" / basis）+ notes。`plan` 由 `mergeStructuredOutputIntoMessage` 的 `normalizePlan` 从 `structured_output.plan` 归一化。目标重量为 null 时显示"沿用上次重量"（不编造）。详见 `UI_SPEC` 4.6.3。
 
 ### 本周计划：接受 / 归档 / 放弃（2026-06-14；2026-07-27 PL-3）
 

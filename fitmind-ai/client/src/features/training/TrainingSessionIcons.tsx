@@ -1,7 +1,7 @@
 /**
  * Session-editor glyphs that the shared `Icon` set does not carry (gear,
  * pencil, play/pause, toolbar symbols). Same drawing rules as `Icon`
- * (UI_SPEC §7): 24×24 viewBox, currentColor stroke, round caps.
+ * (UI_SPEC §1.6): 24×24 viewBox, currentColor stroke, round caps.
  */
 export type SessionIconName =
   | "check"
