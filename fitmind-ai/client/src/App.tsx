@@ -52,9 +52,13 @@ export function App() {
   // The training tab's overview strip is labelled 近 30 天, so it keeps its own
   // fixed range; the analysis tab owns a switchable one.
   const trainingRange = useMemo(() => createAnalysisRange("last30"), []);
-  const trainingSummary = useTrainingSummary(auth.token, trainingRange);
-  const workouts = useWorkouts(auth.token);
-  const currentPlan = useCurrentPlan(auth.token);
+  // The server refuses data while a consent is owed. These hooks load as soon
+  // as they get a token and only reload when it changes, so they get the token
+  // only once nothing is owed; recording the consent then starts their load.
+  const dataToken = auth.pendingConsents.length === 0 ? auth.token : null;
+  const trainingSummary = useTrainingSummary(dataToken, trainingRange);
+  const workouts = useWorkouts(dataToken);
+  const currentPlan = useCurrentPlan(dataToken);
   const [activeTab, setActiveTab] = useState<AppTabKey>("training");
   const [historyMode, setHistoryMode] = useState<HistoryViewMode>("history");
   const [selectedProgressExerciseId, setSelectedProgressExerciseId] = useState<

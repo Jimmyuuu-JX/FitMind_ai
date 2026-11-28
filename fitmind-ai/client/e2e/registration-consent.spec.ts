@@ -177,6 +177,56 @@ test.describe("consent catch-up for accounts predating the seam", () => {
     ]);
   });
 
+  test("loads training data once the outstanding consent is given", async ({
+    page,
+  }) => {
+    const mocks = await installApiMocks(page, {
+      authenticated: true,
+      pendingConsents: [
+        {
+          consent_type: "cross_border_transfer",
+          policy_version: MOCK_POLICY_VERSION,
+        },
+      ],
+    });
+    // The server refuses data while a consent is owed, as it does in
+    // production; the app must ask again once the consent is recorded.
+    await page.route("**/api/training/summary**", (route) =>
+      mocks.getConsentBodies().length === 0
+        ? route.fulfill({
+            status: 403,
+            contentType: "application/json",
+            body: JSON.stringify({
+              ok: false,
+              error: { code: "CONSENT_REQUIRED", message: "Consent required." },
+            }),
+          })
+        : route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({
+              ok: true,
+              data: {
+                range: { start_date: "2026-10-30", end_date: "2026-11-28" },
+                totals: {
+                  workout_count: 5,
+                  set_count: 12,
+                  total_reps: 96,
+                  total_volume: 6075,
+                },
+                by_exercise: [],
+                evidence: { workout_ids: [], calculation_rules: [] },
+              },
+            }),
+          }),
+    );
+    await page.goto("/");
+
+    await page.getByRole("button", { name: /我已阅读并同意/ }).click();
+
+    await expect(page.getByText("6,075").first()).toBeVisible();
+  });
+
   test("records nothing when the user declines and logs out", async ({
     page,
   }) => {
