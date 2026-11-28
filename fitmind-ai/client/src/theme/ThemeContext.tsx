@@ -1,10 +1,28 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 
+import {
+  APPEARANCE_STORAGE_KEY,
+  parseAppearancePreference,
+  readAppearancePreference,
+  resolveIsDark,
+  saveAppearancePreference,
+  type AppearancePreference,
+} from "./appearance-preference";
 import { darkTheme, lightTheme, type Theme } from "./tokens";
 
 export interface ThemeContextValue {
   isDark: boolean;
+  /** 跟随系统, or a fixed light or dark chosen in 我的 → 外观. */
+  preference: AppearancePreference;
+  setPreference: (preference: AppearancePreference) => void;
   theme: Theme;
 }
 
@@ -25,14 +43,16 @@ function readSystemDark(): boolean {
 }
 
 /**
- * Provides the UI theme. The theme follows the system color scheme live;
- * there is no manual switch.
+ * Provides the UI theme. By default it follows the system color scheme live;
+ * 我的 → 外观 can fix it to light or dark, remembered on this device.
  *
  * @param props - Child tree that should receive the current theme
  * @returns Theme provider wrapper
  */
 export function ThemeProvider(props: ThemeProviderProps) {
-  const [isDark, setIsDark] = useState(readSystemDark);
+  const [systemDark, setSystemDark] = useState(readSystemDark);
+  const [preference, setPreferenceState] = useState(readAppearancePreference);
+  const isDark = resolveIsDark(preference, systemDark);
   const theme = isDark ? darkTheme : lightTheme;
 
   useEffect(() => {
@@ -41,10 +61,27 @@ export function ThemeProvider(props: ThemeProviderProps) {
     }
 
     const query = window.matchMedia(DARK_QUERY);
-    const onChange = () => setIsDark(query.matches);
+    const onChange = () => setSystemDark(query.matches);
     query.addEventListener("change", onChange);
 
     return () => query.removeEventListener("change", onChange);
+  }, []);
+
+  // Another open tab of the app changed the setting.
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === APPEARANCE_STORAGE_KEY || event.key === null) {
+        setPreferenceState(parseAppearancePreference(event.newValue));
+      }
+    };
+    window.addEventListener("storage", onStorage);
+
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
+  const setPreference = useCallback((next: AppearancePreference) => {
+    setPreferenceState(next);
+    saveAppearancePreference(next);
   }, []);
 
   // The few values global CSS and the browser chrome need; the colors
@@ -63,8 +100,8 @@ export function ThemeProvider(props: ThemeProviderProps) {
   }, [isDark, theme]);
 
   const value = useMemo<ThemeContextValue>(
-    () => ({ isDark, theme }),
-    [isDark, theme],
+    () => ({ isDark, preference, setPreference, theme }),
+    [isDark, preference, setPreference, theme],
   );
 
   return (
@@ -77,7 +114,7 @@ export function ThemeProvider(props: ThemeProviderProps) {
 /**
  * Reads the current frontend theme context.
  *
- * @returns Current theme and mode flag
+ * @returns Current theme, mode flag, and the 外观 setting
  */
 export function useTheme(): ThemeContextValue {
   const value = useContext(ThemeContext);

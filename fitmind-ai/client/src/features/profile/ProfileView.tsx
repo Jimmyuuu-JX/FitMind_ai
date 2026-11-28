@@ -7,6 +7,7 @@ import { ListGroup } from "../../components/ListGroup";
 import { SiteFooter } from "../../components/SiteFooter";
 import { useTheme } from "../../theme/ThemeContext";
 import { FeedbackRow } from "../feedback/FeedbackRow";
+import { AppearanceRow } from "./AppearanceRow";
 import { AthleteProfileSheet } from "./AthleteProfileSheet";
 import { BodyMeasurementsView } from "./BodyMeasurementsView";
 import { MenstrualTrackerView } from "./MenstrualTrackerView";
@@ -166,6 +167,7 @@ export function ProfileView(props: ProfileViewProps) {
       </Card>
 
       <ListGroup>
+        <AppearanceRow />
         <FeedbackRow
           sourceRoute={props.feedbackSourceRoute}
           token={props.token ?? ""}
