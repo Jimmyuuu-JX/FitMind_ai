@@ -111,6 +111,26 @@ describe("getWorkoutTrainingType", () => {
     ).toBe("pull");
   });
 
+  it("counts rear delts as pull, so a row session is pull", () => {
+    // Barbell rows touch lats, upper back and rear delts; rear delts are
+    // trained on pull days, so the session must not read as mixed upper.
+    expect(
+      getWorkoutTrainingType({
+        muscle_groups: ["lats", "rear_delts", "upper_back"],
+        notes: null,
+      }),
+    ).toBe("pull");
+  });
+
+  it("ignores core accessories when the rest is one side", () => {
+    expect(
+      getWorkoutTrainingType({
+        muscle_groups: ["chest", "triceps", "core"],
+        notes: null,
+      }),
+    ).toBe("push");
+  });
+
   it("returns other when no muscle maps to a part", () => {
     expect(getWorkoutTrainingType({ muscle_groups: [], notes: null })).toBe(
       "other",

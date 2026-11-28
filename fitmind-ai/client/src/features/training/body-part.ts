@@ -191,12 +191,36 @@ export function getTrainingTypeForBodyPart(
 }
 
 /**
+ * Push / pull side of each muscle code, for classifying a session.
+ *
+ * This is decided per muscle, not per body part: the shoulder part holds both
+ * front delts (pressed on push days) and rear delts (rowed and pulled on pull
+ * days), so mapping 肩 as a whole to push turns every row into a mixed session.
+ * Leg muscles and core are left out; legs are decided by dominance below and
+ * core rides along with any session without changing its side.
+ */
+const CODE_TO_SIDE: Record<string, "push" | "pull"> = {
+  back: "pull",
+  biceps: "pull",
+  chest: "push",
+  front_delts: "push",
+  lats: "pull",
+  rear_delts: "pull",
+  shoulders: "push",
+  side_delts: "push",
+  triceps: "push",
+  upper_back: "pull",
+  upper_chest: "push",
+};
+
+/**
  * Classifies a whole session into a training type (docs/UI_SPEC.md 1.1).
  *
  * A part named in the note decides, exactly as in {@link getWorkoutBodyPart}.
  * Otherwise a leg-dominant session is leg; any other session is push or pull
- * when every part it touches is on that side, upper when it touches both
- * sides, and other for everything else (no muscles, core, a minor leg share).
+ * when every upper-body muscle it touches is on that side (see
+ * {@link CODE_TO_SIDE}), upper when it touches both sides, and other when it
+ * touches no upper-body muscle (no muscles, core only, a minor leg share).
  *
  * @param workout - Session note and the muscle codes its sets touch
  * @returns The training type; other when nothing maps
@@ -218,25 +242,21 @@ export function getWorkoutTrainingType(workout: {
     return "leg";
   }
 
-  const sides = new Set<TrainingTypeKey>();
+  const sides = new Set<"push" | "pull">();
 
   for (const code of workout.muscle_groups) {
-    const part = getBodyPartForMuscleCode(code);
+    const side = CODE_TO_SIDE[code];
 
-    if (part) {
-      sides.add(getTrainingTypeForBodyPart(part));
+    if (side) {
+      sides.add(side);
     }
   }
 
-  const isUpperBodyOnly = [...sides].every(
-    (type) => type === "push" || type === "pull",
-  );
-
-  if (sides.size === 0 || !isUpperBodyOnly) {
+  if (sides.size === 0) {
     return "other";
   }
 
-  if (sides.has("push") && sides.has("pull")) {
+  if (sides.size === 2) {
     return "upper";
   }
 
