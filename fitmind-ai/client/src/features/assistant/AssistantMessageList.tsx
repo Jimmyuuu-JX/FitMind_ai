@@ -8,8 +8,8 @@ import type { UseEvidenceDetailsResult } from "./use-evidence-details";
 
 export interface AssistantMessageListProps {
   evidence: UseEvidenceDetailsResult;
-  /** The answer that stopped before it finished, with what to say there. */
-  failure?: { messageId: string; text: string } | null | undefined;
+  /** What to say under each answer that stopped before it finished. */
+  failures?: ReadonlyMap<string, string> | undefined;
   isMessageSaved?: ((message: AssistantChatMessage) => boolean) | undefined;
   isMessageSaving?: ((message: AssistantChatMessage) => boolean) | undefined;
   isPlanAccepting?: ((message: AssistantChatMessage) => boolean) | undefined;
@@ -24,6 +24,8 @@ export interface AssistantMessageListProps {
     | undefined;
   onCopy?: ((message: AssistantChatMessage) => void) | undefined;
   onRetry?: (() => void) | undefined;
+  /** The unfinished answer 再试一次 sends again: the last one, if any. */
+  retryMessageId?: string | null | undefined;
   onSave?: ((message: AssistantChatMessage) => void) | undefined;
   /** What the waiting dots say, from the live stream state. */
   waitingLabel: string | null;
@@ -39,12 +41,12 @@ export function AssistantMessageList(props: AssistantMessageListProps) {
   return (
     <div aria-label="对话" role="log" style={listStyle}>
       {props.messages.map((message) => {
-        const isFailed = props.failure?.messageId === message.id;
+        const failureText = props.failures?.get(message.id) ?? null;
 
         return (
           <AssistantMessageBubble
             evidence={props.evidence}
-            failureText={isFailed ? props.failure?.text : null}
+            failureText={failureText}
             isPlanAccepted={props.isPlanAccepted?.(message)}
             isPlanAccepting={props.isPlanAccepting?.(message)}
             isSaved={props.isMessageSaved?.(message)}
@@ -55,7 +57,9 @@ export function AssistantMessageList(props: AssistantMessageListProps) {
             onAcceptPlan={props.onAcceptPlan}
             onClarificationChoice={props.onClarificationChoice}
             onCopy={props.onCopy}
-            onRetry={isFailed ? props.onRetry : undefined}
+            onRetry={
+              props.retryMessageId === message.id ? props.onRetry : undefined
+            }
             onSave={props.onSave}
             waitingLabel={props.waitingLabel}
           />

@@ -6,8 +6,9 @@ import {
   type DictionaryExercise,
 } from "../training/dictionary-api";
 import { getExerciseDisplayName } from "../training/exercise-display";
+import { HttpClientError } from "../../services/http-client";
 import { getWorkoutDetail } from "../training/workout-api";
-import { getCitedExerciseIds } from "./assistant-evidence";
+import { getEvidenceExerciseIds } from "./assistant-evidence";
 
 /** docs/UI_SPEC.md 4.6.2: at most four workout reads in flight. */
 const MAX_PARALLEL_READS = 4;
@@ -20,6 +21,8 @@ export interface EvidenceDetails {
   workouts: WorkoutDetailDto[];
   /** Workout ids whose read failed; a retry asks for these only. */
   failedIds: string[];
+  /** Cited workouts deleted since the answer; nothing can bring them back. */
+  missingCount: number;
   isLoading: boolean;
   /** Loading has taken longer than 300ms, so the skeleton shows. */
   showSkeleton: boolean;
@@ -45,6 +48,7 @@ interface Entry {
   /** The answer's `evidence.setIds`, used to tell which names are needed. */
   citedSetIds: string[];
   failedIds: string[];
+  missingIds: string[];
   pendingIds: string[];
   showSkeleton: boolean;
 }
@@ -100,7 +104,7 @@ export function useEvidenceDetails(
     }
 
     const missing = Object.values(entries).some((entry) =>
-      getCitedExerciseIds(
+      getEvidenceExerciseIds(
         Object.values(entry.workouts),
         entry.citedSetIds,
       ).some((exerciseId) => !exerciseNames.has(exerciseId)),
@@ -128,7 +132,8 @@ export function useEvidenceDetails(
       const wanted = [...new Set(workoutIds)].filter(
         (workoutId) =>
           current?.workouts[workoutId] === undefined &&
-          !current?.pendingIds.includes(workoutId),
+          !current?.pendingIds.includes(workoutId) &&
+          !current?.missingIds.includes(workoutId),
       );
 
       if (wanted.length === 0) {
@@ -142,6 +147,7 @@ export function useEvidenceDetails(
           failedIds: (previous[messageKey]?.failedIds ?? []).filter(
             (workoutId) => !wanted.includes(workoutId),
           ),
+          missingIds: previous[messageKey]?.missingIds ?? [],
           pendingIds: [...(previous[messageKey]?.pendingIds ?? []), ...wanted],
           showSkeleton: false,
           workouts: previous[messageKey]?.workouts ?? {},
@@ -163,8 +169,14 @@ export function useEvidenceDetails(
         try {
           const workout = await getWorkoutDetail(token, workoutId);
           settle(messageKey, workoutId, workout);
-        } catch {
-          settle(messageKey, workoutId, null);
+        } catch (error) {
+          settle(
+            messageKey,
+            workoutId,
+            error instanceof HttpClientError && error.status === 404
+              ? "missing"
+              : "failed",
+          );
         }
       });
     },
@@ -182,6 +194,7 @@ export function useEvidenceDetails(
       return {
         failedIds: entry.failedIds,
         isLoading: entry.pendingIds.length > 0,
+        missingCount: entry.missingIds.length,
         showSkeleton: entry.showSkeleton && entry.pendingIds.length > 0,
         workouts: Object.values(entry.workouts),
       };
@@ -194,7 +207,7 @@ export function useEvidenceDetails(
   function settle(
     messageKey: string,
     workoutId: string,
-    workout: WorkoutDetailDto | null,
+    result: WorkoutDetailDto | "failed" | "missing",
   ): void {
     setEntries((previous) => {
       const entry = previous[messageKey];
@@ -208,14 +221,18 @@ export function useEvidenceDetails(
         [messageKey]: {
           ...entry,
           failedIds:
-            workout === null
+            result === "failed"
               ? [...entry.failedIds, workoutId]
               : entry.failedIds,
+          missingIds:
+            result === "missing"
+              ? [...entry.missingIds, workoutId]
+              : entry.missingIds,
           pendingIds: entry.pendingIds.filter((id) => id !== workoutId),
           workouts:
-            workout === null
+            typeof result === "string"
               ? entry.workouts
-              : { ...entry.workouts, [workoutId]: workout },
+              : { ...entry.workouts, [workoutId]: result },
         },
       };
     });

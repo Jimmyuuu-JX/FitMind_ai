@@ -102,6 +102,9 @@ export function AssistantWorkspace(props: AssistantWorkspaceProps) {
   const [isReadingProfile, setIsReadingProfile] = useState(false);
   const [isSavedPageOpen, setIsSavedPageOpen] = useState(false);
   const threadEndRef = useRef<HTMLDivElement | null>(null);
+  // Bumped by 新对话, so a plan request still reading the profile is dropped
+  // instead of landing in the conversation that was just cleared.
+  const conversationRef = useRef(0);
   const inConversation = chat.messages.length > 0;
   const isBusy = chat.isStreaming || isReadingProfile;
   const selectedExercise =
@@ -109,7 +112,7 @@ export function AssistantWorkspace(props: AssistantWorkspaceProps) {
       ? { id: props.selectedExerciseId, name: props.selectedExerciseName }
       : null;
   const suggestions = buildCoachSuggestions(selectedExercise);
-  const failure = getFailure(chat);
+  const failures = getFailures(chat);
   const waitingLabel = getWaitingLabel(chat.status);
 
   // Keep the newest message in view as the thread grows.
@@ -150,9 +153,14 @@ export function AssistantWorkspace(props: AssistantWorkspaceProps) {
     }
 
     setIsReadingProfile(true);
+    const conversation = conversationRef.current;
 
     try {
       const state = await getAthleteProfile(props.token);
+
+      if (conversation !== conversationRef.current) {
+        return;
+      }
 
       if (state.profile) {
         send(question, "next_week_plan", {
@@ -166,6 +174,10 @@ export function AssistantWorkspace(props: AssistantWorkspaceProps) {
         });
       }
     } catch {
+      if (conversation !== conversationRef.current) {
+        return;
+      }
+
       setPlanSetup({
         preferences: DEFAULT_PLAN_PREFERENCES,
         profileState: "error",
@@ -287,6 +299,20 @@ export function AssistantWorkspace(props: AssistantWorkspaceProps) {
     }
   }
 
+  function startNewConversation(): void {
+    conversationRef.current += 1;
+    chat.clearConversation();
+  }
+
+  /** Accepted here, or the draft the current plan was made from. */
+  function isPlanAccepted(message: AssistantChatMessage): boolean {
+    return (
+      acceptedPlanIds.has(message.id) ||
+      (message.messageId !== undefined &&
+        currentPlan.plan?.sourceMessageId === message.messageId)
+    );
+  }
+
   const planCard = (
     <AssistantCurrentPlanCard
       actionError={currentPlan.actionError}
@@ -320,8 +346,8 @@ export function AssistantWorkspace(props: AssistantWorkspaceProps) {
             教练
           </h1>
           <Button
-            disabled={chat.isStreaming}
-            onClick={chat.clearConversation}
+            disabled={isBusy}
+            onClick={startNewConversation}
             variant="text"
           >
             新对话
@@ -340,7 +366,7 @@ export function AssistantWorkspace(props: AssistantWorkspaceProps) {
           {planCard}
           <AssistantMessageList
             evidence={evidence}
-            failure={failure}
+            failures={failures.texts}
             isMessageSaved={(message) =>
               typeof message.messageId === "string" &&
               saved.savedMessageIds.has(message.messageId)
@@ -349,7 +375,7 @@ export function AssistantWorkspace(props: AssistantWorkspaceProps) {
               typeof message.messageId === "string" &&
               savingIds.has(message.messageId)
             }
-            isPlanAccepted={(message) => acceptedPlanIds.has(message.id)}
+            isPlanAccepted={isPlanAccepted}
             isPlanAccepting={(message) => acceptingPlanIds.has(message.id)}
             isSending={chat.isStreaming}
             messages={chat.messages}
@@ -359,6 +385,7 @@ export function AssistantWorkspace(props: AssistantWorkspaceProps) {
             onClarificationChoice={handleClarificationChoice}
             onCopy={(message) => void handleCopy(message)}
             onRetry={() => void chat.retryLast()}
+            retryMessageId={failures.retryId}
             onSave={(message) => void handleSave(message)}
             waitingLabel={waitingLabel}
           />
@@ -409,12 +436,18 @@ export function AssistantWorkspace(props: AssistantWorkspaceProps) {
               ))}
             </ListGroup>
           </div>
-          {saved.items.length > 0 ? (
+          {/* Shown when there are saves, and when they could not be read:
+              the list page says so and offers 再试一次. */}
+          {saved.items.length > 0 || saved.status === "error" ? (
             <ListGroup>
               <ListRow
                 onClick={() => setIsSavedPageOpen(true)}
                 title="收藏的回答"
-                trailing={`${saved.items.length}`}
+                trailing={
+                  saved.items.length > 0
+                    ? `${saved.items.length}`
+                    : "没加载出来"
+                }
               />
             </ListGroup>
           ) : null}
@@ -478,12 +511,28 @@ export function AssistantWorkspace(props: AssistantWorkspaceProps) {
 }
 
 /**
- * The answer that stopped before it finished, if the thread ends in one: a
- * failed stream, or one stopped by hand before the server confirmed it.
+ * Answers that stopped before they finished: a failed stream, or one stopped
+ * by hand before the server stored it. Every such answer keeps its mark, so
+ * one left behind by a later question never passes for a whole answer; only
+ * the last one, when the thread ends in it, can be sent again.
  */
-function getFailure(
-  chat: ReturnType<typeof useAssistantChat>,
-): { messageId: string; text: string } | null {
+function getFailures(chat: ReturnType<typeof useAssistantChat>): {
+  retryId: string | null;
+  texts: ReadonlyMap<string, string>;
+} {
+  const texts = new Map<string, string>();
+
+  for (const message of chat.messages) {
+    // A finished answer the server stored carries its id; restored ones too.
+    if (
+      message.role === "assistant" &&
+      !message.isStreaming &&
+      message.messageId === undefined
+    ) {
+      texts.set(message.id, UNFINISHED_ANSWER_MESSAGE);
+    }
+  }
+
   const last = chat.messages.at(-1);
 
   if (
@@ -492,19 +541,12 @@ function getFailure(
     last.isStreaming ||
     chat.isStreaming
   ) {
-    return null;
+    return { retryId: null, texts };
   }
 
   if (chat.status === "error") {
-    return {
-      messageId: last.id,
-      text: chat.errorMessage ?? UNFINISHED_ANSWER_MESSAGE,
-    };
+    texts.set(last.id, chat.errorMessage ?? UNFINISHED_ANSWER_MESSAGE);
   }
 
-  if (chat.status === "idle" && last.messageId === undefined) {
-    return { messageId: last.id, text: UNFINISHED_ANSWER_MESSAGE };
-  }
-
-  return null;
+  return { retryId: texts.has(last.id) ? last.id : null, texts };
 }

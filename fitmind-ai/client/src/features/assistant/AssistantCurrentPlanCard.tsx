@@ -52,7 +52,7 @@ type ThemeValue = ReturnType<typeof useTheme>["theme"];
  * the active plan and how much of it the real workouts have covered.
  *
  * During a conversation it folds into one line, 「本周计划 · 已练 3/5」, that
- * opens the full card in place.
+ * opens the full card in place; tapping the card's title line folds it again.
  *
  * @param props - The current plan, load status, and archive/abandon actions
  * @returns The plan card (with loading / empty / error states)
@@ -63,38 +63,8 @@ export function AssistantCurrentPlanCard(props: AssistantCurrentPlanCardProps) {
   const { plan, status } = props;
   const [isExpanded, setIsExpanded] = useState(false);
   const [isUnfolded, setIsUnfolded] = useState(false);
-
-  if (status === "loading" && !plan) {
-    return (
-      <Card>
-        <div style={bodyStyle}>
-          <p style={captionStyle(theme)}>正在加载本周计划…</p>
-          <Skeleton height={20} width="60%" />
-          <Skeleton height={14} />
-        </div>
-      </Card>
-    );
-  }
-
-  if (status === "error" && !plan) {
-    return (
-      <Card>
-        <div style={bodyStyle}>
-          <p style={{ ...captionStyle(theme), color: theme.colors.danger }}>
-            {props.actionError ?? "本周计划没加载出来，你的训练记录都还在。"}
-          </p>
-          <Button
-            onClick={() => void props.onRefresh()}
-            style={{ justifySelf: "start", marginLeft: -16 }}
-            variant="text"
-          >
-            重试加载本周计划
-          </Button>
-        </div>
-      </Card>
-    );
-  }
-
+  const isLoadingOnly = status === "loading" && !plan;
+  const isErrorOnly = status === "error" && !plan;
   const adherence: PlanAdherence = plan?.adherence ?? EMPTY_PLAN_ADHERENCE;
   const isExpired =
     plan !== null &&
@@ -115,11 +85,19 @@ export function AssistantCurrentPlanCard(props: AssistantCurrentPlanCardProps) {
         <span style={{ ...TYPE.body, fontWeight: 600 }}>
           {title}
           <span
-            style={{ color: theme.colors.ink3, fontWeight: 400, ...NUMERIC }}
+            style={{
+              color: isErrorOnly ? theme.colors.danger : theme.colors.ink3,
+              fontWeight: 400,
+              ...NUMERIC,
+            }}
           >
-            {plan
-              ? ` · 已练 ${adherence.trained_exercise_count}/${adherence.planned_exercise_count}`
-              : " · 还没有"}
+            {isLoadingOnly
+              ? " · 加载中…"
+              : isErrorOnly
+                ? " · 没加载出来"
+                : plan
+                  ? ` · 已练 ${adherence.trained_exercise_count}/${adherence.planned_exercise_count}`
+                  : " · 还没有"}
           </span>
         </span>
         <span style={{ color: theme.colors.ink4, display: "inline-flex" }}>
@@ -129,27 +107,96 @@ export function AssistantCurrentPlanCard(props: AssistantCurrentPlanCardProps) {
     );
   }
 
-  const foldButton = props.isCompact ? (
-    <Button
-      aria-expanded
-      disabled={props.isMutating}
-      onClick={() => setIsUnfolded(false)}
-      variant="text"
-    >
-      收起本周计划
-    </Button>
-  ) : null;
+  /** The card's title line; in a conversation it also folds the card. */
+  function renderTitleRow(children: React.ReactNode): React.ReactNode {
+    if (!props.isCompact) {
+      return <div style={headerRowStyle}>{children}</div>;
+    }
+
+    return (
+      <button
+        aria-expanded
+        aria-label={`收起${title}`}
+        disabled={props.isMutating}
+        onClick={() => setIsUnfolded(false)}
+        style={{
+          ...headerRowStyle,
+          background: "transparent",
+          border: "none",
+          color: "inherit",
+          cursor: props.isMutating ? "default" : "pointer",
+          margin: "-8px -16px 0",
+          minHeight: 44,
+          padding: "8px 16px 0",
+          textAlign: "left",
+          width: "calc(100% + 32px)",
+        }}
+        type="button"
+      >
+        {children}
+        <span
+          style={{
+            color: theme.colors.ink4,
+            display: "inline-flex",
+            transform: "rotate(180deg)",
+          }}
+        >
+          <Icon name="chevron-down" size={16} />
+        </span>
+      </button>
+    );
+  }
+
+  if (isLoadingOnly) {
+    return (
+      <div style={unfoldStyle(props.isCompact)}>
+        <Card>
+          <div style={bodyStyle}>
+            {props.isCompact
+              ? renderTitleRow(<h3 style={titleStyle(theme)}>{title}</h3>)
+              : null}
+            <p style={captionStyle(theme)}>正在加载本周计划…</p>
+            <Skeleton height={20} width="60%" />
+            <Skeleton height={14} />
+          </div>
+        </Card>
+      </div>
+    );
+  }
+
+  if (isErrorOnly) {
+    return (
+      <div style={unfoldStyle(props.isCompact)}>
+        <Card>
+          <div style={bodyStyle}>
+            {props.isCompact
+              ? renderTitleRow(<h3 style={titleStyle(theme)}>{title}</h3>)
+              : null}
+            <p style={{ ...captionStyle(theme), color: theme.colors.danger }}>
+              {props.actionError ?? "本周计划没加载出来，你的训练记录都还在。"}
+            </p>
+            <Button
+              onClick={() => void props.onRefresh()}
+              style={{ justifySelf: "start", marginLeft: -16 }}
+              variant="text"
+            >
+              重试加载本周计划
+            </Button>
+          </div>
+        </Card>
+      </div>
+    );
+  }
 
   if (!plan) {
     return (
       <div style={unfoldStyle(props.isCompact)}>
         <Card>
           <div style={bodyStyle}>
-            <h3 style={titleStyle(theme)}>本周计划</h3>
+            {renderTitleRow(<h3 style={titleStyle(theme)}>本周计划</h3>)}
             <p style={captionStyle(theme)}>
               还没有本周计划。问教练排一个，点草案上的「设为本周计划」就会出现在这里。
             </p>
-            {foldButton}
           </div>
         </Card>
       </div>
@@ -162,12 +209,12 @@ export function AssistantCurrentPlanCard(props: AssistantCurrentPlanCardProps) {
     <div style={unfoldStyle(props.isCompact)}>
       <Card>
         <div style={bodyStyle}>
-          <div style={headerRowStyle}>
+          {renderTitleRow(
             <div style={titleRowStyle}>
               <h3 style={titleStyle(theme)}>{title}</h3>
               {isExpired ? <Pill tone="warning">已过期</Pill> : null}
-            </div>
-          </div>
+            </div>,
+          )}
 
           <span style={{ ...captionStyle(theme), ...NUMERIC }}>
             {formatPlanDate(plan.startDate)} ~ {formatPlanDate(plan.endDate)} ·
@@ -189,8 +236,9 @@ export function AssistantCurrentPlanCard(props: AssistantCurrentPlanCardProps) {
               style={{
                 backgroundColor: theme.colors.primary,
                 height: "100%",
-                transition: `width ${MOTION.quickMs}ms ${MOTION.standard}`,
-                width: `${Math.min(100, Math.max(0, setAdherencePct))}%`,
+                transform: `scaleX(${Math.min(100, Math.max(0, setAdherencePct)) / 100})`,
+                transformOrigin: "left center",
+                transition: `transform ${MOTION.quickMs}ms ${MOTION.standard}`,
               }}
             />
           </div>
@@ -291,7 +339,6 @@ export function AssistantCurrentPlanCard(props: AssistantCurrentPlanCardProps) {
             >
               放弃计划
             </Button>
-            {foldButton}
           </div>
         </div>
       </Card>

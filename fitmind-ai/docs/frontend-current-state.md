@@ -76,7 +76,7 @@
 - `assistant-plan-lifecycle.ts`：纯 date-only 分类器，注入 `today` 后字典序比较；`endDate < today` 为 expired，结束当天仍 active。today 复用 `assistant-date-range.ts` 的设备本地日期，不做 `Date` 毫秒运算，因此无时区 / DST 漂移。
 - `use-current-plan.ts`：暴露 `accept` / `abandon` / `archive` / `refresh`，四者均返回 `Promise<boolean>`。**mutation 的成功信号包含后续 refresh**，刷新失败不会发成功 toast；缺 token/plan 的早退也会写 `actionError`。所有路径保留 `HttpClientError` 的 HTTP 状态与服务端 message，非 HTTP 错误才用中文 fallback。
 - `AssistantCurrentPlanCard.tsx`：常驻助手页顶部。active 显示「本周计划」；expired 显示「计划回顾」+「已过期」，保留真实周期、依从度与展开明细，主操作为「归档」且仍可放弃。结算后才弹 toast，失败不报成功；mutation 期间所有操作与展开/收起同时禁用。
-- 接受入口在 `AssistantPlanCard` 底部「设为本周计划」，handler 在 `AssistantChatPanel`，drill 路径同 `onSaveInsight`（panel → list → bubble → plan card）。
+- 接受入口在 `AssistantPlanCard` 底部「设为本周计划」，handler 在 `AssistantWorkspace`（workspace → list → bubble → plan card）。本周计划的 `sourceMessageId` 等于某条草案的消息 id 时，那张草案（包括恢复的会话里）显示「已设为本周计划」。
 
 ### 训练档案编辑（2026-06-14，roadmap §8 FE-3）
 

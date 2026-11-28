@@ -37,6 +37,9 @@ export interface AssistantMessageBubbleProps {
   waitingLabel?: string | null | undefined;
 }
 
+/** 「- 」「• 」「* 」 at the start of a line of the answer. */
+const LIST_ITEM_MARKER = /^[-•*]\s+/;
+
 /**
  * One message in the thread (docs/UI_SPEC.md 4.6.2).
  *
@@ -138,20 +141,39 @@ export function AssistantMessageBubble(props: AssistantMessageBubbleProps) {
 
       {paragraphs.length > 0 ? (
         <div style={{ display: "grid", gap: 8 }}>
-          {paragraphs.map((paragraph, index) => (
-            <p
-              key={index}
-              style={{
-                color: theme.colors.ink,
-                ...TYPE.body,
-                margin: 0,
-                whiteSpace: "pre-wrap",
-                wordBreak: "break-word",
-              }}
-            >
-              {paragraph}
-            </p>
-          ))}
+          {paragraphs.map((paragraph, index) => {
+            // A line written as a list item reads as one, with a hanging
+            // indent, instead of starting with a bare hyphen.
+            const bullet = LIST_ITEM_MARKER.exec(paragraph);
+            const style: React.CSSProperties = {
+              color: theme.colors.ink,
+              ...TYPE.body,
+              margin: 0,
+              whiteSpace: "pre-wrap",
+              wordBreak: "break-word",
+            };
+
+            return bullet ? (
+              <p
+                key={index}
+                style={{
+                  ...style,
+                  columnGap: 8,
+                  display: "grid",
+                  gridTemplateColumns: "auto minmax(0, 1fr)",
+                }}
+              >
+                <span aria-hidden="true" style={{ color: theme.colors.ink3 }}>
+                  •
+                </span>
+                <span>{paragraph.slice(bullet[0].length)}</span>
+              </p>
+            ) : (
+              <p key={index} style={style}>
+                {paragraph}
+              </p>
+            );
+          })}
         </div>
       ) : null}
 

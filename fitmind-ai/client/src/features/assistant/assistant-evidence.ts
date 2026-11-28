@@ -17,7 +17,10 @@ export interface EvidenceWorkoutRow {
   workoutId: string;
   /** 11月22日 */
   dateLabel: string;
-  /** One entry per exercise with cited sets, or a single 「N 组」. */
+  /**
+   * One entry per exercise with cited sets; when the answer cites the whole
+   * workout, one line naming its exercises and set count.
+   */
   lines: string[];
 }
 
@@ -96,8 +99,9 @@ export function formatUnverifiedClaimsLine(claims: string[]): string | null {
  * One line per cited workout, newest first.
  *
  * @remarks
- * Only the sets the answer cites are listed, summed up per exercise; a workout
- * the answer cites without naming any of its sets reads 「N 组」.
+ * Only the sets the answer cites are listed, summed up per exercise. A workout
+ * the answer cites without naming any of its sets says what it held:
+ * 「杠铃卧推、杠铃划船 · 5 组」, or 「杠铃卧推、杠铃划船等 3 个动作 · 9 组」.
  *
  * @param workouts - Loaded workout details
  * @param citedSetIds - `evidence.setIds` of the answer
@@ -119,7 +123,7 @@ export function buildEvidenceWorkoutRows(
       lines:
         citedSets.length > 0
           ? summarizeSetsByExercise(citedSets, exerciseNames)
-          : [`${workout.sets.length} 组`],
+          : [summarizeWorkout(workout, exerciseNames)],
       workoutId: workout.id,
     };
   });
@@ -164,13 +168,14 @@ export function buildEvidenceSourceLine(
 }
 
 /**
- * Exercise ids the opened evidence needs names for.
+ * Exercise ids the opened evidence needs names for: those with cited sets,
+ * and every exercise of a workout cited as a whole.
  *
  * @param workouts - Loaded workout details
  * @param citedSetIds - `evidence.setIds` of the answer
- * @returns Ids of exercises with cited sets
+ * @returns Exercise ids without repeats
  */
-export function getCitedExerciseIds(
+export function getEvidenceExerciseIds(
   workouts: WorkoutDetailDto[],
   citedSetIds: string[],
 ): string[] {
@@ -178,11 +183,13 @@ export function getCitedExerciseIds(
 
   return [
     ...new Set(
-      workouts.flatMap((workout) =>
-        workout.sets
-          .filter((set) => cited.has(set.id))
-          .map((set) => set.exercise_id),
-      ),
+      workouts.flatMap((workout) => {
+        const citedSets = workout.sets.filter((set) => cited.has(set.id));
+
+        return (citedSets.length > 0 ? citedSets : workout.sets).map(
+          (set) => set.exercise_id,
+        );
+      }),
     ),
   ];
 }
@@ -230,6 +237,42 @@ function summarizeSetsByExercise(
 
     return `${resolveName(exerciseId, exerciseNames)} ${loads.join("，")}`;
   });
+}
+
+/** Names shown before 「等 N 个动作」 for a workout cited as a whole. */
+const NAMED_EXERCISES = 2;
+
+function summarizeWorkout(
+  workout: WorkoutDetailDto,
+  exerciseNames: Map<string, string>,
+): string {
+  const setCount = `${workout.sets.length} 组`;
+  // Exercises in the order they were first trained.
+  const exerciseIds = [
+    ...new Set(
+      [...workout.sets]
+        .sort(
+          (left, right) =>
+            Date.parse(left.created_at) - Date.parse(right.created_at),
+        )
+        .map((set) => set.exercise_id),
+    ),
+  ];
+
+  if (exerciseIds.length === 0) {
+    return setCount;
+  }
+
+  const names = exerciseIds
+    .slice(0, NAMED_EXERCISES)
+    .map((exerciseId) => resolveName(exerciseId, exerciseNames))
+    .join("、");
+  const more =
+    exerciseIds.length > NAMED_EXERCISES
+      ? `等 ${exerciseIds.length} 个动作`
+      : "";
+
+  return `${names}${more} · ${setCount}`;
 }
 
 function resolveName(

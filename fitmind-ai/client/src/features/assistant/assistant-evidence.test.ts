@@ -5,7 +5,7 @@ import {
   buildEvidenceSourceLine,
   buildEvidenceWorkoutRows,
   formatUnverifiedClaimsLine,
-  getCitedExerciseIds,
+  getEvidenceExerciseIds,
   getEvidencePill,
 } from "./assistant-evidence";
 import type { AssistantChatMessage } from "./assistant-types";
@@ -179,7 +179,11 @@ describe("evidence rows", () => {
         lines: ["杠铃卧推 77.5 kg × 5 · 2 组，75 kg × 6", "杠铃划船 60 kg × 8"],
         workoutId: "w-new",
       },
-      { dateLabel: "11月1日", lines: ["3 组"], workoutId: "w-uncited" },
+      {
+        dateLabel: "11月1日",
+        lines: ["杠铃划船 · 3 组"],
+        workoutId: "w-uncited",
+      },
       {
         dateLabel: "10月25日",
         lines: ["杠铃卧推 70 kg × 5 · 2 组"],
@@ -195,8 +199,32 @@ describe("evidence rows", () => {
     expect(buildEvidenceSourceLine([], cited, names)).toBeNull();
   });
 
-  it("asks for names of cited exercises only", () => {
-    expect(getCitedExerciseIds(workouts, ["s1", "s6"])).toEqual([BENCH, ROW]);
+  it("asks for names of cited exercises and of workouts cited whole", () => {
+    expect(getEvidenceExerciseIds(workouts, ["s1", "s3"])).toEqual([
+      BENCH,
+      ROW,
+    ]);
+    expect(getEvidenceExerciseIds([workouts[1]!], ["s3"])).toEqual([BENCH]);
+  });
+
+  it("names what a workout cited as a whole held", () => {
+    const squat = "ex-squat";
+    const many = workout("w-many", "2026-11-28T10:00:00.000Z", [
+      { ...set("m1", ROW, 1, 60, 8), created_at: "2026-11-28T10:10:00.000Z" },
+      { ...set("m2", BENCH, 1, 80, 5), created_at: "2026-11-28T10:00:00.000Z" },
+      {
+        ...set("m3", squat, 1, 100, 5),
+        created_at: "2026-11-28T10:20:00.000Z",
+      },
+      { ...set("m4", BENCH, 2, 80, 5), created_at: "2026-11-28T10:05:00.000Z" },
+    ]);
+    const empty = workout("w-empty", "2026-11-27T10:00:00.000Z", []);
+
+    expect(
+      buildEvidenceWorkoutRows([many, empty], [], names).map(
+        (row) => row.lines,
+      ),
+    ).toEqual([["杠铃卧推、杠铃划船等 3 个动作 · 4 组"], ["0 组"]]);
   });
 
   it("lists the unmatched numbers", () => {

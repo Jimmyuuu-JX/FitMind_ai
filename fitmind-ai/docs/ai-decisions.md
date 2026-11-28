@@ -1572,3 +1572,24 @@ Rejected:
 - Adding history to the rule router. Follow-ups would still be limited by
   keyword routing and template answers, and the work would be discarded by 1.3.
 
+
+## [D61] Medical-boundary answers carry a marker the client reads
+
+- **Date**: 2026-11-29
+- **Status**: Accepted / implemented
+
+When the safety gate stops a turn at the medical boundary, both pipelines (the
+rule-routed one and the coach) add `safety: { "boundary": "medical_boundary" }`
+to the turn output before it is stored, so a restored session carries it too.
+The coach page shows 「这类情况先看医生」 above such an answer and no evidence
+row, and it decides this from the field only, never from the answer text,
+which can change. The classification reason stays in server telemetry and is
+not sent. Other answers have no `safety` field. The contract is in
+`api-contract.md`; the page rules are in `UI_SPEC.md` 4.6.2.
+
+Rejected:
+
+- Recognising the safety answer from its wording on the client. Any copy
+  change would silently drop the banner.
+- Sending the reason as well. The client has no use for it, and it would put
+  the classifier's view of a health question on the wire.

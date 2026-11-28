@@ -202,6 +202,9 @@ test.describe("coach page before the first question", () => {
   });
 });
 
+/** A cited workout deleted since the answer: its read is a 404. */
+const W_GONE = "11110000-0000-4000-8000-0000000000ff";
+
 test.describe("evidence under an answer", () => {
   test("reads the cited workouts on first open, labels them, and retries only the failed one", async ({
     page,
@@ -249,7 +252,7 @@ test.describe("evidence under an answer", () => {
           limitations: ["只统计已经保存的训练。"],
           messageId: "m-evidence",
           setIds: CITED_SET_IDS,
-          workoutIds: [W_NOV22, W_NOV08, W_OCT25, W_NOV22, W_NOV15],
+          workoutIds: [W_NOV22, W_NOV08, W_OCT25, W_NOV22, W_NOV15, W_GONE],
         }),
       ),
     );
@@ -260,7 +263,7 @@ test.describe("evidence under an answer", () => {
     // Two paragraphs, 8 apart, then the capsule counting distinct workouts.
     await expect(page.getByText("划船稳定在 60 公斤。")).toBeVisible();
     const pill = page.getByRole("button", {
-      name: "数字已核对 · 依据 4 次训练",
+      name: "数字已核对 · 依据 5 次训练",
     });
     await expect(pill).toHaveAttribute("aria-expanded", "false");
     // Nothing is read until the evidence is opened.
@@ -276,7 +279,10 @@ test.describe("evidence under an answer", () => {
     ).toBeVisible();
     await expect(evidence.getByText("杠铃划船 60 kg × 8")).toBeVisible();
     await expect(evidence.getByText("杠铃卧推 75 kg × 5")).toBeVisible();
-    await expect(evidence.getByText("2 组", { exact: true })).toBeVisible();
+    // Cited as a whole, a workout says what it held.
+    await expect(evidence.getByText("杠铃深蹲 · 2 组")).toBeVisible();
+    // A deleted workout is said once, and is not a failed read.
+    await expect(evidence.getByText("另有 1 次训练已经删除")).toBeVisible();
     await expect(evidence.getByText("依据没加载出来")).toBeVisible();
     // The source line waits until every workout is in.
     await expect(evidence.getByText(/^来源：/)).toHaveCount(0);
@@ -304,6 +310,7 @@ test.describe("evidence under an answer", () => {
       [W_NOV08]: 1,
       [W_OCT25]: 1,
       [W_NOV15]: 2,
+      [W_GONE]: 1,
     });
     expect(libraryReadsAfterOpen).toBe(1);
     // Tool names and calculation rules never show.
@@ -998,4 +1005,235 @@ test("no English, AI or developer words anywhere on the coach page", async ({
       .getByText("本周训练报告", { exact: true }),
   ).toBeVisible();
   expect(await findBannedCopy(page), "saved answers").toEqual([]);
+});
+
+test.describe("after review", () => {
+  test("an unfinished answer keeps its mark after the next question, and list lines read as bullets", async ({
+    page,
+  }) => {
+    await installEmptyAuthenticatedApp(page);
+    let calls = 0;
+    await page.route("**/api/assistant/stream-turn**", (route) => {
+      calls += 1;
+
+      return fulfillStream(
+        route,
+        calls === 1
+          ? [
+              sse("session", { session_id: "session-coach" }),
+              sse("state", { state: "answering" }),
+              sse("answer_delta", { text: "卧推这四周从 72.5" }),
+              sse("error", { code: "AGENT_ERROR", message: "agent failed" }),
+            ].join("")
+          : turn("今天练腿。\n- 深蹲 3 组\n- 腿举 3 组", {
+              messageId: "m-legs",
+            }),
+      );
+    });
+
+    await openCoach(page);
+    await ask(page, "我卧推最近怎么样");
+    await expect(page.getByText("这次没答完")).toBeVisible();
+
+    // Asked something else instead of 再试一次.
+    await ask(page, "今天练什么");
+    await expect(page.getByText("腿举 3 组", { exact: true })).toBeVisible();
+
+    // The half answer still says it did not finish; only the last answer
+    // could be sent again, and that one finished.
+    const answers = page.locator("[data-role=coach-answer]");
+    await expect(answers).toHaveCount(2);
+    await expect(answers.nth(0).getByText("这次没答完")).toBeVisible();
+    await expect(page.getByRole("button", { name: "再试一次" })).toHaveCount(0);
+    await expect(answers.nth(1).getByText("这次没答完")).toHaveCount(0);
+
+    // 「- 」 lines show as bullets, not hyphens.
+    await expect(
+      answers.nth(1).getByText("深蹲 3 组", { exact: true }),
+    ).toBeVisible();
+    await expect(answers.nth(1)).not.toContainText("- 深蹲");
+  });
+
+  test("saved answers that could not be read still have an entry that retries", async ({
+    page,
+  }) => {
+    await installEmptyAuthenticatedApp(page);
+    let isAvailable = false;
+    let readsAfterRecovery = 0;
+    await page.unroute("**/api/assistant/insights");
+    await page.route("**/api/assistant/insights", (route) => {
+      if (!isAvailable) {
+        return route.fulfill(jsonData("Saved insights are unavailable.", 503));
+      }
+
+      readsAfterRecovery += 1;
+      return route.fulfill(
+        jsonData({ items: [savedInsight("ins-1", "m-1", "上周训练报告")] }),
+      );
+    });
+
+    await openCoach(page);
+    const entry = page.getByRole("button", { name: /^收藏的回答/ });
+    await expect(entry).toContainText("没加载出来");
+    await entry.click();
+
+    const list = page.getByRole("dialog", { name: "收藏的回答" });
+    await expect(
+      list.getByText("收藏没加载出来。你收藏的回答都还在，再试一次就好。"),
+    ).toBeVisible();
+    isAvailable = true;
+    await list.getByRole("button", { name: "再试一次" }).click();
+    await expect(list.getByText("上周训练报告", { exact: true })).toBeVisible();
+    expect(readsAfterRecovery).toBe(1);
+  });
+
+  test("新对话 waits while the profile is read, so the plan request stays in this conversation", async ({
+    page,
+  }) => {
+    await installEmptyAuthenticatedApp(page, {
+      athleteProfile: {
+        availableEquipment: ["barbell"],
+        goal: "strength",
+        injuryConstraints: [],
+        weeklyDays: 3,
+      },
+    });
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/athlete-profile", async (route) => {
+      if (route.request().method() === "GET") {
+        await held;
+      }
+      return route.fallback();
+    });
+    const requests: Record<string, unknown>[] = [];
+    await page.route("**/api/assistant/stream-turn**", (route) => {
+      requests.push(bodyOf(route.request()));
+      return fulfillStream(
+        route,
+        turn("好的。", { messageId: `m${requests.length}` }),
+      );
+    });
+
+    await openCoach(page);
+    await ask(page, "我最近练得怎么样");
+    await expect(page.getByText("好的。")).toBeVisible();
+
+    await ask(page, "帮我排一下下周计划");
+    const newConversation = page.getByRole("button", { name: "新对话" });
+    await expect(newConversation).toBeDisabled();
+
+    release();
+    await expect.poll(() => requests.length).toBe(2);
+    expect(requests[1]).toMatchObject({
+      mode: "next_week_plan",
+      session_id: "session-coach",
+    });
+    await expect(newConversation).toBeEnabled();
+  });
+
+  test("a restored draft that became this week's plan says so", async ({
+    page,
+  }) => {
+    await installEmptyAuthenticatedApp(page);
+    await page.addInitScript(
+      ([key]) => window.localStorage.setItem(key ?? "", "session-coach"),
+      [SESSION_KEY],
+    );
+    const plan = {
+      strategy: "consolidate",
+      exercises: [
+        {
+          basis: "最近 4 次最好 77.5 公斤，先稳住。",
+          equipment: "barbell",
+          exercise_id: BENCH,
+          exercise_name: "杠铃卧推",
+          movement_pattern: "horizontal_push",
+          primary_muscles: ["chest"],
+          rep_max: 8,
+          rep_min: 5,
+          rest_seconds: 120,
+          sets: 3,
+          target_weight_kg: 77.5,
+        },
+      ],
+      notes: [],
+    };
+    await page.route("**/api/assistant/sessions/*/messages", (route) =>
+      route.fulfill(
+        jsonData({
+          messages: [
+            {
+              created_at: "2026-11-24T08:00:00.000Z",
+              id: "u-plan",
+              role: "user",
+              text: "帮我排一下下周计划",
+            },
+            {
+              created_at: "2026-11-24T08:00:05.000Z",
+              id: "m-plan",
+              role: "assistant",
+              structured_output: structuredOutput({
+                intent: "next_week_plan",
+                messageId: "m-plan",
+                plan,
+              }),
+              text: "下周先巩固。",
+            },
+          ],
+        }),
+      ),
+    );
+    await page.unroute("**/api/planned-workouts/current");
+    await page.route("**/api/planned-workouts/current", (route) =>
+      route.fulfill(
+        jsonData({
+          plannedWorkout: {
+            adherence: {
+              exercise_adherence_ratio: 0,
+              exercises: [
+                {
+                  exercise_name: "杠铃卧推",
+                  performed_sets: 0,
+                  planned_sets: 3,
+                  set_completion_ratio: 0,
+                  status: "missed",
+                },
+              ],
+              extra_exercise_count: 0,
+              planned_exercise_count: 1,
+              set_adherence_ratio: 0,
+              trained_exercise_count: 0,
+            },
+            createdAt: "2026-11-24T08:01:00.000Z",
+            endDate: "2099-12-31",
+            id: "plan-1",
+            plan,
+            sourceMessageId: "m-plan",
+            startDate: "2026-11-24",
+            status: "active",
+            updatedAt: "2026-11-24T08:01:00.000Z",
+          },
+        }),
+      ),
+    );
+
+    await openCoach(page);
+
+    await expect(
+      page.getByRole("button", { name: "已设为本周计划" }),
+    ).toBeDisabled();
+    await expect(
+      page.getByRole("button", { name: "调整", exact: true }),
+    ).toHaveCount(0);
+
+    // The folded plan line opens in place and its title line folds it back.
+    await page.getByRole("button", { name: /^本周计划 · 已练 0\/1/ }).click();
+    await page.getByRole("button", { name: "收起本周计划" }).click();
+    await expect(
+      page.getByRole("button", { name: /^本周计划 · 已练 0\/1/ }),
+    ).toBeVisible();
+  });
 });

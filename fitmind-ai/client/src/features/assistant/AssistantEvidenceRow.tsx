@@ -184,7 +184,16 @@ export function AssistantEvidenceRow(props: AssistantEvidenceRowProps) {
             </div>
           ) : null}
 
-          {sourceLine ? <p style={lineStyle}>{sourceLine}</p> : null}
+          {details && details.missingCount > 0 ? (
+            <p style={{ ...lineStyle, color: theme.colors.ink3 }}>
+              {`另有 ${details.missingCount} 次训练已经删除`}
+            </p>
+          ) : null}
+
+          {sourceLine ? (
+            // Wrap at the 「 · 」 breaks, never inside a date like 11月4日.
+            <p style={{ ...lineStyle, wordBreak: "keep-all" }}>{sourceLine}</p>
+          ) : null}
 
           {(message.sources ?? []).map((source) => (
             <p key={source.id} style={lineStyle}>
