@@ -1,14 +1,24 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
+import type { PlannedWorkoutExercise } from "../assistant/planned-workout-api";
 import type { ExercisePickerProps } from "./ExercisePicker";
 import type { DictionaryExercise } from "./dictionary-api";
 
 import { ActionSheet } from "../../components/ActionSheet";
 import { Button } from "../../components/Button";
+import { Icon } from "../../components/Icon";
+import { OfflineBar } from "../../components/OfflineBar";
 import { SlideUpPage } from "../../components/SlideUpPage";
 import { StateNotice } from "../../components/StateNotice";
+import { Stepper } from "../../components/Stepper";
+import { useToast } from "../../components/ToastProvider";
 import { usePrefersReducedMotion } from "../../components/motion";
+import {
+  DECIMAL_INPUT_PATTERN,
+  INTEGER_INPUT_PATTERN,
+} from "../../components/stepper-value";
 import { useTheme } from "../../theme/ThemeContext";
+import { TYPE } from "../../theme/tokens";
 import { createAnalysisRange } from "./analysis-range";
 import { ExerciseLibraryScreen } from "./ExerciseLibraryScreen";
 import {
@@ -18,23 +28,20 @@ import {
 import {
   TrainingSessionHeader,
   TrainingSessionMinimizedPill,
-  TrainingSessionToolbar,
-  type ToolbarAction,
 } from "./TrainingSessionChrome";
 import { TrainingSessionEmptyState } from "./TrainingSessionEmptyState";
 import { TrainingSessionExerciseCard } from "./TrainingSessionExerciseCard";
 import { SessionIcon } from "./TrainingSessionIcons";
 import { TrainingSessionNotesPage } from "./TrainingSessionNotesPage";
-import {
-  TrainingSessionPopover,
-  type PopoverAnchor,
-  type PopoverMenuItem,
-} from "./TrainingSessionPopover";
-import {
-  TrainingSessionRestTimer,
-  type RestTimerState,
-} from "./TrainingSessionRestTimer";
+import { TrainingSessionRestBar } from "./TrainingSessionRestTimer";
 import { TrainingSessionReveal } from "./TrainingSessionReveal";
+import {
+  AbandonConfirmSheet,
+  ExerciseMenuSheet,
+  SessionMenuSheet,
+  SetMenuSheet,
+} from "./TrainingSessionSheets";
+import { TrainingSessionTimeEditor } from "./TrainingSessionTimeEditor";
 import {
   createDraftExercise,
   getCompletedValidSetCount,
@@ -44,13 +51,38 @@ import {
   type DraftSet,
   type TrainingSessionInitialDraft,
 } from "./training-session-draft";
-import { getSessionProgress } from "./training-session-progress";
 import {
-  appendNextSetAfterCompletion,
-  clearDraftSetValues,
-  completeDraftSetWithRest,
-  toggleExpandedExercise,
-} from "./training-session-set-actions";
+  followSetValue,
+  locateDraftSet,
+  moveDraftExercise,
+  removeDraftExercise,
+  restoreDraftExercise,
+  restoreDraftSet,
+  type SetValueField,
+} from "./training-session-edits";
+import {
+  createPreviousSetsLoader,
+  type PreviousSetsLoader,
+} from "./training-session-history";
+import { buildPlanDraft } from "./training-session-plan";
+import {
+  buildDraftSetsFromPrevious,
+  buildPlanDraftSets,
+  replaceUntouchedSets,
+  type PlanPrefillShape,
+  type PreviousSet,
+} from "./training-session-prefill";
+import {
+  formatSessionClock,
+  getSessionProgress,
+} from "./training-session-progress";
+import {
+  adjustRest,
+  findNextSet,
+  getRestRemaining,
+  startRest,
+  type RestState,
+} from "./training-session-rest";
 import {
   addDraftSet,
   copyDraftSet,
@@ -58,12 +90,7 @@ import {
   toggleDraftSetCompleted,
   updateDraftSet,
 } from "./training-session-set-state";
-import {
-  formatDateTimeLocalValue,
-  formatTrainingTimeSummary,
-  getDurationMinutesFromLocalValues,
-  parseDateTimeLocalValue,
-} from "./training-time";
+import { formatTrainingTimeSummary } from "./training-time";
 import {
   getExerciseCategoryLabel as getDisplayExerciseCategoryLabel,
   getExerciseDisplayName,
@@ -86,83 +113,101 @@ export interface TrainingSessionComposerProps {
   mode?: "create_active" | "create_from_intake" | "edit_existing" | undefined;
   onCancel: () => void;
   onCreated?: (() => Promise<void>) | undefined;
+  /**
+   * 「按计划练」: the plan exercises a live session starts with, in plan order.
+   * Ignored when an initial draft is given.
+   */
+  planExercises?: readonly PlannedWorkoutExercise[] | null | undefined;
   token: string | null;
 }
 
-/** Rest length used when ticking a set starts the countdown automatically. */
-const DEFAULT_REST_SECONDS = 90;
+interface MenuTarget {
+  exerciseId: string;
+  open: boolean;
+}
+
+interface SetTarget {
+  exerciseId: string;
+  open: boolean;
+  setId: string;
+}
+
+interface StepperTarget extends SetTarget {
+  field: SetValueField;
+}
 
 /**
- * The 训练记录 page, used to log a live workout and to edit a past one.
- *
- * Slides up over the app as a full page (above the history detail page),
- * modelled on 训记's session screen: big clock, done/total progress,
- * accordion exercise cards with per-set tiles, anchored menus, and a bottom
- * toolbar. A live session can be minimized to a floating capsule.
+ * 训练中 (docs/UI_SPEC.md 4.2): the page used to log a live workout, to finish
+ * an imported one and to edit a past one. It slides up over the app and owns
+ * the draft; the cards, rows, stepper, rest bar and menus only render it.
  *
  * @param props - Mode, initial draft and lifecycle callbacks
  * @returns Session page and its overlays
  */
 export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
   const { theme } = useTheme();
+  const { setBottomOffset, showToast } = useToast();
   const reducedMotion = usePrefersReducedMotion();
   const [draftExercises, setDraftExercises] = useState<DraftExercise[]>([]);
   const [duplicateNotice, setDuplicateNotice] = useState<string | null>(null);
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [appendNotice, setAppendNotice] = useState<string | null>(null);
+  const [planNotice, setPlanNotice] = useState<string | null>(null);
   const [draftDurationMin, setDraftDurationMin] = useState<number | null>(null);
   const [draftEndedAt, setDraftEndedAt] = useState<string | null>(null);
   const [draftNote, setDraftNote] = useState("");
   const [draftPerformedAt, setDraftPerformedAt] = useState<string | null>(null);
   const [draftStartedAt, setDraftStartedAt] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(0);
   const [historyExercise, setHistoryExercise] =
     useState<ExerciseProgressSheetExercise | null>(null);
   const [isLibraryOpen, setIsLibraryOpen] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
   const [isNotesOpen, setIsNotesOpen] = useState(false);
-  const [isRunning, setIsRunning] = useState(false);
   /** Set once the save went through, so a slow close can't save twice. */
   const [isSaved, setIsSaved] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isTimeEditorOpen, setIsTimeEditorOpen] = useState(false);
-  const [leavingExerciseIds, setLeavingExerciseIds] = useState<string[]>([]);
-  const [moreMenuAnchor, setMoreMenuAnchor] = useState<PopoverAnchor | null>(
-    null,
-  );
-  const [pendingExerciseRemovalId, setPendingExerciseRemovalId] = useState<
-    string | null
-  >(null);
-  const [pendingRestTimerRequest, setPendingRestTimerRequest] = useState<{
-    setId: string | undefined;
-  } | null>(null);
+  const [isVoiceSheetOpen, setIsVoiceSheetOpen] = useState(false);
+  const [isSessionMenuOpen, setIsSessionMenuOpen] = useState(false);
+  const [isAbandonConfirmOpen, setIsAbandonConfirmOpen] = useState(false);
+  /** Any change the lifter made since the page opened. */
+  const [isTouched, setIsTouched] = useState(false);
+  const [exerciseMenu, setExerciseMenu] = useState<MenuTarget | null>(null);
+  const [setMenu, setSetMenu] = useState<SetTarget | null>(null);
+  const [stepper, setStepper] = useState<StepperTarget | null>(null);
+  const [rest, setRest] = useState<RestState | null>(null);
+  const [previousByExerciseId, setPreviousByExerciseId] = useState<
+    Record<string, PreviousSet[]>
+  >({});
   const [pendingScrollExerciseId, setPendingScrollExerciseId] = useState<
     string | null
   >(null);
   const [replacingDraftExerciseId, setReplacingDraftExerciseId] = useState<
     string | null
   >(null);
-  const [restPresetSeconds, setRestPresetSeconds] =
-    useState(DEFAULT_REST_SECONDS);
-  const [restTimer, setRestTimer] = useState<RestTimerState | null>(null);
-  const [isVoiceSheetOpen, setIsVoiceSheetOpen] = useState(false);
-  const [appendNotice, setAppendNotice] = useState<string | null>(null);
   const mode = props.mode ?? "create_active";
   const isActiveSession = mode === "create_active";
   const historyRange = useMemo(() => createAnalysisRange("all"), []);
+  const loaderRef = useRef<PreviousSetsLoader | null>(null);
+  /** Bumped on every opening, so history from an earlier visit is dropped. */
+  const visitRef = useRef(0);
+  const requestedRef = useRef(new Set<string>());
+  /** Rest bar plus bottom bar; undo toasts float just above it. */
+  const footerRef = useRef<HTMLDivElement | null>(null);
+  const latestRef = useRef({
+    exercises: props.exerciseLibraryProps.exercises,
+    mode,
+    token: props.token,
+  });
 
   useEffect(() => {
-    if (!props.isOpen || !isActiveSession || !isRunning) {
-      return;
-    }
-
-    const timerId = window.setInterval(() => {
-      setElapsedSeconds((currentValue) => currentValue + 1);
-    }, 1000);
-
-    return () => {
-      window.clearInterval(timerId);
+    latestRef.current = {
+      exercises: props.exerciseLibraryProps.exercises,
+      mode,
+      token: props.token,
     };
-  }, [isActiveSession, isRunning, props.isOpen]);
+  });
 
   // Start every visit from a clean (or the supplied) draft. Resetting on open
   // rather than on close keeps the content on screen while the page slides
@@ -172,55 +217,122 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
       return;
     }
 
+    const { exercises, mode: openMode, token } = latestRef.current;
+    const initial = props.initialDraft ?? null;
+    const now = new Date();
+    const isLive = openMode === "create_active";
+
+    visitRef.current += 1;
+    requestedRef.current = new Set();
+    loaderRef.current = token
+      ? createPreviousSetsLoader(token, {
+          before: isLive ? null : (initial?.performedAt ?? null),
+          excludeWorkoutId: initial?.workoutId ?? null,
+          today: now,
+        })
+      : null;
     resetComposerState();
+    setNowMs(now.getTime());
 
-    if (!props.initialDraft) {
+    if (initial) {
+      setDraftExercises(initial.exercises);
+      setDraftDurationMin(initial.durationMin);
+      setDraftEndedAt(initial.endedAt ?? null);
+      setDraftNote(initial.note ?? "");
+      setDraftPerformedAt(initial.performedAt);
+      setDraftStartedAt(initial.startedAt ?? null);
+    }
+
+    if (!isLive) {
       return;
     }
 
-    setDraftExercises(props.initialDraft.exercises);
-    setElapsedSeconds((props.initialDraft.durationMin ?? 0) * 60);
-    setDraftDurationMin(props.initialDraft.durationMin);
-    setDraftEndedAt(props.initialDraft.endedAt ?? null);
-    setDraftNote(props.initialDraft.note ?? "");
-    setDraftPerformedAt(props.initialDraft.performedAt);
-    setDraftStartedAt(props.initialDraft.startedAt ?? null);
-    setIsRunning(false);
-  }, [props.initialDraft, props.isOpen]);
+    // A live session's clock runs from the moment the page opens.
+    setDraftStartedAt(initial?.startedAt ?? now.toISOString());
 
+    if (!initial && props.planExercises && props.planExercises.length > 0) {
+      const plan = buildPlanDraft(props.planExercises, exercises);
+
+      setDraftExercises(plan.entries.map((entry) => entry.draft));
+      setPlanNotice(
+        plan.missingCount > 0
+          ? `${plan.missingCount} 个计划动作没在动作库里找到`
+          : null,
+      );
+
+      for (const entry of plan.entries) {
+        prefillExercise(entry.draft, entry.plan);
+      }
+    }
+    // The open effect reads the latest library, mode and token through
+    // `latestRef`; it must not re-run (and wipe the draft) when they change.
+  }, [props.initialDraft, props.isOpen, props.planExercises]);
+
+  // The live clock keeps running while the page is minimized.
   useEffect(() => {
-    if (!props.isOpen || restTimer?.status !== "running") {
+    if (!props.isOpen || !isActiveSession) {
       return;
     }
 
-    const timerId = window.setInterval(() => {
-      setRestTimer((currentValue) => {
-        if (!currentValue || currentValue.status !== "running") {
-          return currentValue;
-        }
+    const timerId = window.setInterval(() => setNowMs(Date.now()), 1000);
 
-        const nextRemainingSeconds = currentValue.remainingSeconds - 1;
+    return () => window.clearInterval(timerId);
+  }, [isActiveSession, props.isOpen]);
 
-        if (nextRemainingSeconds <= 0) {
-          return {
+  // 「上次」 for every exercise in the draft, each asked for once per visit.
+  useEffect(() => {
+    const loader = loaderRef.current;
+
+    if (!props.isOpen || !loader) {
+      return;
+    }
+
+    const visit = visitRef.current;
+
+    for (const draftExercise of draftExercises) {
+      const exerciseId = draftExercise.exerciseId;
+
+      if (
+        draftExercise.matchStatus !== "matched" ||
+        !exerciseId ||
+        requestedRef.current.has(exerciseId)
+      ) {
+        continue;
+      }
+
+      requestedRef.current.add(exerciseId);
+      void loader(exerciseId).then((previous) => {
+        if (visit === visitRef.current) {
+          setPreviousByExerciseId((currentValue) => ({
             ...currentValue,
-            isRunning: false,
-            remainingSeconds: 0,
-            status: "finished",
-          };
+            [exerciseId]: previous,
+          }));
         }
-
-        return {
-          ...currentValue,
-          remainingSeconds: nextRemainingSeconds,
-        };
       });
-    }, 1000);
+    }
+  }, [draftExercises, props.isOpen]);
+
+  // While the page covers the tab bar, toasts float just above its own
+  // bottom bar (rest bar included), following it as it grows and shrinks.
+  useEffect(() => {
+    const footer = footerRef.current;
+
+    if (!props.isOpen || isMinimized || !footer) {
+      return;
+    }
+
+    const report = () =>
+      setBottomOffset(footer.getBoundingClientRect().height + 12);
+    const observer = new ResizeObserver(report);
+
+    report();
+    observer.observe(footer);
 
     return () => {
-      window.clearInterval(timerId);
+      observer.disconnect();
+      setBottomOffset(null);
     };
-  }, [props.isOpen, restTimer?.status]);
+  }, [isMinimized, props.isOpen, setBottomOffset]);
 
   useEffect(() => {
     if (!pendingScrollExerciseId) {
@@ -242,48 +354,52 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
 
   const completedValidSetCount = getCompletedValidSetCount(draftExercises);
   const progress = getSessionProgress(draftExercises);
-  const hasExpandedExercise = draftExercises.some((item) => item.isExpanded);
+  const sessionStartMs = draftStartedAt ? Date.parse(draftStartedAt) : NaN;
+  const elapsedSeconds = isActiveSession
+    ? Number.isNaN(sessionStartMs)
+      ? 0
+      : Math.max(0, Math.floor((nowMs - sessionStartMs) / 1000))
+    : (draftDurationMin ?? 0) * 60;
+  const clock = formatSessionClock(elapsedSeconds);
   const timeSummary = formatTrainingTimeSummary({
     durationMin: draftDurationMin,
     endedAt: draftEndedAt,
     performedAt: draftPerformedAt,
     startedAt: draftStartedAt,
   });
-  const notesAction: ToolbarAction = {
-    icon: "note",
-    isMarked: draftNote.trim().length > 0,
-    key: "notes",
-    label: "写心得",
-    onClick: () => setIsNotesOpen(true),
-  };
-  const moreAction: ToolbarAction = {
-    icon: "more-grid",
-    key: "more",
-    label: "更多",
-    onClick: (trigger) => setMoreMenuAnchor(trigger.getBoundingClientRect()),
-  };
-  const toolbarLeading: ToolbarAction[] = isActiveSession
-    ? [
-        {
-          icon: "minimize",
-          key: "minimize",
-          label: "最小化",
-          onClick: () => setIsMinimized(true),
-        },
-        moreAction,
-      ]
-    : [moreAction];
-  const toolbarTrailing: ToolbarAction[] = isActiveSession
-    ? [
-        notesAction,
-        {
-          icon: "timer",
-          key: "rest",
-          label: "休息",
-          onClick: () => handleOpenRestTimer(getLastCompletedSetId()),
-        },
-      ]
-    : [notesAction];
+  const currentExercise = draftExercises.find((draftExercise) =>
+    draftExercise.sets.some((setDraft) => !setDraft.completed),
+  );
+  const title =
+    mode === "edit_existing" ? "编辑训练" : (currentExercise?.name ?? "训练中");
+  const durationText =
+    draftDurationMin === null ? "未记录时长" : `${draftDurationMin} 分钟`;
+  const hasUnsavedData =
+    isTouched ||
+    draftNote.trim() !== (props.initialDraft?.note ?? "").trim() ||
+    (mode !== "edit_existing" && completedValidSetCount > 0);
+  const abandonLabel = mode === "edit_existing" ? "放弃修改" : "放弃这次训练";
+  const menuExerciseIndex = exerciseMenu
+    ? draftExercises.findIndex((item) => item.id === exerciseMenu.exerciseId)
+    : -1;
+  const menuExercise = draftExercises[menuExerciseIndex] ?? null;
+  const setMenuExercise = setMenu
+    ? (draftExercises.find((item) => item.id === setMenu.exerciseId) ?? null)
+    : null;
+  const setMenuIndex =
+    setMenu && setMenuExercise
+      ? setMenuExercise.sets.findIndex((item) => item.id === setMenu.setId)
+      : -1;
+  const setMenuSet = setMenuExercise?.sets[setMenuIndex] ?? null;
+  const stepperExercise = stepper
+    ? (draftExercises.find((item) => item.id === stepper.exerciseId) ?? null)
+    : null;
+  const stepperIndex =
+    stepper && stepperExercise
+      ? stepperExercise.sets.findIndex((item) => item.id === stepper.setId)
+      : -1;
+  const stepperSet = stepperExercise?.sets[stepperIndex] ?? null;
+  const isWeightStepper = stepper?.field !== "reps";
 
   return (
     <>
@@ -291,17 +407,45 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
         ariaLabel="训练记录"
         footer={
           <>
-            <TrainingSessionRestTimer
-              onClose={() => setRestTimer(null)}
-              onConfirmDuration={handleConfirmRestTimerDuration}
-              onToggleRunning={handleToggleRestTimerRunning}
-              timer={restTimer}
-            />
-            <TrainingSessionToolbar
-              leading={toolbarLeading}
-              onAdd={() => void handleOpenLibrary()}
-              trailing={toolbarTrailing}
-            />
+            <div ref={footerRef}>
+              <TrainingSessionRestBar
+                next={
+                  rest ? findNextSet(draftExercises, rest.sourceSetId) : null
+                }
+                onAdjust={(delta) => {
+                  const now = Date.now();
+
+                  setNowMs(now);
+                  setRest((currentValue) =>
+                    currentValue
+                      ? adjustRest(currentValue, delta, now)
+                      : currentValue,
+                  );
+                }}
+                onDismiss={() => setRest(null)}
+                remainingSeconds={rest ? getRestRemaining(rest, nowMs) : 0}
+                rest={rest}
+              />
+              <div
+                style={{
+                  backgroundColor: theme.colors.bg,
+                  borderTop: `1px solid ${theme.colors.line}`,
+                  padding:
+                    "12px 12px calc(12px + env(safe-area-inset-bottom, 0px))",
+                }}
+              >
+                <Button
+                  onClick={handleOpenLibrary}
+                  size="lg"
+                  style={{ width: "100%" }}
+                  type="button"
+                  variant="secondary"
+                >
+                  <Icon name="plus" size={20} />
+                  加动作
+                </Button>
+              </div>
+            </div>
             <ExerciseLibraryScreen
               isOpen={isLibraryOpen}
               mode={replacingDraftExerciseId ? "replace" : "add"}
@@ -316,26 +460,37 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
           </>
         }
         header={
-          <TrainingSessionHeader
-            canComplete={completedValidSetCount > 0 && !isSaved}
-            durationMin={draftDurationMin}
-            elapsedSeconds={elapsedSeconds}
-            isActiveSession={isActiveSession}
-            isRunning={isRunning}
-            isSubmitting={isSubmitting}
-            onCancel={handleCancel}
-            onComplete={() => void handleComplete()}
-            onEditTime={openTimeEditor}
-            onToggleRunning={handleToggleSessionRunning}
-            progress={progress}
-            timeSummary={timeSummary}
-          />
+          <>
+            <TrainingSessionHeader
+              canComplete={completedValidSetCount > 0 && !isSaved}
+              completedSets={progress.completedSets}
+              isLiveClock={isActiveSession}
+              isSubmitting={isSubmitting}
+              onComplete={() => void handleComplete()}
+              onOpenMenu={() => setIsSessionMenuOpen(true)}
+              timeLabel={
+                isActiveSession
+                  ? `训练计时 ${clock}`
+                  : `训练时长 ${durationText}`
+              }
+              timeText={isActiveSession ? clock : durationText}
+              title={title}
+              totalSets={progress.totalSets}
+            />
+            <OfflineBar />
+          </>
         }
         onClose={handleEscape}
         open={props.isOpen && !isMinimized}
         variant="full"
       >
-        <main onClick={collapseExpandedExercises} style={bodyStyle}>
+        <main style={bodyStyle}>
+          {planNotice ? (
+            <TrainingSessionReveal key={`plan-${planNotice}`} spacing={12}>
+              <StateNotice description="" title={planNotice} tone="warning" />
+            </TrainingSessionReveal>
+          ) : null}
+
           {duplicateNotice ? (
             <TrainingSessionReveal
               key={`duplicate-${duplicateNotice}`}
@@ -366,51 +521,52 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
           ) : null}
 
           {draftExercises.length === 0 ? (
-            <TrainingSessionEmptyState
-              onAddActionClick={() => void handleOpenLibrary()}
-            />
+            <TrainingSessionEmptyState />
           ) : (
             <div>
               {draftExercises.map((draftExercise, index) => (
-                <TrainingSessionReveal
-                  isLeaving={leavingExerciseIds.includes(draftExercise.id)}
-                  key={draftExercise.id}
-                  onExited={() => finishRemoveExercise(draftExercise.id)}
-                  spacing={12}
-                >
+                <TrainingSessionReveal key={draftExercise.id} spacing={12}>
                   <TrainingSessionExerciseCard
-                    canMoveDown={index < draftExercises.length - 1}
-                    canMoveUp={index > 0}
                     draftExercise={draftExercise}
+                    editing={
+                      stepper?.open && stepper.exerciseId === draftExercise.id
+                        ? { field: stepper.field, setId: stepper.setId }
+                        : null
+                    }
                     onAddSet={() => handleAddSet(draftExercise.id)}
-                    onClearSet={(setId) =>
-                      handleClearSet(draftExercise.id, setId)
-                    }
-                    onCopySet={(setId) =>
-                      handleCopySet(draftExercise.id, setId)
-                    }
                     onDeleteSet={(setId) =>
                       handleDeleteSet(draftExercise.id, setId)
                     }
-                    onMoveDown={() =>
-                      handleMoveExercise(draftExercise.id, "down")
+                    onEditField={(setId, field) =>
+                      setStepper({
+                        exerciseId: draftExercise.id,
+                        field,
+                        open: true,
+                        setId,
+                      })
                     }
-                    onMoveUp={() => handleMoveExercise(draftExercise.id, "up")}
-                    onRemove={() => handleRemoveExercise(draftExercise.id)}
-                    onReplace={() =>
-                      handleStartReplaceExercise(draftExercise.id)
+                    onOpenMenu={() =>
+                      setExerciseMenu({
+                        exerciseId: draftExercise.id,
+                        open: true,
+                      })
+                    }
+                    onOpenSetMenu={(setId) =>
+                      setSetMenu({
+                        exerciseId: draftExercise.id,
+                        open: true,
+                        setId,
+                      })
                     }
                     onResolveCandidate={handleResolveCandidate}
-                    onShowHistory={getShowHistoryHandler(draftExercise)}
-                    onStartRestTimer={handleOpenRestTimer}
-                    onToggleExpanded={() =>
-                      handleToggleExpanded(draftExercise.id)
-                    }
                     onToggleSetCompleted={(setId) =>
                       handleToggleSetCompleted(draftExercise.id, setId)
                     }
-                    onUpdateSet={(setId, field, value) =>
-                      handleUpdateSet(draftExercise.id, setId, field, value)
+                    order={index + 1}
+                    previous={
+                      draftExercise.exerciseId
+                        ? previousByExerciseId[draftExercise.exerciseId]
+                        : undefined
                     }
                   />
                 </TrainingSessionReveal>
@@ -420,10 +576,7 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
 
           {draftNote.trim() ? (
             <button
-              onClick={(event) => {
-                event.stopPropagation();
-                setIsNotesOpen(true);
-              }}
+              onClick={() => setIsNotesOpen(true)}
               style={notePreviewStyle(theme)}
               type="button"
             >
@@ -437,9 +590,41 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
         </main>
       </SlideUpPage>
 
+      <Stepper
+        inputMode={isWeightStepper ? "decimal" : "numeric"}
+        inputPattern={
+          isWeightStepper ? DECIMAL_INPUT_PATTERN : INTEGER_INPUT_PATTERN
+        }
+        label={
+          stepperExercise
+            ? `${stepperExercise.name} · 第 ${stepperIndex + 1} 组`
+            : ""
+        }
+        onChange={(value) => {
+          if (stepper && stepperSet) {
+            handleUpdateSet(
+              stepper.exerciseId,
+              stepper.setId,
+              stepper.field,
+              value,
+            );
+          }
+        }}
+        onDone={closeStepper}
+        open={
+          props.isOpen &&
+          !isMinimized &&
+          Boolean(stepper?.open) &&
+          stepperSet !== null
+        }
+        quantity={isWeightStepper ? "重量" : "次数"}
+        step={isWeightStepper ? 2.5 : 1}
+        unit={isWeightStepper ? "kg" : "次"}
+        value={stepperSet && stepper ? stepperSet[stepper.field] : ""}
+      />
+
       <TrainingSessionMinimizedPill
         elapsedSeconds={elapsedSeconds}
-        isRunning={isRunning}
         onRestore={() => setIsMinimized(false)}
         open={props.isOpen && isMinimized}
       />
@@ -448,17 +633,126 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
         note={draftNote}
         onClose={() => setIsNotesOpen(false)}
         onSave={(nextNote) => {
+          if (nextNote !== draftNote) {
+            setIsTouched(true);
+          }
           setDraftNote(nextNote);
           setIsNotesOpen(false);
         }}
         open={props.isOpen && isNotesOpen}
       />
 
-      <TrainingSessionPopover
-        anchor={moreMenuAnchor}
-        ariaLabel="更多操作"
-        items={buildMoreMenu()}
-        onClose={() => setMoreMenuAnchor(null)}
+      <SessionMenuSheet
+        abandonLabel={abandonLabel}
+        canEditTime={!isActiveSession}
+        canMinimize={isActiveSession}
+        note={draftNote}
+        onAbandon={handleAbandon}
+        onClose={() => setIsSessionMenuOpen(false)}
+        onEditTime={() => setIsTimeEditorOpen(true)}
+        onMinimize={() => {
+          setStepper(null);
+          setIsMinimized(true);
+        }}
+        onNotes={() => setIsNotesOpen(true)}
+        onVoice={() => {
+          setDuplicateNotice(null);
+          setErrorMessage(null);
+          setAppendNotice(null);
+          setIsVoiceSheetOpen(true);
+        }}
+        open={props.isOpen && isSessionMenuOpen}
+        timeSummary={timeSummary}
+      />
+
+      <ExerciseMenuSheet
+        canMoveDown={
+          menuExerciseIndex >= 0 &&
+          menuExerciseIndex < draftExercises.length - 1
+        }
+        canMoveUp={menuExerciseIndex > 0}
+        exerciseName={menuExercise?.name ?? ""}
+        onClose={() =>
+          setExerciseMenu((currentValue) =>
+            currentValue ? { ...currentValue, open: false } : currentValue,
+          )
+        }
+        onMoveDown={() => handleMoveExercise(menuExercise?.id, "down")}
+        onMoveUp={() => handleMoveExercise(menuExercise?.id, "up")}
+        onRemove={() => {
+          if (menuExercise) {
+            handleRemoveExercise(menuExercise.id);
+          }
+        }}
+        onReplace={() => {
+          if (menuExercise) {
+            handleStartReplaceExercise(menuExercise.id);
+          }
+        }}
+        onShowHistory={
+          menuExercise ? getShowHistoryHandler(menuExercise) : undefined
+        }
+        open={
+          props.isOpen && Boolean(exerciseMenu?.open) && menuExercise !== null
+        }
+      />
+
+      <SetMenuSheet
+        canDelete={(setMenuExercise?.sets.length ?? 0) > 1}
+        onClose={closeSetMenu}
+        onCopy={() => {
+          if (setMenu) {
+            handleCopySet(setMenu.exerciseId, setMenu.setId);
+          }
+        }}
+        onDelete={() => {
+          if (setMenu) {
+            handleDeleteSet(setMenu.exerciseId, setMenu.setId);
+          }
+        }}
+        onSetEffort={(effort) => {
+          if (setMenu) {
+            handleUpdateSet(
+              setMenu.exerciseId,
+              setMenu.setId,
+              "effort",
+              effort,
+            );
+          }
+        }}
+        onToggleWarmup={() => {
+          if (setMenu && setMenuSet) {
+            handleUpdateSet(
+              setMenu.exerciseId,
+              setMenu.setId,
+              "isWarmup",
+              !setMenuSet.isWarmup,
+            );
+          }
+        }}
+        open={props.isOpen && Boolean(setMenu?.open) && setMenuSet !== null}
+        setDraft={setMenuSet}
+        title={
+          setMenuExercise
+            ? `${setMenuExercise.name} · 第 ${setMenuIndex + 1} 组`
+            : ""
+        }
+      />
+
+      <AbandonConfirmSheet
+        confirmLabel="放弃"
+        description={
+          mode === "edit_existing"
+            ? "放弃后这次的修改不会保存"
+            : "放弃后这次记的数据不会保存"
+        }
+        onClose={() => setIsAbandonConfirmOpen(false)}
+        onConfirm={() => {
+          setIsAbandonConfirmOpen(false);
+          props.onCancel();
+        }}
+        open={props.isOpen && isAbandonConfirmOpen}
+        title={mode === "edit_existing" ? "放弃这次修改？" : "放弃这次训练？"}
       />
 
       <ActionSheet
@@ -474,69 +768,7 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
         />
       </ActionSheet>
 
-      <ActionSheet
-        footer={
-          <div style={confirmActionRowStyle}>
-            <Button
-              onClick={() => setPendingExerciseRemovalId(null)}
-              type="button"
-              variant="secondary"
-            >
-              取消
-            </Button>
-            <Button
-              onClick={() => {
-                if (pendingExerciseRemovalId) {
-                  confirmRemoveExercise(pendingExerciseRemovalId);
-                }
-              }}
-              style={dangerConfirmButtonStyle(theme)}
-              type="button"
-              variant="secondary"
-            >
-              移除
-            </Button>
-          </div>
-        }
-        onClose={() => setPendingExerciseRemovalId(null)}
-        open={props.isOpen && pendingExerciseRemovalId !== null}
-        title="移除这个动作？"
-        tone="danger"
-      >
-        <p style={confirmCopyStyle(theme)}>该动作下的训练组也会一起移除。</p>
-      </ActionSheet>
-
-      <ActionSheet
-        footer={
-          <div style={confirmActionRowStyle}>
-            <Button
-              onClick={() => setPendingRestTimerRequest(null)}
-              type="button"
-              variant="secondary"
-            >
-              取消
-            </Button>
-            <Button
-              onClick={() => {
-                openRestTimerSelector(pendingRestTimerRequest?.setId);
-                setPendingRestTimerRequest(null);
-              }}
-              type="button"
-            >
-              替换
-            </Button>
-          </div>
-        }
-        onClose={() => setPendingRestTimerRequest(null)}
-        open={props.isOpen && pendingRestTimerRequest !== null}
-        title="已有休息倒计时正在进行，是否替换？"
-      >
-        <p style={confirmCopyStyle(theme)}>
-          新的倒计时会替换当前正在进行的休息。
-        </p>
-      </ActionSheet>
-
-      <TrainingTimeEditor
+      <TrainingSessionTimeEditor
         endedAt={draftEndedAt}
         onClose={() => setIsTimeEditorOpen(false)}
         onSave={(nextValue) => {
@@ -546,6 +778,7 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
           if (nextValue.startedAt) {
             setDraftPerformedAt(nextValue.startedAt);
           }
+          setIsTouched(true);
           setIsTimeEditorOpen(false);
         }}
         open={props.isOpen && isTimeEditorOpen}
@@ -565,38 +798,6 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
       ) : null}
     </>
   );
-
-  function buildMoreMenu(): PopoverMenuItem[] {
-    const items: PopoverMenuItem[] = [
-      {
-        key: "voice",
-        label: "语音追加动作",
-        onSelect: () => {
-          setDuplicateNotice(null);
-          setErrorMessage(null);
-          setAppendNotice(null);
-          setIsVoiceSheetOpen(true);
-        },
-      },
-    ];
-
-    if (!isActiveSession) {
-      items.push({
-        key: "time",
-        label: "修改训练时间",
-        onSelect: openTimeEditor,
-      });
-    }
-
-    items.push({
-      disabled: !hasExpandedExercise,
-      key: "collapse",
-      label: "全部收起",
-      onSelect: collapseExpandedExercises,
-    });
-
-    return items;
-  }
 
   function getShowHistoryHandler(
     draftExercise: DraftExercise,
@@ -626,12 +827,17 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
       isNotesOpen ||
       isVoiceSheetOpen ||
       isTimeEditorOpen ||
-      moreMenuAnchor ||
-      historyExercise ||
-      pendingExerciseRemovalId ||
-      pendingRestTimerRequest ||
-      restTimer?.status === "selecting"
+      isSessionMenuOpen ||
+      isAbandonConfirmOpen ||
+      exerciseMenu?.open ||
+      setMenu?.open ||
+      historyExercise
     ) {
+      return;
+    }
+
+    if (stepper?.open) {
+      closeStepper();
       return;
     }
 
@@ -640,19 +846,38 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
     }
   }
 
-  function handleCancel(): void {
+  /** 放弃这次训练: straight out when nothing was entered, else confirm. */
+  function handleAbandon(): void {
     if (isSubmitting) {
+      return;
+    }
+
+    if (hasUnsavedData) {
+      setIsAbandonConfirmOpen(true);
       return;
     }
 
     props.onCancel();
   }
 
-  function openTimeEditor(): void {
-    setIsTimeEditorOpen(true);
+  /** Direct edits that can be taken back get a 「撤销」 toast. */
+  function showUndo(message: string, onUndo: () => void): void {
+    showToast(message, { actionLabel: "撤销", onAction: onUndo });
   }
 
-  async function handleOpenLibrary(): Promise<void> {
+  function closeStepper(): void {
+    setStepper((currentValue) =>
+      currentValue ? { ...currentValue, open: false } : currentValue,
+    );
+  }
+
+  function closeSetMenu(): void {
+    setSetMenu((currentValue) =>
+      currentValue ? { ...currentValue, open: false } : currentValue,
+    );
+  }
+
+  function handleOpenLibrary(): void {
     setDuplicateNotice(null);
     setErrorMessage(null);
     setAppendNotice(null);
@@ -672,12 +897,54 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
     const appendedCount = result.addedCount + result.mergedCount;
 
     setDraftExercises(result.next);
+    setIsTouched(true);
     setAppendNotice(
       appendedCount > 0
         ? `已通过语音追加 ${appendedCount} 个动作到本次训练。`
         : "没有识别到可追加的动作。",
     );
     setIsVoiceSheetOpen(false);
+  }
+
+  /**
+   * Fills a new exercise from its last session once that arrives, unless the
+   * lifter already changed the exercise. No history leaves it as it is.
+   */
+  function prefillExercise(
+    draftExercise: DraftExercise,
+    plan: PlanPrefillShape | null,
+  ): void {
+    const loader = loaderRef.current;
+    const exerciseId = draftExercise.exerciseId;
+    const visit = visitRef.current;
+
+    if (!loader || !exerciseId) {
+      return;
+    }
+
+    void loader(exerciseId).then((previous) => {
+      if (visit !== visitRef.current || previous.length === 0) {
+        return;
+      }
+
+      const nextSets = plan
+        ? buildPlanDraftSets(plan, previous)
+        : buildDraftSetsFromPrevious(previous);
+
+      setDraftExercises((currentValue) =>
+        currentValue.some(
+          (item) =>
+            item.id === draftExercise.id && item.exerciseId === exerciseId,
+        )
+          ? replaceUntouchedSets(
+              currentValue,
+              draftExercise.id,
+              draftExercise.sets,
+              nextSets,
+            )
+          : currentValue,
+      );
+    });
   }
 
   function handleSelectExercise(exercise: DictionaryExercise): void {
@@ -693,6 +960,7 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
         setDuplicateNotice("这个动作已经在本次训练中，不能替换为重复动作。");
       } else {
         setDuplicateNotice(null);
+        setIsTouched(true);
         setDraftExercises((currentValue) =>
           currentValue.map((draftExercise) => {
             if (draftExercise.id !== replacingDraftExerciseId) {
@@ -714,52 +982,29 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
     } else if (draftExercises.some((item) => item.exerciseId === exercise.id)) {
       setDuplicateNotice("这个动作已经在本次训练中");
     } else {
-      const addedExercise = createDraftExercise(
-        exercise,
-        getDisplayExerciseCategoryLabel(exercise),
-      );
+      const addedExercise: DraftExercise = {
+        ...createDraftExercise(
+          exercise,
+          getDisplayExerciseCategoryLabel(exercise),
+        ),
+        sets: buildDraftSetsFromPrevious([]),
+      };
 
       setDuplicateNotice(null);
-      setDraftExercises((currentValue) =>
-        toggleExpandedExercise(
-          [...currentValue, addedExercise],
-          addedExercise.id,
+      setIsTouched(true);
+      setDraftExercises((currentValue) => [...currentValue, addedExercise]);
+      setPendingScrollExerciseId(addedExercise.id);
+      prefillExercise(addedExercise, null);
+      showUndo(`已加入${addedExercise.name}`, () =>
+        setDraftExercises(
+          (currentValue) =>
+            removeDraftExercise(currentValue, addedExercise.id).next,
         ),
       );
-      setPendingScrollExerciseId(addedExercise.id);
     }
 
     setIsLibraryOpen(false);
     setReplacingDraftExerciseId(null);
-  }
-
-  function handleToggleExpanded(exerciseId: string): void {
-    setDraftExercises((currentValue) =>
-      toggleExpandedExercise(currentValue, exerciseId),
-    );
-  }
-
-  function handleToggleSessionRunning(): void {
-    if (!isRunning && !draftStartedAt) {
-      setDraftStartedAt(new Date().toISOString());
-    }
-
-    setIsRunning(!isRunning);
-  }
-
-  function collapseExpandedExercises(): void {
-    setDraftExercises((currentValue) => {
-      return currentValue.map((draftExercise) => {
-        if (!draftExercise.isExpanded) {
-          return draftExercise;
-        }
-
-        return {
-          ...draftExercise,
-          isExpanded: false,
-        };
-      });
-    });
   }
 
   function handleStartReplaceExercise(exerciseId: string): void {
@@ -770,115 +1015,107 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
   }
 
   function handleMoveExercise(
-    exerciseId: string,
+    exerciseId: string | undefined,
     direction: "up" | "down",
   ): void {
-    setDraftExercises((currentValue) => {
-      const sourceIndex = currentValue.findIndex((draftExercise) => {
-        return draftExercise.id === exerciseId;
-      });
-
-      if (sourceIndex < 0) {
-        return currentValue;
-      }
-
-      const targetIndex =
-        direction === "up" ? sourceIndex - 1 : sourceIndex + 1;
-
-      if (targetIndex < 0 || targetIndex >= currentValue.length) {
-        return currentValue;
-      }
-
-      const nextValue = [...currentValue];
-      const [movedExercise] = nextValue.splice(sourceIndex, 1);
-
-      if (!movedExercise) {
-        return currentValue;
-      }
-
-      nextValue.splice(targetIndex, 0, movedExercise);
-      return nextValue;
-    });
-  }
-
-  function handleRemoveExercise(exerciseId: string): void {
-    const targetExercise = draftExercises.find((draftExercise) => {
-      return draftExercise.id === exerciseId;
-    });
-
-    if (!targetExercise) {
+    if (!exerciseId) {
       return;
     }
 
-    if (targetExercise.sets.length > 0) {
-      setPendingExerciseRemovalId(exerciseId);
-      return;
-    }
-
-    startRemoveExercise(exerciseId);
-  }
-
-  function confirmRemoveExercise(exerciseId: string): void {
-    setPendingExerciseRemovalId(null);
-    startRemoveExercise(exerciseId);
-  }
-
-  /** Collapses the card away first; {@link finishRemoveExercise} drops it. */
-  function startRemoveExercise(exerciseId: string): void {
-    setLeavingExerciseIds((currentValue) =>
-      currentValue.includes(exerciseId)
-        ? currentValue
-        : [...currentValue, exerciseId],
+    setIsTouched(true);
+    setDraftExercises((currentValue) =>
+      moveDraftExercise(currentValue, exerciseId, direction),
     );
   }
 
-  function finishRemoveExercise(exerciseId: string): void {
-    setDraftExercises((currentValue) => {
-      return currentValue.filter(
-        (draftExercise) => draftExercise.id !== exerciseId,
-      );
-    });
-    setLeavingExerciseIds((currentValue) =>
-      currentValue.filter((id) => id !== exerciseId),
+  /** 删掉这个动作: gone at once, 「撤销」 puts it back where it was. */
+  function handleRemoveExercise(exerciseId: string): void {
+    const { removed } = removeDraftExercise(draftExercises, exerciseId);
+
+    if (!removed) {
+      return;
+    }
+
+    setIsTouched(true);
+    setDraftExercises(
+      (currentValue) => removeDraftExercise(currentValue, exerciseId).next,
+    );
+
+    if (stepper?.exerciseId === exerciseId) {
+      setStepper(null);
+    }
+
+    showUndo(`已删掉${removed.exercise.name}`, () =>
+      setDraftExercises((currentValue) =>
+        restoreDraftExercise(currentValue, removed),
+      ),
     );
   }
 
   function handleAddSet(exerciseId: string): void {
+    setIsTouched(true);
     setDraftExercises((currentValue) => addDraftSet(currentValue, exerciseId));
   }
 
   function handleCopySet(exerciseId: string, setId: string): void {
+    setIsTouched(true);
     setDraftExercises((currentValue) =>
       copyDraftSet(currentValue, exerciseId, setId),
     );
   }
 
-  function handleClearSet(exerciseId: string, setId: string): void {
-    setDraftExercises((currentValue) =>
-      clearDraftSetValues(currentValue, exerciseId, setId),
-    );
-  }
-
+  /** Swipe 删除 / 删除这一组: gone at once, 「撤销」 puts it back as it was. */
   function handleDeleteSet(exerciseId: string, setId: string): void {
+    const removed = locateDraftSet(draftExercises, exerciseId, setId);
+    const owner = draftExercises.find((item) => item.id === exerciseId);
+
+    if (!removed || !owner || owner.sets.length <= 1) {
+      return;
+    }
+
+    setIsTouched(true);
     setDraftExercises((currentValue) =>
       deleteDraftSet(currentValue, exerciseId, setId),
     );
+
+    if (stepper?.setId === setId) {
+      setStepper(null);
+    }
+
+    showUndo(`已删除第 ${removed.index + 1} 组`, () =>
+      setDraftExercises((currentValue) =>
+        restoreDraftSet(currentValue, removed),
+      ),
+    );
   }
 
+  /**
+   * Updates one field of a set. A new weight or rep count also flows into
+   * the later sets of the exercise that are not done yet.
+   */
   function handleUpdateSet<TField extends keyof DraftSet>(
     exerciseId: string,
     setId: string,
     field: TField,
     value: DraftSet[TField],
   ): void {
+    const followField: SetValueField | null = isSetValueField(field)
+      ? field
+      : null;
+    const follow = (draft: DraftExercise[]) =>
+      followField
+        ? followSetValue(draft, exerciseId, setId, followField, String(value))
+        : draft;
+
+    setIsTouched(true);
     setDraftExercises((currentValue) =>
-      updateDraftSet(currentValue, exerciseId, setId, field, value),
+      follow(updateDraftSet(currentValue, exerciseId, setId, field, value)),
     );
   }
 
   /**
-   * Ticks or un-ticks a set. In a live session a successful tick also
-   * prefills the next set and starts the rest countdown (训记 behavior).
+   * Ticks or un-ticks a set. In a live session a tick starts the rest
+   * countdown; nothing is appended after the last set.
    */
   function handleToggleSetCompleted(exerciseId: string, setId: string): void {
     const exercise = draftExercises.find((item) => item.id === exerciseId);
@@ -890,119 +1127,23 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
       isDraftSetValid(setDraft, exercise),
     );
 
-    setDraftExercises((currentValue) => {
-      const toggled = toggleDraftSetCompleted(currentValue, exerciseId, setId);
-
-      return isActiveSession
-        ? appendNextSetAfterCompletion(currentValue, toggled, exerciseId, setId)
-        : toggled;
-    });
-
-    if (willComplete && isActiveSession) {
-      startRestCountdown(setId, restPresetSeconds);
-    }
-  }
-
-  function getLastCompletedSetId(): string | undefined {
-    const completedSets = draftExercises.flatMap((draftExercise) =>
-      draftExercise.sets.filter((setDraft) => setDraft.completed),
+    setIsTouched(true);
+    setDraftExercises((currentValue) =>
+      toggleDraftSetCompleted(currentValue, exerciseId, setId),
     );
 
-    return completedSets.at(-1)?.id;
-  }
-
-  function handleOpenRestTimer(setId: string | undefined): void {
-    if (
-      restTimer &&
-      (restTimer.status === "running" ||
-        restTimer.status === "paused" ||
-        restTimer.status === "selecting") &&
-      (restTimer.remainingSeconds > 0 || restTimer.status === "selecting")
-    ) {
-      setPendingRestTimerRequest({ setId });
+    if (!isActiveSession) {
       return;
     }
 
-    openRestTimerSelector(setId);
-  }
+    if (willComplete) {
+      const now = Date.now();
 
-  function openRestTimerSelector(setId: string | undefined): void {
-    setRestTimer({
-      isRunning: false,
-      remainingSeconds: 0,
-      sourceSetId: setId,
-      status: "selecting",
-      totalSeconds: 0,
-    });
-  }
-
-  function handleConfirmRestTimerDuration(seconds: number): void {
-    const safeSeconds = Math.max(1, Math.floor(seconds));
-
-    setRestPresetSeconds(safeSeconds);
-    startRestCountdown(restTimer?.sourceSetId, safeSeconds);
-  }
-
-  /** Runs the countdown and records it against the set it follows, if any. */
-  function startRestCountdown(
-    sourceSetId: string | undefined,
-    seconds: number,
-  ): void {
-    if (sourceSetId) {
-      setDraftExercises((currentValue) => {
-        const next = completeDraftSetWithRest(
-          currentValue,
-          sourceSetId,
-          seconds,
-        );
-        const exerciseId = currentValue.find((draftExercise) =>
-          draftExercise.sets.some((setDraft) => setDraft.id === sourceSetId),
-        )?.id;
-
-        return isActiveSession && exerciseId
-          ? appendNextSetAfterCompletion(
-              currentValue,
-              next,
-              exerciseId,
-              sourceSetId,
-            )
-          : next;
-      });
+      setNowMs(now);
+      setRest(startRest(setId, now));
+    } else if (rest?.sourceSetId === setId) {
+      setRest(null);
     }
-
-    setRestTimer({
-      isRunning: true,
-      remainingSeconds: seconds,
-      sourceSetId,
-      status: "running",
-      totalSeconds: seconds,
-    });
-  }
-
-  function handleToggleRestTimerRunning(): void {
-    setRestTimer((currentValue) => {
-      if (
-        !currentValue ||
-        currentValue.status === "finished" ||
-        currentValue.status === "selecting"
-      ) {
-        return currentValue;
-      }
-
-      if (currentValue.status === "paused") {
-        return {
-          ...currentValue,
-          isRunning: true,
-          status: "running",
-        };
-      }
-
-      return {
-        ...currentValue,
-        isRunning: false,
-        status: "paused",
-      };
-    });
   }
 
   async function handleComplete(): Promise<void> {
@@ -1080,6 +1221,7 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
     }
 
     setDuplicateNotice(null);
+    setIsTouched(true);
     setDraftExercises((currentValue) =>
       currentValue.map((draftExercise) => {
         if (draftExercise.id !== targetExercise.id) {
@@ -1102,6 +1244,7 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
   function resetComposerState(): void {
     setDraftExercises([]);
     setAppendNotice(null);
+    setPlanNotice(null);
     setIsVoiceSheetOpen(false);
     setDuplicateNotice(null);
     setDraftDurationMin(null);
@@ -1109,157 +1252,28 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
     setDraftNote("");
     setDraftPerformedAt(null);
     setDraftStartedAt(null);
-    setElapsedSeconds(0);
     setErrorMessage(null);
     setHistoryExercise(null);
     setIsLibraryOpen(false);
     setIsMinimized(false);
     setIsNotesOpen(false);
     setIsSaved(false);
-    setIsRunning(false);
     setIsTimeEditorOpen(false);
-    setLeavingExerciseIds([]);
-    setMoreMenuAnchor(null);
-    setPendingExerciseRemovalId(null);
-    setPendingRestTimerRequest(null);
+    setIsSessionMenuOpen(false);
+    setIsAbandonConfirmOpen(false);
+    setIsTouched(false);
+    setExerciseMenu(null);
+    setSetMenu(null);
+    setStepper(null);
+    setRest(null);
+    setPreviousByExerciseId({});
     setPendingScrollExerciseId(null);
     setReplacingDraftExerciseId(null);
-    setRestTimer(null);
   }
 }
 
-function TrainingTimeEditor(props: {
-  endedAt: string | null;
-  onClose: () => void;
-  onSave: (value: {
-    durationMin: number | null;
-    endedAt: string | null;
-    startedAt: string | null;
-  }) => void;
-  open: boolean;
-  performedAt: string | null;
-  startedAt: string | null;
-}) {
-  const { theme } = useTheme();
-  const [startValue, setStartValue] = useState(
-    formatDateTimeLocalValue(props.startedAt ?? props.performedAt),
-  );
-  const [endValue, setEndValue] = useState(
-    formatDateTimeLocalValue(props.endedAt),
-  );
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [wasOpen, setWasOpen] = useState(props.open);
-  const durationMin = getDurationMinutesFromLocalValues(startValue, endValue);
-
-  // Each visit starts from the draft's current times.
-  if (props.open !== wasOpen) {
-    setWasOpen(props.open);
-    if (props.open) {
-      setStartValue(
-        formatDateTimeLocalValue(props.startedAt ?? props.performedAt),
-      );
-      setEndValue(formatDateTimeLocalValue(props.endedAt));
-      setErrorMessage(null);
-    }
-  }
-
-  return (
-    <ActionSheet
-      description={formatTrainingTimeSummary({
-        durationMin,
-        endedAt: parseDateTimeLocalValue(endValue),
-        performedAt: props.performedAt,
-        startedAt: parseDateTimeLocalValue(startValue),
-      })}
-      footer={
-        <div style={confirmActionRowStyle}>
-          <Button onClick={props.onClose} type="button" variant="secondary">
-            取消
-          </Button>
-          <Button onClick={handleSave} type="button">
-            保存时间
-          </Button>
-        </div>
-      }
-      onClose={props.onClose}
-      open={props.open}
-      title="训练时间"
-    >
-      <label style={timeEditorLabelStyle(theme)}>
-        开始时间
-        <input
-          onChange={(event) => {
-            setStartValue(event.target.value);
-            setErrorMessage(null);
-          }}
-          style={timeEditorInputStyle(theme)}
-          type="datetime-local"
-          value={startValue}
-        />
-      </label>
-
-      <label style={timeEditorLabelStyle(theme)}>
-        结束时间
-        <input
-          onChange={(event) => {
-            setEndValue(event.target.value);
-            setErrorMessage(null);
-          }}
-          style={timeEditorInputStyle(theme)}
-          type="datetime-local"
-          value={endValue}
-        />
-      </label>
-
-      <p style={timeEditorSummaryStyle(theme)}>
-        {durationMin === null
-          ? "训练时长：未设置"
-          : `训练时长：${durationMin} 分钟`}
-      </p>
-
-      {errorMessage ? (
-        <p style={timeEditorErrorStyle(theme)}>{errorMessage}</p>
-      ) : null}
-    </ActionSheet>
-  );
-
-  function handleSave(): void {
-    if (!startValue && !endValue) {
-      props.onSave({
-        durationMin: null,
-        endedAt: null,
-        startedAt: null,
-      });
-      return;
-    }
-
-    if (!startValue || !endValue) {
-      setErrorMessage("请同时填写开始和结束时间。");
-      return;
-    }
-
-    const startedAt = parseDateTimeLocalValue(startValue);
-    const endedAt = parseDateTimeLocalValue(endValue);
-
-    if (!startedAt || !endedAt) {
-      setErrorMessage("请填写有效的训练时间。");
-      return;
-    }
-
-    const startedAtMs = new Date(startedAt).getTime();
-    const endedAtMs = new Date(endedAt).getTime();
-
-    if (startedAtMs >= endedAtMs) {
-      setErrorMessage("结束时间必须晚于开始时间。");
-      return;
-    }
-
-    props.onSave({
-      durationMin: Math.max(1, Math.round((endedAtMs - startedAtMs) / 60000)),
-      endedAt,
-      startedAt,
-    });
-  }
+function isSetValueField(field: keyof DraftSet): field is SetValueField {
+  return field === "weightKg" || field === "reps";
 }
 
 function getReadableErrorMessage(error: unknown): string {
@@ -1288,7 +1302,7 @@ function translateErrorMessage(message: string): string {
 
 const bodyStyle: React.CSSProperties = {
   minHeight: "100%",
-  padding: "14px 12px 24px",
+  padding: "12px 12px 24px",
 };
 
 function notePreviewStyle(
@@ -1315,8 +1329,8 @@ function notePreviewHeadStyle(
     alignItems: "center",
     color: theme.colors.ink2,
     display: "flex",
-    fontSize: 12,
-    fontWeight: 700,
+    ...TYPE.small,
+    fontWeight: 600,
     gap: 6,
   };
 }
@@ -1327,83 +1341,10 @@ function notePreviewTextStyle(
   return {
     color: theme.colors.ink,
     display: "-webkit-box",
-    fontSize: 14,
-    lineHeight: 1.6,
+    ...TYPE.body,
     overflow: "hidden",
     WebkitBoxOrient: "vertical",
     WebkitLineClamp: 3,
     whiteSpace: "pre-wrap",
-  };
-}
-
-function timeEditorLabelStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    color: theme.colors.ink2,
-    display: "grid",
-    fontSize: 12,
-    fontWeight: 700,
-    gap: 8,
-  };
-}
-
-function timeEditorInputStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    backgroundColor: theme.colors.sunk,
-    border: `1px solid ${theme.colors.line}`,
-    borderRadius: theme.radius.control,
-    color: theme.colors.ink,
-    padding: "10px 12px",
-  };
-}
-
-function timeEditorSummaryStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    color: theme.colors.ink2,
-    fontSize: 12,
-    lineHeight: 1.6,
-    margin: "4px 0 0",
-  };
-}
-
-function timeEditorErrorStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    color: theme.colors.danger,
-    fontSize: 12,
-    lineHeight: 1.6,
-    margin: 0,
-  };
-}
-
-function confirmCopyStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    color: theme.colors.ink2,
-    fontSize: 13,
-    lineHeight: 1.6,
-    margin: 0,
-  };
-}
-
-const confirmActionRowStyle: React.CSSProperties = {
-  display: "grid",
-  gap: 10,
-  gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-};
-
-function dangerConfirmButtonStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    borderColor: theme.colors.danger,
-    color: theme.colors.danger,
   };
 }

@@ -24,6 +24,12 @@ export interface ToastContextValue {
    * toast stays 5s and the action runs once, immediately, then dismisses it.
    */
   showToast: (message: string, options?: ToastOptions | undefined) => void;
+  /**
+   * A page that covers the tab bar with its own bottom bar reports where the
+   * toast should sit instead (px from the viewport bottom); null puts it
+   * back above the tab bar.
+   */
+  setBottomOffset: (offset: number | null) => void;
 }
 
 const ToastContext = createContext<ToastContextValue | null>(null);
@@ -52,6 +58,7 @@ export function ToastProvider(props: ToastProviderProps) {
   const { theme } = useTheme();
   const [toast, setToast] = useState<ToastState | null>(null);
   const [open, setOpen] = useState(false);
+  const [bottomOffset, setBottomOffset] = useState<number | null>(null);
   const timerRef = useRef<number | null>(null);
   const presence = usePresence(open);
 
@@ -87,7 +94,7 @@ export function ToastProvider(props: ToastProviderProps) {
   }, [clearTimer, toast]);
 
   return (
-    <ToastContext value={{ showToast }}>
+    <ToastContext value={{ setBottomOffset, showToast }}>
       {props.children}
       {toast === null || !presence.isMounted
         ? null
@@ -99,7 +106,10 @@ export function ToastProvider(props: ToastProviderProps) {
                 alignItems: "center",
                 backgroundColor: theme.colors.float,
                 borderRadius: theme.radius.card,
-                bottom: "calc(84px + env(safe-area-inset-bottom, 0px) + 12px)",
+                bottom:
+                  bottomOffset !== null
+                    ? `${bottomOffset}px`
+                    : "calc(84px + env(safe-area-inset-bottom, 0px) + 12px)",
                 boxShadow: theme.shadows.float,
                 color: theme.colors.onFloat,
                 display: "flex",
@@ -114,8 +124,10 @@ export function ToastProvider(props: ToastProviderProps) {
                   ? "translate(-50%, 0)"
                   : "translate(-50%, 24px)",
                 transition: presenceTransition(presence),
-                // Above the bottom bar, below the action sheets.
-                zIndex: 400,
+                // Above the bottom bar and the slide-up pages (1000, the
+                // training page's notes page 1100), so their 撤销 shows;
+                // below the action sheets.
+                zIndex: 1500,
                 ...TYPE.body,
               }}
             >

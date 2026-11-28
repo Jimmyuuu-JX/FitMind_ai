@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 
 import type { WorkoutSummaryDto } from "../../../../shared/src/training";
+import type { PlannedWorkoutExercise } from "../assistant/planned-workout-api";
 import type { UseCurrentPlanResult } from "../assistant/use-current-plan";
 import type { ExercisePickerProps } from "./ExercisePicker";
 import type { TrainingSessionInitialDraft } from "./training-session-draft";
@@ -19,6 +20,7 @@ import {
   buildStartPreview,
   buildTodayStatus,
   buildWeek,
+  getPlanStartExercises,
 } from "./today-model";
 import { TrainingPlanCard } from "./TrainingPlanCard";
 import { TrainingSessionComposer } from "./TrainingSessionComposer";
@@ -63,6 +65,9 @@ export function TrainingView(props: TrainingViewProps) {
     useState<ComposerMode>("create_active");
   const [pendingInitialDraft, setPendingInitialDraft] =
     useState<TrainingSessionInitialDraft | null>(null);
+  const [pendingPlanExercises, setPendingPlanExercises] = useState<
+    PlannedWorkoutExercise[] | null
+  >(null);
   const exercises = props.exercisePickerProps.exercises;
   const exerciseNames = useMemo(
     () =>
@@ -177,6 +182,7 @@ export function TrainingView(props: TrainingViewProps) {
           await props.onWorkoutCreated?.();
           closeComposer();
         }}
+        planExercises={pendingPlanExercises}
         token={props.token}
       />
     </section>
@@ -188,6 +194,15 @@ export function TrainingView(props: TrainingViewProps) {
    * a new record; the past session is never edited.
    */
   function startFromSuggestion(): void {
+    if (source?.kind === "plan") {
+      openComposer(
+        "create_active",
+        null,
+        getPlanStartExercises(props.currentPlan.plan, new Date()),
+      );
+      return;
+    }
+
     const copyFrom =
       preview && source?.kind === "history" && detail?.id === source.workoutId
         ? detail
@@ -204,15 +219,18 @@ export function TrainingView(props: TrainingViewProps) {
   function openComposer(
     mode: ComposerMode,
     draft: TrainingSessionInitialDraft | null,
+    planExercises: PlannedWorkoutExercise[] | null = null,
   ): void {
     setComposerMode(mode);
     setPendingInitialDraft(draft);
+    setPendingPlanExercises(planExercises);
     setIsComposerOpen(true);
   }
 
   function closeComposer(): void {
     setIsComposerOpen(false);
     setPendingInitialDraft(null);
+    setPendingPlanExercises(null);
     setComposerMode("create_active");
   }
 }

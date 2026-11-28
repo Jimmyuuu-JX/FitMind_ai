@@ -1,441 +1,147 @@
 import { createPortal } from "react-dom";
 
+import { Button } from "../../components/Button";
+import { Icon } from "../../components/Icon";
 import {
   MOTION,
   presenceTransition,
   usePresence,
 } from "../../components/motion";
 import { useTheme } from "../../theme/ThemeContext";
-import { SessionIcon, type SessionIconName } from "./TrainingSessionIcons";
-import { TrainingSessionTimer } from "./TrainingSessionTimer";
-import {
-  formatElapsedTime,
-  formatProgressAmount,
-  type SessionProgress,
-} from "./training-session-progress";
+import { NUMERIC, TYPE } from "../../theme/tokens";
+import { SessionIcon } from "./TrainingSessionIcons";
+import { formatSessionClock } from "./training-session-progress";
 
 /* ------------------------------------------------------------------ header */
 
 export interface TrainingSessionHeaderProps {
   canComplete: boolean;
-  /** Past session length, shown instead of the live clock. */
-  durationMin: number | null;
-  elapsedSeconds: number;
-  isActiveSession: boolean;
-  isRunning: boolean;
+  completedSets: number;
   isSubmitting: boolean;
-  onCancel: () => void;
   onComplete: () => void;
-  onEditTime: () => void;
-  onToggleRunning: () => void;
-  progress: SessionProgress;
-  timeSummary: string;
+  onOpenMenu: () => void;
+  /** Time part of the second line: the live clock or the session length. */
+  timeText: string;
+  /** Accessible name of the time part (a live clock is a timer). */
+  timeLabel: string;
+  isLiveClock: boolean;
+  title: string;
+  totalSets: number;
 }
 
 /**
- * Session page header (训记): the big clock with play/pause on the left, the
- * 取消 / 完成 pills on the right, then a title row (live status, or the
- * editable training time for a past session) beside done/total progress.
+ * Session top bar (docs/UI_SPEC.md 4.2.2): 「⋯」 on the left, the title and
+ * 「12:08 · 3/9 组」 in the middle, 「完成」 on the right, then the 3px progress
+ * line (done sets / all sets).
  *
- * @param props - Clock, progress and header actions
- * @returns Page header
+ * @param props - Title, time, progress and the two actions
+ * @returns Top bar with progress line
  */
 export function TrainingSessionHeader(props: TrainingSessionHeaderProps) {
   const { theme } = useTheme();
-  const { progress } = props;
+  const { colors } = theme;
+  const ratio = props.totalSets > 0 ? props.completedSets / props.totalSets : 0;
 
   return (
-    <header style={headerStyle(theme)}>
-      <div style={topRowStyle}>
-        {props.isActiveSession ? (
-          <TrainingSessionTimer
-            elapsedSeconds={props.elapsedSeconds}
-            isRunning={props.isRunning}
-            onToggleRunning={props.onToggleRunning}
-          />
-        ) : (
-          <span style={durationStyle(theme, props.durationMin === null)}>
-            {props.durationMin === null
-              ? "未记录时长"
-              : formatElapsedTime(props.durationMin * 60)}
-          </span>
-        )}
+    <header style={{ backgroundColor: colors.bg }}>
+      <div
+        style={{
+          alignItems: "center",
+          display: "flex",
+          gap: 12,
+          padding: "max(8px, env(safe-area-inset-top, 8px)) 12px 8px",
+        }}
+      >
+        <button
+          aria-label="这次训练的操作"
+          onClick={props.onOpenMenu}
+          style={{
+            alignItems: "center",
+            backgroundColor: colors.sunk,
+            border: "none",
+            borderRadius: theme.radius.control,
+            color: colors.ink,
+            cursor: "pointer",
+            display: "flex",
+            flex: "0 0 auto",
+            height: 44,
+            justifyContent: "center",
+            padding: 0,
+            width: 44,
+          }}
+          type="button"
+        >
+          <Icon name="more" size={22} />
+        </button>
 
-        <div style={actionGroupStyle}>
-          <button
-            disabled={props.isSubmitting}
-            onClick={props.onCancel}
-            style={cancelPillStyle(theme)}
-            type="button"
+        <div style={{ display: "grid", flex: "1 1 auto", minWidth: 0 }}>
+          <strong
+            style={{
+              color: colors.ink,
+              ...TYPE.heading,
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+            }}
           >
-            取消
-          </button>
-          <button
-            disabled={!props.canComplete || props.isSubmitting}
-            onClick={props.onComplete}
-            style={completePillStyle(theme)}
-            type="button"
-          >
-            {props.isSubmitting ? "保存中..." : "完成"}
-          </button>
+            {props.title}
+          </strong>
+          <span style={{ color: colors.ink3, ...TYPE.caption, ...NUMERIC }}>
+            <span
+              aria-label={props.timeLabel}
+              role={props.isLiveClock ? "timer" : undefined}
+            >
+              {props.timeText}
+            </span>
+            {` · ${props.completedSets}/${props.totalSets} 组`}
+          </span>
         </div>
+
+        <Button
+          disabled={!props.canComplete || props.isSubmitting}
+          onClick={props.onComplete}
+          style={{ flex: "0 0 auto", minWidth: 64, padding: "0 12px" }}
+          type="button"
+        >
+          {props.isSubmitting ? "保存中…" : "完成"}
+        </Button>
       </div>
 
-      <div style={titleRowStyle}>
-        {props.isActiveSession ? (
-          <span style={statusStyle(theme)}>
-            <span style={statusDotStyle(theme, props.isRunning)} />
-            {props.isRunning ? "训练进行中" : "等待开始"}
-          </span>
-        ) : (
-          <button
-            aria-label={`训练时间 ${props.timeSummary}`}
-            onClick={props.onEditTime}
-            style={timeButtonStyle(theme)}
-            type="button"
-          >
-            <SessionIcon name="pencil" size={18} />
-            <span style={timeTextStyle}>{props.timeSummary}</span>
-          </button>
-        )}
-
-        <div style={progressStyle(theme)}>
-          <span>
-            <strong style={progressValueStyle(theme)}>
-              {progress.completedSets}
-            </strong>
-            /{progress.totalSets} 组 ·{" "}
-            <strong style={progressValueStyle(theme)}>
-              {progress.completedExercises}
-            </strong>
-            /{progress.totalExercises} 动作
-          </span>
-          <span>
-            <strong style={progressValueStyle(theme)}>
-              {formatProgressAmount(progress.completedVolumeKg)}
-            </strong>
-            /{formatProgressAmount(progress.totalVolumeKg)} 容量
-          </span>
-        </div>
+      <div
+        aria-label={`已完成 ${props.completedSets}/${props.totalSets} 组`}
+        aria-valuemax={props.totalSets}
+        aria-valuemin={0}
+        aria-valuenow={props.completedSets}
+        role="progressbar"
+        style={{ backgroundColor: colors.line, height: 3 }}
+      >
+        <div
+          style={{
+            backgroundColor: colors.primary,
+            height: "100%",
+            transition: `width ${MOTION.quickMs}ms ${MOTION.standard}`,
+            width: `${ratio * 100}%`,
+          }}
+        />
       </div>
     </header>
   );
-}
-
-function headerStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    background: theme.colors.bg,
-    borderBottom: `1px solid ${theme.colors.line}`,
-    display: "grid",
-    gap: 14,
-    padding: "max(14px, env(safe-area-inset-top, 14px)) 16px 14px",
-  };
-}
-
-const topRowStyle: React.CSSProperties = {
-  alignItems: "center",
-  display: "flex",
-  gap: 8,
-  justifyContent: "space-between",
-  minWidth: 0,
-};
-
-function durationStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-  isUnset: boolean,
-): React.CSSProperties {
-  return {
-    color: isUnset ? theme.colors.ink3 : theme.colors.ink,
-    fontSize: isUnset ? 26 : 38,
-    fontVariantNumeric: "tabular-nums",
-    fontWeight: 800,
-    letterSpacing: "-0.02em",
-    lineHeight: 1,
-    whiteSpace: "nowrap",
-  };
-}
-
-const actionGroupStyle: React.CSSProperties = {
-  alignItems: "center",
-  display: "flex",
-  flex: "0 0 auto",
-  gap: 8,
-};
-
-function cancelPillStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    background: theme.colors.sunk,
-    border: "none",
-    borderRadius: 999,
-    color: theme.colors.ink2,
-    cursor: "pointer",
-    fontSize: 14,
-    fontWeight: 700,
-    height: 38,
-    padding: "0 14px",
-  };
-}
-
-function completePillStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    background: theme.colors.primary,
-    border: "none",
-    borderRadius: 999,
-    color: theme.colors.onPrimary,
-    cursor: "pointer",
-    fontSize: 15,
-    fontWeight: 800,
-    height: 38,
-    padding: "0 20px",
-  };
-}
-
-const titleRowStyle: React.CSSProperties = {
-  alignItems: "center",
-  display: "flex",
-  gap: 12,
-  justifyContent: "space-between",
-  minWidth: 0,
-};
-
-function statusStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    alignItems: "center",
-    color: theme.colors.ink,
-    display: "flex",
-    fontSize: 17,
-    fontWeight: 600,
-    gap: 8,
-    minWidth: 0,
-  };
-}
-
-function statusDotStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-  isRunning: boolean,
-): React.CSSProperties {
-  return {
-    animation: isRunning ? "fmpulse 1.6s ease-in-out infinite" : "none",
-    background: isRunning ? theme.colors.primary : theme.colors.ink3,
-    borderRadius: 999,
-    height: 8,
-    transition: `background ${MOTION.quickMs}ms ${MOTION.standard}`,
-    width: 8,
-  };
-}
-
-function timeButtonStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    alignItems: "center",
-    background: "transparent",
-    border: "none",
-    color: theme.colors.ink,
-    cursor: "pointer",
-    display: "flex",
-    fontSize: 16,
-    fontWeight: 600,
-    gap: 8,
-    minWidth: 0,
-    padding: 0,
-    textAlign: "left",
-  };
-}
-
-const timeTextStyle: React.CSSProperties = {
-  minWidth: 0,
-  overflowWrap: "anywhere",
-};
-
-function progressStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    color: theme.colors.ink2,
-    display: "grid",
-    flex: "0 0 auto",
-    fontSize: 12,
-    fontVariantNumeric: "tabular-nums",
-    gap: 2,
-    justifyItems: "end",
-    lineHeight: 1.35,
-    textAlign: "right",
-  };
-}
-
-function progressValueStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    color: theme.colors.ink,
-    fontWeight: 700,
-  };
-}
-
-/* ----------------------------------------------------------------- toolbar */
-
-export interface ToolbarAction {
-  icon: SessionIconName;
-  /** Shows a small accent dot (e.g. notes already written). */
-  isMarked?: boolean | undefined;
-  key: string;
-  label: string;
-  onClick: (trigger: HTMLButtonElement) => void;
-}
-
-export interface TrainingSessionToolbarProps {
-  /** Left of the center 加动作 button. */
-  leading: ToolbarAction[];
-  onAdd: () => void;
-  /** Right of the center 加动作 button. */
-  trailing: ToolbarAction[];
-}
-
-/**
- * Bottom toolbar (训记): side actions around a raised accent 加动作 button.
- *
- * @param props - Actions either side of the center button
- * @returns Toolbar
- */
-export function TrainingSessionToolbar(props: TrainingSessionToolbarProps) {
-  const { theme } = useTheme();
-  const columns = props.leading.length + props.trailing.length + 1;
-
-  return (
-    <nav aria-label="训练操作" style={toolbarStyle(theme, columns)}>
-      {props.leading.map((action) => (
-        <ToolbarButton action={action} key={action.key} />
-      ))}
-      <button
-        onClick={props.onAdd}
-        style={toolbarButtonStyle(theme)}
-        type="button"
-      >
-        <span style={addCircleStyle(theme)}>
-          <SessionIcon name="plus" size={22} />
-        </span>
-        <span>加动作</span>
-      </button>
-      {props.trailing.map((action) => (
-        <ToolbarButton action={action} key={action.key} />
-      ))}
-    </nav>
-  );
-}
-
-function ToolbarButton(props: { action: ToolbarAction }) {
-  const { theme } = useTheme();
-
-  return (
-    <button
-      onClick={(event) => props.action.onClick(event.currentTarget)}
-      style={toolbarButtonStyle(theme)}
-      type="button"
-    >
-      <span style={toolbarIconStyle}>
-        <SessionIcon name={props.action.icon} size={24} />
-        {props.action.isMarked ? (
-          <span aria-hidden="true" style={markStyle(theme)} />
-        ) : null}
-      </span>
-      <span>{props.action.label}</span>
-    </button>
-  );
-}
-
-function toolbarStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-  columns: number,
-): React.CSSProperties {
-  return {
-    background: theme.colors.bg,
-    borderTop: `1px solid ${theme.colors.line}`,
-    display: "grid",
-    gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-    padding: "8px 8px calc(8px + env(safe-area-inset-bottom, 0px))",
-  };
-}
-
-function toolbarButtonStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    alignItems: "center",
-    background: "transparent",
-    border: "none",
-    color: theme.colors.ink2,
-    cursor: "pointer",
-    display: "grid",
-    fontSize: 11,
-    fontWeight: 600,
-    gap: 4,
-    justifyItems: "center",
-    minHeight: 52,
-    padding: "2px 0",
-  };
-}
-
-const toolbarIconStyle: React.CSSProperties = {
-  alignItems: "center",
-  display: "flex",
-  height: 30,
-  justifyContent: "center",
-  position: "relative",
-};
-
-function markStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    background: theme.colors.primary,
-    borderRadius: 999,
-    height: 7,
-    position: "absolute",
-    right: -4,
-    top: 2,
-    width: 7,
-  };
-}
-
-function addCircleStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    alignItems: "center",
-    background: theme.colors.primary,
-    borderRadius: 999,
-    color: theme.colors.onPrimary,
-    display: "flex",
-    height: 34,
-    justifyContent: "center",
-    width: 34,
-  };
 }
 
 /* ---------------------------------------------------------- minimized pill */
 
 export interface TrainingSessionMinimizedPillProps {
   elapsedSeconds: number;
-  isRunning: boolean;
   onRestore: () => void;
   open: boolean;
 }
 
 /**
- * While the live session is minimized, a floating capsule above the tab bar
- * keeps the clock visible and brings the session back on tap.
+ * While the live session is minimized, a floating 「12:08 继续训练」 button
+ * above the tab bar keeps the clock visible and brings the session back.
  *
  * @param props - Clock, visibility and restore handler
- * @returns Portal-mounted capsule, or null when hidden
+ * @returns Portal-mounted button, or null when hidden
  */
 export function TrainingSessionMinimizedPill(
   props: TrainingSessionMinimizedPillProps,
@@ -447,37 +153,38 @@ export function TrainingSessionMinimizedPill(
     return null;
   }
 
+  const clock = formatSessionClock(props.elapsedSeconds);
+
   return createPortal(
     <button
-      aria-label={`返回训练 ${formatElapsedTime(props.elapsedSeconds)}`}
+      aria-label={`${clock} 继续训练`}
       onClick={props.onRestore}
       style={{
         alignItems: "center",
-        background: theme.colors.primary,
+        backgroundColor: theme.colors.float,
         border: "none",
-        borderRadius: 999,
-        bottom: "calc(max(10px, env(safe-area-inset-bottom, 0px)) + 74px)",
+        borderRadius: theme.radius.full,
+        bottom: "calc(84px + env(safe-area-inset-bottom, 0px) + 12px)",
         boxShadow: theme.shadows.float,
-        color: theme.colors.onPrimary,
+        color: theme.colors.onFloat,
         cursor: "pointer",
         display: "flex",
-        fontSize: 14,
-        fontWeight: 800,
+        ...TYPE.body,
+        fontWeight: 600,
         gap: 8,
         left: "50%",
+        minHeight: 44,
         opacity: presence.isVisible ? 1 : 0,
-        padding: "10px 18px",
+        padding: "0 18px",
         position: "fixed",
-        transform: `translate(-50%, ${presence.isVisible ? "0" : "24px"}) scale(${presence.isVisible ? 1 : 0.9})`,
-        transition: presenceTransition(presence, ["transform", "opacity"]),
+        transform: `translate(-50%, ${presence.isVisible ? "0" : "24px"})`,
+        transition: presenceTransition(presence),
         zIndex: 350,
       }}
       type="button"
     >
-      <SessionIcon name={props.isRunning ? "timer" : "pause"} size={16} />
-      <span style={{ fontVariantNumeric: "tabular-nums" }}>
-        {formatElapsedTime(props.elapsedSeconds)}
-      </span>
+      <SessionIcon name="timer" size={16} />
+      <span style={NUMERIC}>{clock}</span>
       <span>继续训练</span>
     </button>,
     document.body,

@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { createPortal } from "react-dom";
 
 import { useTheme } from "../theme/ThemeContext";
@@ -28,6 +29,7 @@ type ThemeValue = ReturnType<typeof useTheme>["theme"];
  */
 export function ActionSheet(props: ActionSheetProps) {
   const { theme } = useTheme();
+  const titleId = useId();
   const presence = usePresence(props.open);
 
   if (!presence.isMounted) {
@@ -38,6 +40,7 @@ export function ActionSheet(props: ActionSheetProps) {
 
   return createPortal(
     <div
+      aria-labelledby={titleId}
       aria-modal="true"
       onClick={() => {
         if (closeOnBackdrop) {
@@ -54,7 +57,9 @@ export function ActionSheet(props: ActionSheetProps) {
         <div aria-hidden="true" style={grabStyle(theme)} />
         <header style={headerStyle}>
           <div style={headerTitleRowStyle}>
-            <h2 style={titleStyle(theme, props.tone)}>{props.title}</h2>
+            <h2 id={titleId} style={titleStyle(theme, props.tone)}>
+              {props.title}
+            </h2>
             {props.showCloseButton ? (
               <button
                 aria-label="关闭"

@@ -3,7 +3,10 @@ import type {
   WorkoutSummaryDto,
 } from "../../../../shared/src/training";
 import type { TrainingTypeKey } from "../../theme/tokens";
-import type { PlannedWorkoutWithAdherence } from "../assistant/planned-workout-api";
+import type {
+  PlannedWorkoutExercise,
+  PlannedWorkoutWithAdherence,
+} from "../assistant/planned-workout-api";
 import { getWorkoutTrainingType } from "./body-part";
 import { toWorkoutLocalDateKey } from "./workout-calendar-model";
 import { groupWorkoutSets } from "./workout-detail-model";
@@ -151,6 +154,45 @@ export function getActivePlan(
       })),
     trained: adherence?.trained_exercise_count ?? 0,
   };
+}
+
+/**
+ * What 「按计划练」→「开始训练」 puts in the new session: the plan's
+ * exercises, in plan order, that are not done yet this week (the same ones
+ * the 「开始后会练什么」 preview lists).
+ *
+ * @param plan - Current plan with adherence
+ * @param now - Today
+ * @returns Planned exercises to start with; empty without a valid plan
+ */
+export function getPlanStartExercises(
+  plan: PlannedWorkoutWithAdherence | null,
+  now: Date,
+): PlannedWorkoutExercise[] {
+  const active = getActivePlan(plan, now);
+
+  if (!plan || !active) {
+    return [];
+  }
+
+  const remaining = new Set(active.remaining.map((item) => item.name));
+  const planned =
+    plan.plan.exercises.length > 0
+      ? plan.plan.exercises
+      : (plan.plan.sessions ?? []).flatMap((session) => session.exercises);
+  const seen = new Set<string>();
+
+  return planned.filter((exercise) => {
+    if (
+      !remaining.has(exercise.exercise_name) ||
+      seen.has(exercise.exercise_name)
+    ) {
+      return false;
+    }
+
+    seen.add(exercise.exercise_name);
+    return true;
+  });
 }
 
 /**

@@ -109,7 +109,11 @@ test("an imported training keeps the explicit end time in the workout request", 
   await page.getByLabel("训练描述").fill("2026-07-03 杠铃卧推 60 公斤 8 次");
   await page.getByRole("button", { name: "生成训练记录" }).click();
 
-  await page.getByRole("button", { name: /训练时间/ }).click();
+  await page.getByRole("button", { name: "这次训练的操作" }).click();
+  await page
+    .getByRole("dialog", { name: "这次训练" })
+    .getByRole("button", { name: /^修改训练时间/ })
+    .click();
   await page.getByLabel("开始时间").fill("2026-07-03T20:00");
   await page.getByLabel("结束时间").fill("2026-07-03T20:42");
   const expectedTimes = await page.evaluate(() => ({

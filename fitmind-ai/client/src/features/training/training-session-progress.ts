@@ -153,6 +153,21 @@ export function formatElapsedTime(elapsedSeconds: number): string {
     .join(":");
 }
 
+/**
+ * The session clock in the top bar: `12:08`, or `1:02:08` past an hour.
+ *
+ * @param elapsedSeconds - Whole seconds
+ * @returns Clock string
+ */
+export function formatSessionClock(elapsedSeconds: number): string {
+  const safeSeconds = Math.max(0, Math.floor(elapsedSeconds));
+  const hours = Math.floor(safeSeconds / 3600);
+  const minutes = `${Math.floor((safeSeconds % 3600) / 60)}`.padStart(2, "0");
+  const seconds = `${safeSeconds % 60}`.padStart(2, "0");
+
+  return hours > 0 ? `${hours}:${minutes}:${seconds}` : `${minutes}:${seconds}`;
+}
+
 function isDraftSetDone(
   setDraft: DraftSet,
   draftExercise: DraftExercise,

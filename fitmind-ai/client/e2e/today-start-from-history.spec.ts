@@ -154,32 +154,18 @@ test("开始训练 opens a new session prefilled from the suggested workout, not
     .locator('[id^="training-session-exercise-"]')
     .filter({ hasText: "罗马尼亚硬拉" });
 
-  // The exercise cards are an accordion: opening one closes the other, so
-  // each card is opened and checked on its own.
-  async function openCard(card: typeof squat): Promise<void> {
-    const header = card.locator("button[aria-expanded]").first();
-
-    await expect(header).toBeVisible();
-
-    if ((await header.getAttribute("aria-expanded")) === "false") {
-      await header.click();
-    }
-
-    await expect(header).toHaveAttribute("aria-expanded", "true");
-  }
-
   // Same exercises, set counts, weights and reps as the leg session.
   for (const [card, weight, reps] of [
     [squat, "100", "5"],
     [rdl, "80", "8"],
   ] as const) {
-    await openCard(card);
-
     for (const setNumber of [1, 2, 3]) {
       await expect(
-        card.getByLabel(`第 ${setNumber} 组重量（公斤）`),
-      ).toHaveValue(weight);
-      await expect(card.getByLabel(`第 ${setNumber} 组次数`)).toHaveValue(reps);
+        card.getByRole("button", { name: `第 ${setNumber} 组重量（公斤）` }),
+      ).toHaveText(weight);
+      await expect(
+        card.getByRole("button", { name: `第 ${setNumber} 组次数` }),
+      ).toHaveText(reps);
     }
   }
 
@@ -189,7 +175,6 @@ test("开始训练 opens a new session prefilled from the suggested workout, not
     page.getByRole("button", { name: "完成", exact: true }),
   ).toBeDisabled();
 
-  await openCard(squat);
   await squat.getByRole("button", { name: "完成第 1 组" }).click();
   await page.getByRole("button", { name: "完成", exact: true }).click();
 

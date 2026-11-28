@@ -13,6 +13,7 @@ import {
   buildWeek,
   formatTodayCaption,
   getGreeting,
+  getPlanStartExercises,
   type TodayInput,
 } from "./today-model";
 
@@ -210,6 +211,69 @@ describe("buildTodayStatus: plan suggestion", () => {
     );
 
     expect(suggestion.title).not.toBe("按计划练");
+  });
+});
+
+describe("getPlanStartExercises", () => {
+  const exercises: Array<[string, number, Status]> = [
+    ["杠铃卧推", 3, "done"],
+    ["坐姿划船", 3, "missed"],
+    ["侧平举", 4, "partial"],
+  ];
+
+  function planned(name: string, sets: number) {
+    return {
+      basis: "",
+      exercise_name: name,
+      rep_max: 12,
+      rep_min: 8,
+      sets,
+      target_weight_kg: null,
+    };
+  }
+
+  it("keeps the plan's order and only the exercises not done yet", () => {
+    const current = plan("2026-11-29", exercises, 1);
+    current.plan.exercises = [
+      planned("侧平举", 4),
+      planned("杠铃卧推", 3),
+      planned("坐姿划船", 3),
+    ];
+
+    expect(
+      getPlanStartExercises(current, NOW).map((item) => item.exercise_name),
+    ).toEqual(["侧平举", "坐姿划船"]);
+  });
+
+  it("reads session exercises when the flat list is empty, once each", () => {
+    const current = plan("2026-11-29", exercises, 1);
+    current.plan.sessions = [
+      {
+        estimated_duration_minutes: 50,
+        exercises: [planned("坐姿划船", 3)],
+        focus_areas: [],
+        session_index: 1,
+        title: "拉",
+      },
+      {
+        estimated_duration_minutes: 50,
+        exercises: [planned("坐姿划船", 3), planned("侧平举", 4)],
+        focus_areas: [],
+        session_index: 2,
+        title: "肩",
+      },
+    ];
+
+    expect(
+      getPlanStartExercises(current, NOW).map((item) => item.exercise_name),
+    ).toEqual(["坐姿划船", "侧平举"]);
+  });
+
+  it("is empty without a valid plan", () => {
+    expect(getPlanStartExercises(null, NOW)).toEqual([]);
+    expect(getPlanStartExercises(plan("2026-11-27", exercises), NOW)).toEqual(
+      [],
+    );
   });
 });
 

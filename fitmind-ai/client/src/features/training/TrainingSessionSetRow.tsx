@@ -1,448 +1,349 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
-import type { DraftSet, EffortLevel } from "./training-session-draft";
+import type { DraftSet } from "./training-session-draft";
+import type { SetValueField } from "./training-session-edits";
+import type { PreviousSet, SetDelta } from "./training-session-prefill";
 
+import { Icon } from "../../components/Icon";
 import { MOTION } from "../../components/motion";
 import { useTheme } from "../../theme/ThemeContext";
-import { withAlpha } from "../../theme/tokens";
-import { SessionIcon } from "./TrainingSessionIcons";
-import {
-  TrainingSessionPopover,
-  type PopoverAnchor,
-  type PopoverMenuItem,
-} from "./TrainingSessionPopover";
-import { TrainingSessionReveal } from "./TrainingSessionReveal";
-import { cycleEffortLevel } from "./training-session-set-actions";
+import { NUMERIC, TYPE } from "../../theme/tokens";
 
-/** Non-negative decimal while typing ("", "60", "62.", "62.5"). */
-const WEIGHT_PATTERN = /^\d{0,4}(\.\d{0,2})?$/;
-/** Non-negative whole number while typing. */
-const REPS_PATTERN = /^\d{0,3}$/;
+/** 组 / 上次 / kg / 次 / ✓ — shared by the header row and every set row. */
+export const SET_ROW_COLUMNS = "44px minmax(0, 1fr) 64px 56px 44px";
 
-const EFFORT_LABELS: Record<EffortLevel, string> = {
-  easy: "简单",
-  hard: "困难",
-  normal: "正常",
-};
+/** How far a row slides to show 「删除」. */
+const REVEAL_WIDTH = 88;
+/** Horizontal travel before a press counts as a swipe. */
+const SWIPE_SLOP = 8;
 
 export interface TrainingSessionSetRowProps {
   canComplete: boolean;
   canDelete: boolean;
+  delta: SetDelta;
+  /** The cell whose stepper is open, highlighted. */
+  editingField: SetValueField | null;
   index: number;
-  /** Bodyweight work shows "+kg" (added load) instead of "kg". */
-  isBodyweight?: boolean | undefined;
-  onClear?: (() => void) | undefined;
-  onCopy: () => void;
+  isBodyweight: boolean;
   onDelete: () => void;
-  onStartRestTimer?: (() => void) | undefined;
+  onEditField: (field: SetValueField) => void;
+  onOpenMenu: () => void;
   onToggleCompleted: () => void;
-  onUpdate: <TField extends keyof DraftSet>(
-    field: TField,
-    value: DraftSet[TField],
-  ) => void;
+  previous: PreviousSet | undefined;
   setDraft: DraftSet;
-  showCompletion?: boolean | undefined;
 }
 
-type OpenMenu = { anchor: PopoverAnchor; kind: "index" | "row" } | null;
+interface Gesture {
+  active: boolean;
+  base: number;
+  x: number;
+  y: number;
+}
 
 /**
- * One set as a row of big square tiles (训记): [序号/热] [kg] [次] [✓] 强度 ···.
- * Completed sets turn their tiles green; ticking plays the jelly pop and
- * draws the check. The index tile and ··· open anchored menus.
+ * One set (docs/UI_SPEC.md 4.2.2): number (「热」 for a warm-up, opens the set
+ * menu), 上次 or the change from it, kg and 次 cells that open the stepper,
+ * and the 44×44 tick. Swiping left shows 「删除」.
  *
- * @param props - Set draft, validity, and set-level handlers
- * @returns Animated set row
+ * @param props - Set draft, history and handlers
+ * @returns Set row
  */
 export function TrainingSessionSetRow(props: TrainingSessionSetRowProps) {
   const { theme } = useTheme();
-  const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
-  const [isPopping, setIsPopping] = useState(false);
-  const [isLeaving, setIsLeaving] = useState(false);
-  const [focusedField, setFocusedField] = useState<"weight" | "reps" | null>(
-    null,
-  );
-  const showCompletion = props.showCompletion ?? true;
-  const isCompleted = showCompletion ? props.setDraft.completed : false;
-  const setNumber = props.index + 1;
+  const { colors } = theme;
   const { setDraft } = props;
+  const setNumber = props.index + 1;
+  const [openOffset, setOpenOffset] = useState(0);
+  const [dragOffset, setDragOffset] = useState<number | null>(null);
+  const [isPopping, setIsPopping] = useState(false);
+  const gesture = useRef<Gesture | null>(null);
+  const suppressClick = useRef(false);
+  const offset = props.canDelete ? (dragOffset ?? openOffset) : 0;
+  const isRevealed = offset < 0;
+  const hasDelta = props.delta.weight !== null || props.delta.reps !== null;
 
   return (
-    <TrainingSessionReveal
-      isLeaving={isLeaving}
-      onExited={props.onDelete}
-      spacing={8}
+    <div
+      aria-label={`第 ${setNumber} 组`}
+      role="group"
+      style={{
+        borderRadius: theme.radius.control,
+        overflow: "hidden",
+        position: "relative",
+      }}
     >
+      <button
+        aria-hidden={!isRevealed}
+        aria-label={`删除第 ${setNumber} 组`}
+        onClick={props.onDelete}
+        style={{
+          backgroundColor: colors.danger,
+          border: "none",
+          bottom: 0,
+          color: colors.onPrimary,
+          cursor: "pointer",
+          ...TYPE.body,
+          fontWeight: 600,
+          position: "absolute",
+          right: 0,
+          top: 0,
+          width: REVEAL_WIDTH,
+        }}
+        tabIndex={isRevealed ? 0 : -1}
+        type="button"
+      >
+        删除
+      </button>
+
       <div
-        onAnimationEnd={(event) => {
-          if (event.target === event.currentTarget) {
-            setIsPopping(false);
+        onClickCapture={(event) => {
+          if (suppressClick.current) {
+            suppressClick.current = false;
+            event.preventDefault();
+            event.stopPropagation();
+            return;
+          }
+
+          if (openOffset !== 0) {
+            setOpenOffset(0);
+            event.preventDefault();
+            event.stopPropagation();
           }
         }}
-        style={rowStyle(isPopping)}
+        onPointerCancel={finishSwipe}
+        onPointerDown={(event) => {
+          suppressClick.current = false;
+
+          if (!props.canDelete || event.button !== 0) {
+            gesture.current = null;
+            return;
+          }
+
+          gesture.current = {
+            active: false,
+            base: openOffset,
+            x: event.clientX,
+            y: event.clientY,
+          };
+        }}
+        onPointerMove={(event) => {
+          const current = gesture.current;
+
+          if (!current) {
+            return;
+          }
+
+          const dx = event.clientX - current.x;
+          const dy = event.clientY - current.y;
+
+          if (!current.active) {
+            if (Math.abs(dy) > SWIPE_SLOP && Math.abs(dy) > Math.abs(dx)) {
+              gesture.current = null;
+              return;
+            }
+
+            if (Math.abs(dx) < SWIPE_SLOP) {
+              return;
+            }
+
+            current.active = true;
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }
+
+          setDragOffset(clampOffset(current.base + dx));
+        }}
+        onPointerUp={finishSwipe}
+        style={{
+          alignItems: "center",
+          backgroundColor: colors.card,
+          display: "grid",
+          gap: 8,
+          gridTemplateColumns: SET_ROW_COLUMNS,
+          minHeight: 52,
+          position: "relative",
+          touchAction: "pan-y",
+          transform: `translateX(${offset}px)`,
+          transition:
+            dragOffset === null
+              ? `transform ${MOTION.quickMs}ms ${MOTION.standard}`
+              : "none",
+        }}
       >
         <button
-          aria-haspopup="menu"
-          aria-label={`第 ${setNumber} 组设置${setDraft.isWarmup ? "（热身组）" : ""}`}
-          onClick={(event) =>
-            setOpenMenu({
-              anchor: event.currentTarget.getBoundingClientRect(),
-              kind: "index",
-            })
-          }
-          style={indexTileStyle(theme, setDraft.isWarmup)}
+          aria-label={`第 ${setNumber} 组操作${setDraft.isWarmup ? "（热身组）" : ""}`}
+          onClick={props.onOpenMenu}
+          style={{
+            background: "transparent",
+            border: "none",
+            borderRadius: theme.radius.control,
+            color: setDraft.isWarmup ? colors.onSunSoft : colors.ink2,
+            cursor: "pointer",
+            ...TYPE.body,
+            fontWeight: 600,
+            ...NUMERIC,
+            height: 44,
+            padding: 0,
+          }}
           type="button"
         >
           {setDraft.isWarmup ? "热" : setNumber}
         </button>
 
-        <label
-          style={valueTileStyle(theme, isCompleted, focusedField === "weight")}
+        <span
+          style={{
+            display: "grid",
+            minWidth: 0,
+            ...NUMERIC,
+          }}
         >
-          <span style={tileCaptionStyle(theme, isCompleted)}>
-            {props.isBodyweight ? "+kg" : "kg"}
-          </span>
-          <input
-            aria-label={`第 ${setNumber} 组重量（公斤）`}
-            inputMode="decimal"
-            onBlur={() => setFocusedField(null)}
-            onChange={(event) => {
-              if (WEIGHT_PATTERN.test(event.target.value)) {
-                props.onUpdate("weightKg", event.target.value);
-              }
-            }}
-            onFocus={() => setFocusedField("weight")}
-            style={valueInputStyle(theme)}
-            type="text"
-            value={setDraft.weightKg}
-          />
-        </label>
-
-        <label
-          style={valueTileStyle(theme, isCompleted, focusedField === "reps")}
-        >
-          <span style={tileCaptionStyle(theme, isCompleted)}>次</span>
-          <input
-            aria-label={`第 ${setNumber} 组次数`}
-            inputMode="numeric"
-            onBlur={() => setFocusedField(null)}
-            onChange={(event) => {
-              if (REPS_PATTERN.test(event.target.value)) {
-                props.onUpdate("reps", event.target.value);
-              }
-            }}
-            onFocus={() => setFocusedField("reps")}
-            style={valueInputStyle(theme)}
-            type="text"
-            value={setDraft.reps}
-          />
-        </label>
-
-        {showCompletion ? (
-          <button
-            aria-label={
-              isCompleted
-                ? `取消完成第 ${setNumber} 组`
-                : `完成第 ${setNumber} 组`
-            }
-            aria-pressed={isCompleted}
-            disabled={!props.canComplete}
-            onClick={() => {
-              if (!isCompleted) {
-                setIsPopping(true);
-              }
-              props.onToggleCompleted();
-            }}
-            style={checkTileStyle(theme, isCompleted)}
-            type="button"
-          >
-            <span style={checkIconStyle(isPopping)}>
-              <SessionIcon name="check" size={26} strokeWidth={2.6} />
+          {hasDelta ? (
+            <>
+              {props.delta.weight ? (
+                <span style={deltaStyle(theme)}>{props.delta.weight}</span>
+              ) : null}
+              {props.delta.reps ? (
+                <span style={deltaStyle(theme)}>{props.delta.reps}</span>
+              ) : null}
+            </>
+          ) : props.previous ? (
+            <span
+              style={{
+                color: colors.ink3,
+                ...TYPE.caption,
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {props.previous.weightKg === 0 && props.isBodyweight
+                ? `× ${props.previous.reps}`
+                : `${props.previous.weightKg}×${props.previous.reps}`}
             </span>
-          </button>
-        ) : (
-          <span />
-        )}
+          ) : null}
+        </span>
+
+        <ValueCell
+          isEditing={props.editingField === "weightKg"}
+          isCompleted={setDraft.completed}
+          label={`第 ${setNumber} 组重量（公斤）`}
+          onClick={() => props.onEditField("weightKg")}
+          value={setDraft.weightKg}
+        />
+        <ValueCell
+          isEditing={props.editingField === "reps"}
+          isCompleted={setDraft.completed}
+          label={`第 ${setNumber} 组次数`}
+          onClick={() => props.onEditField("reps")}
+          value={setDraft.reps}
+        />
 
         <button
-          aria-label={`第 ${setNumber} 组强度：${EFFORT_LABELS[setDraft.effort]}，点按切换`}
-          onClick={() =>
-            props.onUpdate("effort", cycleEffortLevel(setDraft.effort))
+          aria-label={
+            setDraft.completed
+              ? `取消完成第 ${setNumber} 组`
+              : `完成第 ${setNumber} 组`
           }
-          style={effortChipStyle(theme, setDraft.effort)}
-          type="button"
-        >
-          {EFFORT_LABELS[setDraft.effort]}
-        </button>
+          aria-pressed={setDraft.completed}
+          disabled={!props.canComplete}
+          onAnimationEnd={() => setIsPopping(false)}
+          onClick={() => {
+            if (!setDraft.completed) {
+              setIsPopping(true);
+            }
 
-        <button
-          aria-haspopup="menu"
-          aria-label={`第 ${setNumber} 组更多操作`}
-          onClick={(event) =>
-            setOpenMenu({
-              anchor: event.currentTarget.getBoundingClientRect(),
-              kind: "row",
-            })
-          }
-          style={moreButtonStyle(theme)}
+            props.onToggleCompleted();
+          }}
+          style={{
+            alignItems: "center",
+            animation: isPopping
+              ? `fmjelly ${MOTION.popMs}ms ${MOTION.standard}`
+              : "none",
+            backgroundColor: setDraft.completed ? colors.ok : "transparent",
+            border: setDraft.completed ? "none" : `2px solid ${colors.ink4}`,
+            borderRadius: theme.radius.control,
+            color: setDraft.completed ? colors.onOk : colors.ink4,
+            cursor: props.canComplete ? "pointer" : "not-allowed",
+            display: "flex",
+            height: 44,
+            justifyContent: "center",
+            opacity: props.canComplete || setDraft.completed ? 1 : 0.45,
+            padding: 0,
+            transition: `background-color ${MOTION.quickMs}ms ${MOTION.standard}, color ${MOTION.quickMs}ms ${MOTION.standard}`,
+            width: 44,
+          }}
           type="button"
         >
-          <SessionIcon name="more" size={22} />
+          <Icon name="check" size={22} />
         </button>
       </div>
-
-      {isCompleted && setDraft.restSeconds ? (
-        <p style={restNoteStyle(theme)}>
-          休息 {formatRestLabel(setDraft.restSeconds)}
-        </p>
-      ) : null}
-
-      <TrainingSessionPopover
-        align={openMenu?.kind === "index" ? "start" : "end"}
-        anchor={openMenu?.anchor ?? null}
-        ariaLabel={`第 ${setNumber} 组操作`}
-        items={openMenu?.kind === "index" ? buildIndexMenu() : buildRowMenu()}
-        onClose={() => setOpenMenu(null)}
-      />
-    </TrainingSessionReveal>
+    </div>
   );
 
-  function buildIndexMenu(): PopoverMenuItem[] {
-    const items: PopoverMenuItem[] = [warmupItem()];
+  function finishSwipe(event: React.PointerEvent<HTMLDivElement>): void {
+    const current = gesture.current;
+    gesture.current = null;
 
-    if (props.onClear) {
-      items.push({
-        key: "clear",
-        label: "清空",
-        onSelect: props.onClear,
-        separated: true,
-        tone: "danger",
-      });
+    if (!current?.active) {
+      return;
     }
 
-    return items;
-  }
-
-  function buildRowMenu(): PopoverMenuItem[] {
-    const items: PopoverMenuItem[] = [];
-
-    if (props.onStartRestTimer) {
-      items.push({
-        disabled: !props.canComplete,
-        key: "rest",
-        label: "手动开始休息计时",
-        onSelect: props.onStartRestTimer,
-      });
-    }
-
-    items.push(
-      { key: "copy", label: "复制本组", onSelect: props.onCopy },
-      warmupItem(),
-    );
-
-    if (props.canDelete) {
-      items.push({
-        key: "delete",
-        label: "删除",
-        onSelect: () => setIsLeaving(true),
-        separated: true,
-        tone: "danger",
-      });
-    }
-
-    return items;
-  }
-
-  function warmupItem(): PopoverMenuItem {
-    return {
-      key: "warmup",
-      label: setDraft.isWarmup ? "取消热身组" : "设为热身组",
-      onSelect: () => props.onUpdate("isWarmup", !setDraft.isWarmup),
-    };
+    suppressClick.current = true;
+    const final = clampOffset(current.base + (event.clientX - current.x));
+    setOpenOffset(final < -REVEAL_WIDTH / 2 ? -REVEAL_WIDTH : 0);
+    setDragOffset(null);
   }
 }
 
-function formatRestLabel(totalSeconds: number): string {
-  const safeSeconds = Math.max(0, totalSeconds);
-  const minutes = Math.floor(safeSeconds / 60);
-  const seconds = safeSeconds % 60;
-
-  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+function clampOffset(value: number): number {
+  return Math.max(-REVEAL_WIDTH - 24, Math.min(0, value));
 }
 
-const TILE_HEIGHT = 52;
+function ValueCell(props: {
+  isCompleted: boolean;
+  isEditing: boolean;
+  label: string;
+  onClick: () => void;
+  value: string;
+}) {
+  const { theme } = useTheme();
+  const { colors } = theme;
+  const isBlank = props.value.trim() === "";
 
-function rowStyle(isPopping: boolean): React.CSSProperties {
-  return {
-    alignItems: "center",
-    animation: isPopping
-      ? `fmjelly ${MOTION.popMs}ms ${MOTION.standard}`
-      : "none",
-    display: "grid",
-    gap: 6,
-    gridTemplateColumns: "40px minmax(0, 1fr) minmax(0, 1fr) 50px 38px 26px",
-  };
+  return (
+    <button
+      aria-label={props.label}
+      onClick={props.onClick}
+      style={{
+        backgroundColor: props.isCompleted ? colors.okSoft : colors.sunk,
+        border: "none",
+        borderRadius: theme.radius.control,
+        boxShadow: props.isEditing
+          ? `inset 0 0 0 2px ${colors.primary}`
+          : "none",
+        color: isBlank ? colors.ink3 : colors.ink,
+        cursor: "pointer",
+        ...TYPE.row,
+        fontWeight: 600,
+        ...NUMERIC,
+        height: 44,
+        minWidth: 0,
+        padding: 0,
+        transition: `background-color ${MOTION.quickMs}ms ${MOTION.standard}, box-shadow ${MOTION.quickMs}ms ${MOTION.standard}`,
+      }}
+      type="button"
+    >
+      {isBlank ? "–" : props.value}
+    </button>
+  );
 }
 
-/** Uncompleted tile fill: a step darker/lighter than the card surface. */
-function tileBackground(theme: ReturnType<typeof useTheme>["theme"]): string {
-  return theme.isDark ? theme.colors.bg : theme.colors.sunk;
-}
-
-function indexTileStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-  isWarmup: boolean,
-): React.CSSProperties {
-  return {
-    alignItems: "center",
-    background: tileBackground(theme),
-    border: "none",
-    borderRadius: 12,
-    color: isWarmup ? theme.colors.onSunSoft : theme.colors.ink,
-    cursor: "pointer",
-    display: "flex",
-    fontSize: 16,
-    fontVariantNumeric: "tabular-nums",
-    fontWeight: 700,
-    height: TILE_HEIGHT,
-    justifyContent: "center",
-    padding: 0,
-    transition: `color ${MOTION.quickMs}ms ${MOTION.standard}`,
-  };
-}
-
-function valueTileStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-  isCompleted: boolean,
-  isFocused: boolean,
-): React.CSSProperties {
-  return {
-    alignItems: "center",
-    background: isCompleted
-      ? withAlpha(theme.colors.primary, theme.isDark ? 0.2 : 0.16)
-      : tileBackground(theme),
-    borderRadius: 12,
-    boxShadow: isFocused ? `inset 0 0 0 1.5px ${theme.colors.primary}` : "none",
-    color: theme.colors.ink,
-    cursor: "text",
-    display: "flex",
-    height: TILE_HEIGHT,
-    justifyContent: "center",
-    minWidth: 0,
-    position: "relative",
-    transition: `background ${MOTION.enterMs}ms ${MOTION.standard}, box-shadow ${MOTION.quickMs}ms ${MOTION.standard}`,
-  };
-}
-
-function tileCaptionStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-  isCompleted: boolean,
-): React.CSSProperties {
-  return {
-    color: isCompleted ? theme.colors.ink3 : theme.colors.ink3,
-    fontSize: 10,
-    fontWeight: 600,
-    left: 7,
-    lineHeight: 1,
-    pointerEvents: "none",
-    position: "absolute",
-    top: 5,
-  };
-}
-
-function valueInputStyle(
+function deltaStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
-    background: "transparent",
-    border: "none",
-    color: theme.colors.ink,
-    fontVariantNumeric: "tabular-nums",
-    fontWeight: 700,
-    height: "100%",
-    outline: "none",
-    padding: "10px 4px 0",
-    textAlign: "center",
-    width: "100%",
-  };
-}
-
-function checkTileStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-  isCompleted: boolean,
-): React.CSSProperties {
-  return {
-    alignItems: "center",
-    background: isCompleted ? theme.colors.primary : tileBackground(theme),
-    border: "none",
-    borderRadius: 12,
-    color: isCompleted ? theme.colors.onPrimary : theme.colors.ink3,
-    cursor: "pointer",
-    display: "flex",
-    height: TILE_HEIGHT,
-    justifyContent: "center",
-    padding: 0,
-    transition: `background ${MOTION.enterMs}ms ${MOTION.standard}, color ${MOTION.quickMs}ms ${MOTION.standard}`,
-  };
-}
-
-function checkIconStyle(isPopping: boolean): React.CSSProperties {
-  return {
-    animation: isPopping ? `fmcheck 360ms ${MOTION.easeOut}` : "none",
-    display: "inline-flex",
-    strokeDasharray: 30,
-  };
-}
-
-function effortChipStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-  effort: EffortLevel,
-): React.CSSProperties {
-  const color =
-    effort === "easy"
-      ? theme.colors.ok
-      : effort === "hard"
-        ? theme.colors.danger
-        : theme.colors.onSunSoft;
-
-  return {
-    background: "transparent",
-    border: `1.5px solid ${color}`,
-    borderRadius: 999,
-    color,
-    cursor: "pointer",
-    fontSize: 11,
-    fontWeight: 700,
-    height: 26,
-    padding: 0,
-    transition: `color ${MOTION.quickMs}ms ${MOTION.standard}, border-color ${MOTION.quickMs}ms ${MOTION.standard}`,
-    whiteSpace: "nowrap",
-  };
-}
-
-function moreButtonStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    alignItems: "center",
-    background: "transparent",
-    border: "none",
     color: theme.colors.primary,
-    cursor: "pointer",
-    display: "flex",
-    height: TILE_HEIGHT,
-    justifyContent: "center",
-    padding: 0,
-  };
-}
-
-function restNoteStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    color: theme.colors.ink3,
-    fontSize: 11,
-    fontVariantNumeric: "tabular-nums",
-    margin: "-2px 0 6px 46px",
+    ...TYPE.small,
+    fontWeight: 600,
+    whiteSpace: "nowrap",
   };
 }

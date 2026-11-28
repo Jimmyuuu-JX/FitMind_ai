@@ -4,6 +4,7 @@ import type { DraftExercise, DraftSet } from "./training-session-draft";
 import {
   formatElapsedTime,
   formatProgressAmount,
+  formatSessionClock,
   getExerciseProgress,
   getSessionProgress,
 } from "./training-session-progress";
@@ -128,5 +129,13 @@ describe("formatElapsedTime", () => {
     expect(formatElapsedTime(4311)).toBe("01:11:51");
     expect(formatElapsedTime(59.9)).toBe("00:00:59");
     expect(formatElapsedTime(-5)).toBe("00:00:00");
+  });
+});
+
+describe("formatSessionClock", () => {
+  it("renders MM:SS, adds hours past an hour, and clamps negatives", () => {
+    expect(formatSessionClock(728)).toBe("12:08");
+    expect(formatSessionClock(4311)).toBe("1:11:51");
+    expect(formatSessionClock(-5)).toBe("00:00");
   });
 });
