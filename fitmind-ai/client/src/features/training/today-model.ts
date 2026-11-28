@@ -106,7 +106,9 @@ export function sortLatestFirst(
 }
 
 /** The suggested types a session counts as having trained; upper is both. */
-function getCoveredTypes(workout: WorkoutSummaryDto): SuggestedType[] {
+export function getCoveredTypes(
+  workout: Pick<WorkoutSummaryDto, "muscle_groups" | "notes">,
+): SuggestedType[] {
   const type = getWorkoutTrainingType(workout);
 
   if (type === "upper") {

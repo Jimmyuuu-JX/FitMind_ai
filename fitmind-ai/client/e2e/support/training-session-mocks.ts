@@ -167,7 +167,10 @@ function progressSession(workoutId: string, daysAgo: number, setCount: number) {
 }
 
 /** Sessions per exercise, oldest first, as the server sends them. */
-const PROGRESS_SESSIONS: Record<string, unknown[]> = {
+const PROGRESS_SESSIONS: Record<
+  string,
+  Array<ReturnType<typeof progressSession>>
+> = {
   [BENCH_ID]: [],
   [ROW_ID]: [progressSession(LATEST_WORKOUT_ID, 7, 2)],
   [SQUAT_ID]: [
@@ -179,6 +182,8 @@ const PROGRESS_SESSIONS: Record<string, unknown[]> = {
 export interface TrainingMocks {
   detailRequests: string[];
   progressRequests: URLSearchParams[];
+  /** Workouts by id: the seeded ones plus whatever the page saved. */
+  workouts: Map<string, MockWorkout>;
   writes: Array<{ body: unknown; method: string; url: string }>;
 }
 
@@ -200,6 +205,11 @@ export async function installTrainingApp(
   const mocks: TrainingMocks = {
     detailRequests: [],
     progressRequests: [],
+    workouts: new Map(
+      Object.entries(
+        structuredClone(WORKOUT_DETAILS) as Record<string, MockWorkout>,
+      ),
+    ),
     writes: [],
   };
 
@@ -223,7 +233,7 @@ export async function installTrainingApp(
           end_date: query.get("end_date"),
           start_date: query.get("start_date"),
         },
-        sessions: PROGRESS_SESSIONS[exerciseId] ?? [],
+        sessions: sessionsFor(mocks.workouts, exerciseId),
         totals: {
           estimated_1rm_kg: null,
           max_reps: null,
@@ -241,20 +251,24 @@ export async function installTrainingApp(
     const { pathname } = new URL(request.url());
 
     if (request.method() !== "GET") {
-      mocks.writes.push({
-        body: request.postDataJSON() as unknown,
-        method: request.method(),
-        url: pathname,
-      });
+      const body = request.postDataJSON() as Record<string, unknown> | null;
 
-      return route.fulfill(jsonData({ workout: {} }));
+      mocks.writes.push({ body, method: request.method(), url: pathname });
+      const result = applyWrite(
+        mocks.workouts,
+        request.method(),
+        pathname,
+        body,
+      );
+
+      return route.fulfill(jsonData(result.data, result.status));
     }
 
     const detailId = pathname.match(/^\/api\/workouts\/([^/]+)$/)?.[1];
 
     if (detailId) {
       mocks.detailRequests.push(detailId);
-      const detail = WORKOUT_DETAILS[detailId];
+      const detail = mocks.workouts.get(detailId);
 
       return detail
         ? route.fulfill(jsonData({ workout: detail }))
@@ -262,11 +276,256 @@ export async function installTrainingApp(
     }
 
     return route.fulfill(
-      jsonData({ items: options.workouts ?? [], next_cursor: null }),
+      jsonData({
+        items: [...savedSummaries(mocks.workouts), ...(options.workouts ?? [])],
+        next_cursor: null,
+      }),
     );
   });
 
   return mocks;
+}
+
+/** One set row of a mock workout, as the server stores it. */
+export interface MockSet {
+  created_at: string;
+  exercise_id: string;
+  id: string;
+  is_warmup: boolean;
+  notes: string | null;
+  reps: number;
+  rpe: number | null;
+  set_index: number;
+  weight_kg: number;
+}
+
+/** A workout the mock server holds: writes change it, reads return it. */
+export interface MockWorkout {
+  duration_minutes: number | null;
+  ended_at: string | null;
+  id: string;
+  notes: string | null;
+  performed_at: string;
+  sets: MockSet[];
+  started_at: string | null;
+}
+
+interface SetBody {
+  exercise_id: string;
+  is_warmup?: boolean;
+  notes?: string;
+  reps: number;
+  rpe?: number;
+  set_index: number;
+  weight_kg: number;
+}
+
+type WorkoutBody = Partial<
+  Pick<
+    MockWorkout,
+    "duration_minutes" | "ended_at" | "notes" | "performed_at" | "started_at"
+  >
+> & { sets?: SetBody[] };
+
+const SEEDED_IDS = new Set(Object.keys(WORKOUT_DETAILS));
+let idCounter = 0;
+
+function nextId(): number {
+  idCounter += 1;
+
+  return idCounter;
+}
+
+function newSet(input: SetBody): MockSet {
+  return {
+    created_at: new Date().toISOString(),
+    exercise_id: input.exercise_id,
+    id: `new-set-${nextId()}`,
+    is_warmup: input.is_warmup ?? false,
+    notes: input.notes ?? null,
+    reps: input.reps,
+    rpe: input.rpe ?? null,
+    set_index: input.set_index,
+    weight_kg: input.weight_kg,
+  };
+}
+
+/**
+ * The write endpoints, as the server answers them: a created or changed
+ * workout comes back whole with every set's id, a set patch returns the set,
+ * a delete returns {deleted, id}. Unknown ids are a 404.
+ */
+export function applyWrite(
+  workouts: Map<string, MockWorkout>,
+  method: string,
+  pathname: string,
+  body: Record<string, unknown> | null,
+): { data: unknown; status?: number } {
+  const input = (body ?? {}) as WorkoutBody & Partial<SetBody>;
+  const patch = (body ?? {}) as Record<string, unknown>;
+  const notFound = { data: "not found", status: 404 };
+
+  if (method === "POST" && pathname === "/api/workouts") {
+    const workout: MockWorkout = {
+      duration_minutes: input.duration_minutes ?? null,
+      ended_at: input.ended_at ?? null,
+      id: `00000000-0000-4000-8000-${String(nextId()).padStart(12, "0")}`,
+      notes: input.notes ?? null,
+      performed_at: input.performed_at ?? new Date().toISOString(),
+      sets: (input.sets ?? []).map(newSet),
+      started_at: input.started_at ?? null,
+    };
+
+    workouts.set(workout.id, workout);
+
+    return { data: { workout } };
+  }
+
+  const workoutRoute = pathname.match(/^\/api\/workouts\/([^/]+)(\/sets)?$/);
+
+  if (workoutRoute) {
+    const workout = workouts.get(workoutRoute[1] ?? "");
+    const isSets = Boolean(workoutRoute[2]);
+
+    if (!workout) {
+      return notFound;
+    }
+
+    if (method === "DELETE" && !isSets) {
+      workouts.delete(workout.id);
+
+      return { data: { deleted: true, id: workout.id } };
+    }
+
+    if (method === "POST" && isSets) {
+      workout.sets.push(newSet(input as SetBody));
+
+      return { data: { workout } };
+    }
+
+    if (method === "PATCH" && !isSets) {
+      for (const key of [
+        "duration_minutes",
+        "ended_at",
+        "notes",
+        "performed_at",
+        "started_at",
+      ] as const) {
+        if (key in patch) {
+          Object.assign(workout, { [key]: patch[key] });
+        }
+      }
+
+      return { data: { workout } };
+    }
+  }
+
+  const setId = pathname.match(/^\/api\/sets\/([^/]+)$/)?.[1];
+
+  if (setId) {
+    for (const workout of workouts.values()) {
+      const index = workout.sets.findIndex((item) => item.id === setId);
+      const stored = workout.sets[index];
+
+      if (!stored) {
+        continue;
+      }
+
+      if (method === "DELETE") {
+        workout.sets.splice(index, 1);
+
+        return { data: { deleted: true, id: setId } };
+      }
+
+      if (method === "PATCH") {
+        for (const key of [
+          "is_warmup",
+          "notes",
+          "reps",
+          "rpe",
+          "set_index",
+          "weight_kg",
+        ] as const) {
+          if (key in patch) {
+            Object.assign(stored, { [key]: patch[key] });
+          }
+        }
+
+        return { data: { set: stored } };
+      }
+    }
+  }
+
+  return notFound;
+}
+
+/** One exercise-progress session for a workout's sets (Epley 1RM, as the server). */
+function progressFromSets(workout: MockWorkout, sets: MockSet[]) {
+  const sum = (values: number[]) =>
+    values.reduce((total, value) => total + value, 0);
+
+  return {
+    estimated_1rm_kg:
+      Math.round(
+        Math.max(...sets.map((item) => item.weight_kg * (1 + item.reps / 30))) *
+          10,
+      ) / 10,
+    max_reps: Math.max(...sets.map((item) => item.reps)),
+    max_weight_kg: Math.max(...sets.map((item) => item.weight_kg)),
+    performed_at: workout.performed_at,
+    set_count: sets.length,
+    set_ids: sets.map((item) => item.id),
+    total_reps: sum(sets.map((item) => item.reps)),
+    total_volume: sum(sets.map((item) => item.weight_kg * item.reps)),
+    workout_id: workout.id,
+  };
+}
+
+/**
+ * An exercise's sessions, oldest first: the seeded history plus every workout
+ * the page saved, so a save shows up in the next exercise-progress request.
+ */
+function sessionsFor(workouts: Map<string, MockWorkout>, exerciseId: string) {
+  const saved = [...workouts.values()]
+    .filter((workout) => !SEEDED_IDS.has(workout.id))
+    .flatMap((workout) => {
+      const sets = workout.sets.filter(
+        (item) => item.exercise_id === exerciseId,
+      );
+
+      return sets.length > 0 ? [progressFromSets(workout, sets)] : [];
+    });
+
+  return [...(PROGRESS_SESSIONS[exerciseId] ?? []), ...saved].sort(
+    (a, b) => Date.parse(a.performed_at) - Date.parse(b.performed_at),
+  );
+}
+
+function muscleCodesOf(workout: MockWorkout): string[] {
+  const codes = workout.sets.flatMap(
+    (set) =>
+      LIBRARY.find((item) => item.id === set.exercise_id)?.muscles.map(
+        (item) => item.code,
+      ) ?? [],
+  );
+
+  return [...new Set(codes)];
+}
+
+/** Summaries of the workouts the page saved, for the workout list. */
+function savedSummaries(workouts: Map<string, MockWorkout>) {
+  return [...workouts.values()]
+    .filter((workout) => !SEEDED_IDS.has(workout.id))
+    .map((workout) => ({
+      duration_minutes: workout.duration_minutes,
+      ended_at: workout.ended_at,
+      id: workout.id,
+      muscle_groups: muscleCodesOf(workout),
+      notes: workout.notes,
+      performed_at: workout.performed_at,
+      sets_count: workout.sets.length,
+      started_at: workout.started_at,
+    }));
 }
 
 export function summary(id: string, daysAgo: number, muscles: string[]) {

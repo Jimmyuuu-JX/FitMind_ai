@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { PlannedWorkoutExercise } from "../assistant/planned-workout-api";
+import type {
+  WorkoutDetailDto,
+  WorkoutSummaryDto,
+} from "../../../../shared/src/training";
 import type { ExercisePickerProps } from "./ExercisePicker";
 import { searchExercises, type DictionaryExercise } from "./dictionary-api";
 
@@ -105,8 +109,30 @@ import {
 } from "./workout-intake-to-session-draft";
 import {
   executeTrainingSessionSave,
+  getSaveFailureMessage,
+  NOT_SIGNED_IN_MESSAGE,
+  NOTHING_TICKED_NOTICE,
+  NOTHING_TO_SAVE_MESSAGE,
   prepareTrainingSessionSave,
+  type TrainingSessionSaveResult,
 } from "./training-session-save";
+import { TrainingSessionSummary } from "./TrainingSessionSummary";
+import { loadNewRecords } from "./finish-summary-load";
+import {
+  buildFinishStats,
+  buildHeadline,
+  buildRecordInputs,
+  buildUntickedNote,
+  collectSavedMuscleCodes,
+  formatFinishDuration,
+  formatFinishVolume,
+  type FinishStats,
+  type NewRecord,
+} from "./finish-summary-model";
+import {
+  attachSavedSetIds,
+  buildContinuedDraft,
+} from "./training-session-resume";
 
 export interface TrainingSessionComposerProps {
   exerciseLibraryProps: ExercisePickerProps;
@@ -115,12 +141,28 @@ export interface TrainingSessionComposerProps {
   mode?: "create_active" | "create_from_intake" | "edit_existing" | undefined;
   onCancel: () => void;
   onCreated?: (() => Promise<void>) | undefined;
+  /** 查看这次训练 on the summary: opens that workout's detail. */
+  onViewWorkout?: ((workoutId: string) => void) | undefined;
   /**
    * 「按计划练」: the plan exercises a live session starts with, in plan order.
    * Ignored when an initial draft is given.
    */
   planExercises?: readonly PlannedWorkoutExercise[] | null | undefined;
   token: string | null;
+  /**
+   * Loaded workout summaries, for the line under 「练完了」. Null when the list
+   * could not be loaded.
+   */
+  workouts?: readonly WorkoutSummaryDto[] | null | undefined;
+}
+
+/** What the summary shows, fixed at the moment of saving. */
+interface SavedSummary {
+  muscleCodes: string[];
+  records: NewRecord[];
+  savedAt: Date;
+  stats: FinishStats;
+  workout: WorkoutDetailDto;
 }
 
 interface MenuTarget {
@@ -152,7 +194,6 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
   const reducedMotion = usePrefersReducedMotion();
   const [draftExercises, setDraftExercises] = useState<DraftExercise[]>([]);
   const [duplicateNotice, setDuplicateNotice] = useState<string | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [appendNotice, setAppendNotice] = useState<string | null>(null);
   const [planNotice, setPlanNotice] = useState<string | null>(null);
   /** 「按计划练」 waits for the full library before laying out the plan. */
@@ -168,8 +209,20 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
   const [isLibraryOpen, setIsLibraryOpen] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
   const [isNotesOpen, setIsNotesOpen] = useState(false);
-  /** Set once the save went through, so a slow close can't save twice. */
+  /**
+   * Set once an edit of a past workout was saved, so a slow close can't save
+   * twice.
+   */
   const [isSaved, setIsSaved] = useState(false);
+  /**
+   * The workout 完成 stored, as the server returned it. While set, the next
+   * 完成 updates it (继续练) instead of creating a second one.
+   */
+  const [savedWorkout, setSavedWorkout] = useState<WorkoutDetailDto | null>(
+    null,
+  );
+  const [summary, setSummary] = useState<SavedSummary | null>(null);
+  const [isSummaryOpen, setIsSummaryOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isTimeEditorOpen, setIsTimeEditorOpen] = useState(false);
   const [isVoiceSheetOpen, setIsVoiceSheetOpen] = useState(false);
@@ -197,8 +250,10 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
   /** Bumped on every opening, so history from an earlier visit is dropped. */
   const visitRef = useRef(0);
   const requestedRef = useRef(new Set<string>());
-  /** The 「撤销」 toast this page raised last. */
+  /** The toast this page raised last (撤销, or 继续练 after saving). */
   const undoToastRef = useRef<number | null>(null);
+  /** Always the latest 完成, for a toast's 「再试一次」 that outlives a render. */
+  const completeRef = useRef<() => Promise<void>>(async () => undefined);
   /** Rest bar plus bottom bar; undo toasts float just above it. */
   const footerRef = useRef<HTMLDivElement | null>(null);
   const latestRef = useRef({
@@ -213,6 +268,10 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
       mode,
       token: props.token,
     };
+  });
+
+  useEffect(() => {
+    completeRef.current = handleComplete;
   });
 
   // Start every visit from a clean (or the supplied) draft. Resetting on open
@@ -449,6 +508,34 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
       : -1;
   const stepperSet = stepperExercise?.sets[stepperIndex] ?? null;
   const isWeightStepper = stepper?.field !== "reps";
+  const summaryView = summary
+    ? {
+        headline: buildHeadline({
+          now: summary.savedAt,
+          records: summary.records,
+          workout: {
+            id: summary.workout.id,
+            muscleCodes: summary.muscleCodes,
+            notes: summary.workout.notes,
+            performedAt: summary.workout.performed_at,
+          },
+          workouts: props.workouts ?? null,
+        }),
+        stats: [
+          {
+            label: "时长",
+            ...formatFinishDuration(summary.stats.durationMinutes),
+          },
+          { label: "组数", unit: "组", value: String(summary.stats.sets) },
+          {
+            label: "总重量",
+            unit: "kg",
+            value: formatFinishVolume(summary.stats.volumeKg),
+          },
+        ],
+        untickedNote: buildUntickedNote(summary.stats.untickedSets),
+      }
+    : null;
 
   return (
     <>
@@ -511,7 +598,7 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
         header={
           <>
             <TrainingSessionHeader
-              canComplete={completedValidSetCount > 0 && !isSaved}
+              canComplete={!isSaved}
               completedSets={progress.completedSets}
               isLiveClock={isActiveSession}
               isSubmitting={isSubmitting}
@@ -549,16 +636,6 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
                 description={duplicateNotice}
                 title="动作已存在"
                 tone="warning"
-              />
-            </TrainingSessionReveal>
-          ) : null}
-
-          {errorMessage ? (
-            <TrainingSessionReveal key={`error-${errorMessage}`} spacing={12}>
-              <StateNotice
-                description={translateErrorMessage(errorMessage)}
-                title="训练保存失败"
-                tone="error"
               />
             </TrainingSessionReveal>
           ) : null}
@@ -639,6 +716,18 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
         </main>
       </SlideUpPage>
 
+      {summary && summaryView ? (
+        <TrainingSessionSummary
+          headline={summaryView.headline}
+          onDone={handleSummaryDone}
+          onView={handleSummaryView}
+          open={props.isOpen && isSummaryOpen}
+          records={summary.records}
+          stats={summaryView.stats}
+          untickedNote={summaryView.untickedNote}
+        />
+      ) : null}
+
       <Stepper
         inputMode={isWeightStepper ? "decimal" : "numeric"}
         inputPattern={
@@ -706,7 +795,6 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
         onNotes={() => setIsNotesOpen(true)}
         onVoice={() => {
           setDuplicateNotice(null);
-          setErrorMessage(null);
           setAppendNotice(null);
           setIsVoiceSheetOpen(true);
         }}
@@ -872,6 +960,7 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
     // Overlays on top of the page handle their own Escape; only the bare
     // page reacts, and only non-destructively (a live session minimizes).
     if (
+      isSummaryOpen ||
       isLibraryOpen ||
       isNotesOpen ||
       isVoiceSheetOpen ||
@@ -937,7 +1026,6 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
 
   function handleOpenLibrary(): void {
     setDuplicateNotice(null);
-    setErrorMessage(null);
     setAppendNotice(null);
     setReplacingDraftExerciseId(null);
     setIsLibraryOpen(true);
@@ -1068,7 +1156,6 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
 
   function handleStartReplaceExercise(exerciseId: string): void {
     setDuplicateNotice(null);
-    setErrorMessage(null);
     setReplacingDraftExerciseId(exerciseId);
     setIsLibraryOpen(true);
   }
@@ -1210,12 +1297,27 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
     }
   }
 
+  /**
+   * 完成 (docs/UI_SPEC.md 4.2.5): saves at once. A new workout goes to the
+   * summary; an edited past workout just closes. After 继续练 the same
+   * workout is updated as an edit, never created a second time.
+   */
   async function handleComplete(): Promise<void> {
-    if (!props.token) {
-      setErrorMessage("You must be signed in to create a workout.");
+    if (isSubmitting) {
       return;
     }
 
+    if (completedValidSetCount === 0) {
+      showToast(NOTHING_TICKED_NOTICE);
+      return;
+    }
+
+    if (!props.token) {
+      showToast(NOT_SIGNED_IN_MESSAGE);
+      return;
+    }
+
+    const resumeFrom = savedWorkout;
     const savePlan = prepareTrainingSessionSave({
       draftDurationMin,
       draftEndedAt,
@@ -1224,31 +1326,153 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
       draftPerformedAt,
       draftStartedAt,
       elapsedSeconds,
-      initialDraft: props.initialDraft,
-      mode,
+      initialDraft: resumeFrom
+        ? buildContinuedDraft(resumeFrom, draftExercises)
+        : props.initialDraft,
+      mode: resumeFrom ? "edit_existing" : mode,
       now: new Date(),
     });
 
     if (!savePlan) {
-      setErrorMessage(
-        "Please fix the highlighted workout fields and try again.",
-      );
+      showToast(NOTHING_TO_SAVE_MESSAGE);
       return;
     }
 
+    const visit = visitRef.current;
+
     setDuplicateNotice(null);
-    setErrorMessage(null);
     setIsSubmitting(true);
 
     try {
-      await executeTrainingSessionSave(props.token, savePlan);
-      setIsSaved(true);
-      await props.onCreated?.();
-    } catch (error) {
-      setErrorMessage(getReadableErrorMessage(error));
+      let result: TrainingSessionSaveResult;
+
+      try {
+        result = await executeTrainingSessionSave(props.token, savePlan);
+      } catch (error) {
+        // The draft stays exactly as it is; a failed save clears nothing.
+        showToast(getSaveFailureMessage(error, !navigator.onLine), {
+          actionLabel: "再试一次",
+          onAction: () => {
+            if (visit === visitRef.current) {
+              void completeRef.current();
+            }
+          },
+        });
+        return;
+      }
+
+      if (mode === "edit_existing") {
+        // An edited past workout closes without a summary.
+        setIsSaved(true);
+
+        try {
+          await props.onCreated?.();
+        } catch {
+          // The save went through; the list catches up on its next refresh.
+        }
+
+        if (result.kind === "edited" && result.hasWrites) {
+          showToast("已保存修改");
+        }
+
+        props.onCancel();
+        return;
+      }
+
+      const workout =
+        result.kind === "created"
+          ? result.workout
+          : (result.workout ?? resumeFrom);
+
+      if (!workout) {
+        return;
+      }
+
+      // Neither the records nor the list refresh is part of the save: when one
+      // fails, only that part is missing from the summary.
+      const [records] = await Promise.all([
+        loadNewRecords(
+          props.token,
+          buildRecordInputs(draftExercises),
+          workout.id,
+        ),
+        props.onCreated?.().catch(() => undefined),
+      ]);
+      // The writes went through but the workout could not be read back: its
+      // ids are unknown, so it must not be edited again from a stale copy.
+      const canContinue = !(
+        result.kind === "edited" &&
+        result.hasWrites &&
+        result.workout === null
+      );
+
+      if (canContinue) {
+        setSavedWorkout(workout);
+        setDraftExercises((currentValue) =>
+          attachSavedSetIds(currentValue, workout),
+        );
+        setDraftStartedAt(workout.started_at);
+        setDraftEndedAt(workout.ended_at);
+        setDraftDurationMin(workout.duration_minutes);
+        setDraftPerformedAt(workout.performed_at);
+      }
+
+      setStepper(null);
+      setRest(null);
+      setSummary({
+        muscleCodes: collectSavedMuscleCodes(draftExercises),
+        records,
+        savedAt: new Date(),
+        stats: buildFinishStats(draftExercises, workout, elapsedSeconds),
+        workout,
+      });
+      setIsSummaryOpen(true);
+
+      undoToastRef.current = showToast(
+        "已保存",
+        canContinue
+          ? {
+              actionLabel: "继续练",
+              onAction: () => {
+                if (visit === visitRef.current) {
+                  setIsSummaryOpen(false);
+                }
+              },
+            }
+          : undefined,
+      );
     } finally {
       setIsSubmitting(false);
     }
+  }
+
+  function dismissSummaryToast(): void {
+    const id = undoToastRef.current;
+
+    undoToastRef.current = null;
+
+    if (id !== null) {
+      dismissToast(id);
+    }
+  }
+
+  /** 好: back to 今天. */
+  function handleSummaryDone(): void {
+    dismissSummaryToast();
+    props.onCancel();
+  }
+
+  /** 查看这次训练: opens the workout the way 今天 does, then closes. */
+  function handleSummaryView(): void {
+    const workoutId = summary?.workout.id;
+
+    dismissSummaryToast();
+
+    if (workoutId) {
+      props.onViewWorkout?.(workoutId);
+    }
+
+    props.onCancel();
   }
 
   function handleResolveCandidate(exerciseId: string): void {
@@ -1317,7 +1541,9 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
     setDraftNote("");
     setDraftPerformedAt(null);
     setDraftStartedAt(null);
-    setErrorMessage(null);
+    setSavedWorkout(null);
+    setSummary(null);
+    setIsSummaryOpen(false);
     setHistoryExercise(null);
     setIsLibraryOpen(false);
     setIsMinimized(false);
@@ -1339,30 +1565,6 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
 
 function isSetValueField(field: keyof DraftSet): field is SetValueField {
   return field === "weightKg" || field === "reps";
-}
-
-function getReadableErrorMessage(error: unknown): string {
-  if (error instanceof Error) {
-    return error.message;
-  }
-
-  return "Workout creation is unavailable right now.";
-}
-
-function translateErrorMessage(message: string): string {
-  if (message === "You must be signed in to create a workout.") {
-    return "请先登录后再创建训练。";
-  }
-
-  if (message === "Please fix the highlighted workout fields and try again.") {
-    return "请先完成至少一组有效训练数据后再保存。";
-  }
-
-  if (message === "Workout creation is unavailable right now.") {
-    return "训练保存暂时不可用，请稍后重试。";
-  }
-
-  return message;
 }
 
 const bodyStyle: React.CSSProperties = {

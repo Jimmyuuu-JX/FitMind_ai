@@ -9,8 +9,10 @@ import type {
   DraftExercise,
   TrainingSessionInitialDraft,
 } from "./training-session-draft";
+import { HttpClientError } from "../../services/http-client";
 import {
   executeTrainingSessionSave,
+  getSaveFailureMessage,
   prepareTrainingSessionSave,
   type TrainingSessionSaveApi,
   type TrainingSessionSavePlan,
@@ -108,10 +110,13 @@ function createApi(log: unknown[][]): TrainingSessionSaveApi {
     }),
     createWorkout: vi.fn(async (...args) => {
       log.push(["createWorkout", ...args]);
+
+      return createOriginalWorkout();
     }),
     deleteWorkoutSet: vi.fn(async (...args) => {
       log.push(["deleteWorkoutSet", ...args]);
     }),
+    getWorkoutDetail: vi.fn(async () => createOriginalWorkout()),
     updateWorkout: vi.fn(async (...args) => {
       log.push(["updateWorkout", ...args]);
     }),
@@ -424,6 +429,128 @@ describe("executeTrainingSessionSave", () => {
       ["updateWorkout", "token-4", workoutId, { notes: "updated" }],
       ["deleteWorkoutSet", "token-4", removedSetId],
     ]);
+  });
+});
+
+describe("executeTrainingSessionSave results", () => {
+  it("returns the created workout with the ids the server gave its sets", async () => {
+    const plan = prepareTrainingSessionSave(createInput());
+
+    if (plan?.kind !== "create") {
+      throw new Error("Expected a create save plan.");
+    }
+
+    await expect(
+      executeTrainingSessionSave("token-5", plan, createApi([])),
+    ).resolves.toEqual({ kind: "created", workout: createOriginalWorkout() });
+  });
+
+  it("reads the workout back once an edit has written something", async () => {
+    const api = createApi([]);
+    const plan: TrainingSessionSavePlan = {
+      editPlan: {
+        setAdds: [],
+        setDeletes: [],
+        setPatches: [],
+        workoutPatch: { notes: "updated" },
+      },
+      kind: "edit",
+      workoutId,
+    };
+
+    await expect(
+      executeTrainingSessionSave("token-6", plan, api),
+    ).resolves.toEqual({
+      hasWrites: true,
+      kind: "edited",
+      workout: createOriginalWorkout(),
+    });
+    expect(api.getWorkoutDetail).toHaveBeenCalledWith("token-6", workoutId);
+  });
+
+  it("does not read anything back when an edit changed nothing", async () => {
+    const api = createApi([]);
+    const plan: TrainingSessionSavePlan = {
+      editPlan: {
+        setAdds: [],
+        setDeletes: [],
+        setPatches: [],
+        workoutPatch: null,
+      },
+      kind: "edit",
+      workoutId,
+    };
+
+    await expect(
+      executeTrainingSessionSave("token-7", plan, api),
+    ).resolves.toEqual({ hasWrites: false, kind: "edited", workout: null });
+    expect(api.getWorkoutDetail).not.toHaveBeenCalled();
+  });
+
+  it("still reports the save when only reading the workout back failed", async () => {
+    const api = createApi([]);
+    api.getWorkoutDetail = vi.fn(async () => {
+      throw new Error("read failed");
+    });
+    const plan: TrainingSessionSavePlan = {
+      editPlan: {
+        setAdds: [],
+        setDeletes: [],
+        setPatches: [],
+        workoutPatch: { notes: "updated" },
+      },
+      kind: "edit",
+      workoutId,
+    };
+
+    await expect(
+      executeTrainingSessionSave("token-8", plan, api),
+    ).resolves.toEqual({ hasWrites: true, kind: "edited", workout: null });
+  });
+});
+
+describe("getSaveFailureMessage", () => {
+  const network = new HttpClientError({
+    code: "NETWORK_ERROR",
+    message:
+      "Unable to reach the server. Check that the FitMind API is running.",
+  });
+
+  it("says there is no network when the device is offline", () => {
+    expect(getSaveFailureMessage(network, true)).toContain("没有网络");
+  });
+
+  it("says the network is unstable when the server could not be reached", () => {
+    expect(getSaveFailureMessage(network, false)).toContain("网络不太稳");
+  });
+
+  it("asks to sign in again when the session ran out", () => {
+    const expired = new HttpClientError({
+      code: "INVALID_RESPONSE",
+      message: "Your session is not authorized. Please sign in again.",
+      status: 401,
+    });
+
+    expect(getSaveFailureMessage(expired, false)).toContain("重新登录");
+  });
+
+  it("keeps every message in Chinese and says the records are still there", () => {
+    const server = new HttpClientError({
+      code: "INVALID_RESPONSE",
+      message: "The server encountered an error while processing the request.",
+      status: 500,
+    });
+
+    for (const failure of [
+      server,
+      new Error("Workout creation is unavailable right now."),
+      "unexpected",
+    ]) {
+      const message = getSaveFailureMessage(failure, false);
+
+      expect(message).not.toMatch(/[A-Za-z]/);
+      expect(message).toContain("训练记录都还在");
+    }
   });
 });
 

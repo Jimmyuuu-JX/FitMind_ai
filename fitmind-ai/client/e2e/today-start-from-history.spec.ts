@@ -98,7 +98,29 @@ test("开始训练 opens a new session prefilled from the suggested workout, not
         url: pathname,
       });
 
-      return route.fulfill(jsonData({ workout: {} }));
+      // As the server answers a create: the whole workout, every set with an id.
+      const created = request.postDataJSON() as {
+        sets?: Array<Record<string, unknown>>;
+      };
+
+      return route.fulfill(
+        jsonData({
+          workout: {
+            duration_minutes: null,
+            ended_at: null,
+            id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+            notes: null,
+            performed_at: new Date().toISOString(),
+            sets: (created.sets ?? []).map((item, index) => ({
+              ...item,
+              created_at: new Date().toISOString(),
+              id: `new-set-${index + 1}`,
+              notes: null,
+            })),
+            started_at: null,
+          },
+        }),
+      );
     }
 
     // Any single-workout GET answers with a detail, as the real server does:
@@ -169,11 +191,16 @@ test("开始训练 opens a new session prefilled from the suggested workout, not
     }
   }
 
-  // Nothing is ticked, so there is nothing to save yet.
+  // Nothing is ticked: 完成 stays pressable, says why, sends nothing and
+  // leaves the session page open.
   await expect(page.getByRole("button", { name: /^取消完成/ })).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "完成", exact: true }),
-  ).toBeDisabled();
+  ).toBeEnabled();
+  await page.getByRole("button", { name: "完成", exact: true }).click();
+  await expect(page.getByText("还没有完成的组，打个勾再点完成")).toBeVisible();
+  expect(writes).toEqual([]);
+  await expect(page.getByRole("dialog", { name: "训练记录" })).toBeVisible();
 
   await squat.getByRole("button", { name: "完成第 1 组" }).click();
   await page.getByRole("button", { name: "完成", exact: true }).click();

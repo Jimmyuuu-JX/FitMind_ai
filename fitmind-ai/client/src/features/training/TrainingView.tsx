@@ -178,12 +178,11 @@ export function TrainingView(props: TrainingViewProps) {
         isOpen={isComposerOpen}
         mode={composerMode}
         onCancel={closeComposer}
-        onCreated={async () => {
-          await props.onWorkoutCreated?.();
-          closeComposer();
-        }}
+        onCreated={props.onWorkoutCreated}
+        onViewWorkout={props.onOpenWorkout}
         planExercises={pendingPlanExercises}
         token={props.token}
+        workouts={props.listError ? null : props.workouts}
       />
     </section>
   );

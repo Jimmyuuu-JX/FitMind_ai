@@ -95,7 +95,29 @@ test("an imported training keeps the explicit end time in the workout request", 
     workoutRequests.push(
       route.request().postDataJSON() as Record<string, unknown>,
     );
-    return route.fulfill(jsonRoute({ workout: {} }));
+    // As the server answers a create: the whole workout, every set with an id.
+    const created = route.request().postDataJSON() as {
+      sets?: Array<Record<string, unknown>>;
+    };
+
+    return route.fulfill(
+      jsonRoute({
+        workout: {
+          duration_minutes: 42,
+          ended_at: null,
+          id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+          notes: "imported session",
+          performed_at: "2026-07-03T12:00:00.000Z",
+          sets: (created.sets ?? []).map((item, index) => ({
+            ...item,
+            created_at: "2026-07-03T12:00:00.000Z",
+            id: `new-set-${index + 1}`,
+            notes: null,
+          })),
+          started_at: null,
+        },
+      }),
+    );
   });
 
   const exercisesLoaded = page.waitForResponse(
