@@ -1,35 +1,27 @@
 import { useState } from "react";
 
-import type { HistoryViewMode } from "../../app-navigation";
 import type { ExercisePickerProps } from "./ExercisePicker";
-import type { AnalysisViewProps } from "./AnalysisView";
 import type { TrainingSessionInitialDraft } from "./training-session-draft";
 import type { WorkoutsPanelProps, WorkoutsViewMode } from "./WorkoutsPanel";
 
-import { MOTION } from "../../components/motion";
-import { SegmentedControl } from "../../components/SegmentedControl";
 import { useTheme } from "../../theme/ThemeContext";
-import { AnalysisView } from "./AnalysisView";
 import { TrainingSessionComposer } from "./TrainingSessionComposer";
 import { WorkoutsPanel } from "./WorkoutsPanel";
 import { getWorkoutDetail } from "./workout-api";
 import { mapWorkoutToSessionInitialDraft } from "./workout-to-session-draft";
 
 export interface HistoryViewProps {
-  analysisProps: AnalysisViewProps;
   exercisePickerProps: ExercisePickerProps;
-  onModeChange?: ((mode: HistoryViewMode) => void) | undefined;
   token: string | null;
   workoutsProps: Omit<WorkoutsPanelProps, "onEditWorkout" | "viewMode">;
 }
 
 /**
- * Shared history destination. Training records remain the default view, while
- * the former standalone analysis page is one deliberate switch away.
+ * 记录 tab: past workouts as a month calendar or a list, plus editing an
+ * existing workout.
  */
 export function HistoryView(props: HistoryViewProps) {
   const { theme } = useTheme();
-  const [mode, setMode] = useState<HistoryViewMode>("history");
   const [workoutsViewMode, setWorkoutsViewMode] =
     useState<WorkoutsViewMode>("calendar");
   const [editingWorkoutId, setEditingWorkoutId] = useState<string | null>(null);
@@ -38,63 +30,33 @@ export function HistoryView(props: HistoryViewProps) {
 
   return (
     <section style={viewStyle}>
-      <div style={headerRowStyle}>
-        <div style={modeControlStyle}>
-          <SegmentedControl
-            label="历史页面视图"
-            onChange={handleModeChange}
-            options={[
-              { label: "历史", value: "history" },
-              { label: "分析", value: "analysis" },
-            ]}
-            value={mode}
-          />
-        </div>
-        <div
-          aria-hidden={mode !== "history"}
-          style={actionsStyle(mode === "history")}
+      <div style={actionsStyle}>
+        <button
+          onClick={() =>
+            setWorkoutsViewMode((current) =>
+              current === "list" ? "calendar" : "list",
+            )
+          }
+          style={miniButtonStyle(theme, true)}
+          type="button"
         >
-          <button
-            onClick={() =>
-              setWorkoutsViewMode((current) =>
-                current === "list" ? "calendar" : "list",
-              )
-            }
-            style={miniButtonStyle(theme, true)}
-            tabIndex={mode === "history" ? 0 : -1}
-            type="button"
-          >
-            {workoutsViewMode === "list" ? "日历视图" : "列表视图"}
-          </button>
-          <button
-            disabled={props.workoutsProps.isLoadingList}
-            onClick={() => void props.workoutsProps.onRefresh()}
-            style={miniButtonStyle(theme, false)}
-            tabIndex={mode === "history" ? 0 : -1}
-            type="button"
-          >
-            {props.workoutsProps.isLoadingList ? "刷新中..." : "刷新"}
-          </button>
-        </div>
+          {workoutsViewMode === "list" ? "日历视图" : "列表视图"}
+        </button>
+        <button
+          disabled={props.workoutsProps.isLoadingList}
+          onClick={() => void props.workoutsProps.onRefresh()}
+          style={miniButtonStyle(theme, false)}
+          type="button"
+        >
+          {props.workoutsProps.isLoadingList ? "刷新中..." : "刷新"}
+        </button>
       </div>
 
-      <section
-        aria-hidden={mode !== "history"}
-        style={contentStyle(mode === "history", "fmSlideFromLeft")}
-      >
-        <WorkoutsPanel
-          {...props.workoutsProps}
-          onEditWorkout={(workoutId) => void handleEditWorkout(workoutId)}
-          viewMode={workoutsViewMode}
-        />
-      </section>
-
-      <section
-        aria-hidden={mode !== "analysis"}
-        style={contentStyle(mode === "analysis", "fmSlideFromRight")}
-      >
-        <AnalysisView {...props.analysisProps} />
-      </section>
+      <WorkoutsPanel
+        {...props.workoutsProps}
+        onEditWorkout={(workoutId) => void handleEditWorkout(workoutId)}
+        viewMode={workoutsViewMode}
+      />
 
       <TrainingSessionComposer
         exerciseLibraryProps={props.exercisePickerProps}
@@ -107,11 +69,6 @@ export function HistoryView(props: HistoryViewProps) {
       />
     </section>
   );
-
-  function handleModeChange(nextMode: HistoryViewMode): void {
-    setMode(nextMode);
-    props.onModeChange?.(nextMode);
-  }
 
   async function handleEditWorkout(workoutId: string): Promise<void> {
     if (!props.token) {
@@ -159,28 +116,11 @@ const viewStyle: React.CSSProperties = {
   gap: 16,
 };
 
-const headerRowStyle: React.CSSProperties = {
-  alignItems: "center",
+const actionsStyle: React.CSSProperties = {
   display: "flex",
-  gap: 10,
-  justifyContent: "space-between",
-  marginTop: 2,
+  gap: 6,
+  justifyContent: "flex-end",
 };
-
-const modeControlStyle: React.CSSProperties = {
-  flex: "0 0 168px",
-};
-
-function actionsStyle(isVisible: boolean): React.CSSProperties {
-  return {
-    display: "flex",
-    gap: 6,
-    opacity: isVisible ? 1 : 0,
-    pointerEvents: isVisible ? "auto" : "none",
-    transform: isVisible ? "none" : "translateX(8px)",
-    transition: `opacity ${MOTION.quickMs}ms ${MOTION.standard}, transform ${MOTION.quickMs}ms ${MOTION.standard}`,
-  };
-}
 
 function miniButtonStyle(
   theme: ReturnType<typeof useTheme>["theme"],
@@ -196,22 +136,5 @@ function miniButtonStyle(
     fontWeight: 700,
     padding: "8px 11px",
     whiteSpace: "nowrap",
-  };
-}
-
-/**
- * Both panes stay mounted so their state survives switching; the one coming
- * in replays a short slide from the side its segment sits on.
- */
-function contentStyle(
-  isActive: boolean,
-  enterAnimation: "fmSlideFromLeft" | "fmSlideFromRight",
-): React.CSSProperties {
-  return {
-    animation: isActive
-      ? `${enterAnimation} ${MOTION.quickMs + 80}ms ${MOTION.standard} both`
-      : undefined,
-    display: isActive ? "grid" : "none",
-    gap: 16,
   };
 }

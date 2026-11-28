@@ -41,7 +41,7 @@ export function FeedbackDialog(props: FeedbackDialogProps) {
       setMessage("");
       setRating(null);
       props.onClose();
-      props.onSubmitted("感谢反馈，我会用它继续改进 FitMind AI。");
+      props.onSubmitted("感谢反馈，我会用它继续改进 FitMind。");
     } catch {
       setErrorText("反馈提交失败，请稍后重试。");
     } finally {
@@ -69,7 +69,7 @@ export function FeedbackDialog(props: FeedbackDialogProps) {
       }
       onClose={props.onClose}
       open={props.open}
-      title="给 FitMind AI 一个反馈"
+      title="给 FitMind 一个反馈"
     >
       <div style={formStyle}>
         <div aria-label="反馈星级" role="group" style={starsStyle}>

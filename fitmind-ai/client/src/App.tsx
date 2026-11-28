@@ -1,12 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import {
-  getFeedbackSourceRoute,
-  type AppTabKey,
-  type HistoryViewMode,
-} from "./app-navigation";
+import { getFeedbackSourceRoute, type AppTabKey } from "./app-navigation";
 import { AppShell } from "./components/AppShell";
 import { MOTION } from "./components/motion";
+import { PageHeader } from "./components/PageHeader";
 import { AssistantWorkspace } from "./features/assistant/AssistantWorkspace";
 import { AuthScreen } from "./features/auth/AuthScreen";
 import { ConsentCatchupScreen } from "./features/auth/ConsentCatchupScreen";
@@ -22,9 +19,9 @@ import {
   useAuth,
 } from "./features/auth/use-auth";
 import { useCurrentPlan } from "./features/assistant/use-current-plan";
-import { FeedbackButton } from "./features/feedback/FeedbackButton";
 import { ProfileView } from "./features/profile/ProfileView";
 import { createAnalysisRange } from "./features/training/analysis-range";
+import { AnalysisView } from "./features/training/AnalysisView";
 import { HistoryView } from "./features/training/HistoryView";
 import { TrainingView } from "./features/training/TrainingView";
 import { useExerciseSearch } from "./features/training/use-exercise-search";
@@ -61,7 +58,10 @@ export function App() {
   const workouts = useWorkouts(dataToken);
   const currentPlan = useCurrentPlan(dataToken);
   const [activeTab, setActiveTab] = useState<AppTabKey>("training");
-  const [historyMode, setHistoryMode] = useState<HistoryViewMode>("history");
+  // The tab 我的 was opened from: its back button returns there and feedback
+  // sent from 我的 is attributed to it.
+  const [profileReturnTab, setProfileReturnTab] =
+    useState<AppTabKey>("training");
   const [selectedProgressExerciseId, setSelectedProgressExerciseId] = useState<
     string | null
   >(null);
@@ -180,19 +180,21 @@ export function App() {
     );
   }
 
+  const shownName = auth.user.display_name ?? auth.user.email;
+  const avatarText = shownName.trim().charAt(0).toUpperCase() || "F";
+  const pageHeader = (title: string, subtitle?: string) => (
+    <PageHeader
+      avatarText={avatarText}
+      onOpenProfile={openProfile}
+      subtitle={subtitle}
+      title={title}
+    />
+  );
+
   return (
-    <AppShell
-      activeTab={activeTab}
-      onSelectTab={setActiveTab}
-      secondaryAction={
-        <FeedbackButton
-          sourceRoute={getFeedbackSourceRoute(activeTab, historyMode)}
-          token={auth.token ?? ""}
-        />
-      }
-      subtitle="基于真实训练日志的可追溯 AI 训练分析助手"
-    >
+    <AppShell activeTab={activeTab} onSelectTab={setActiveTab}>
       <section style={tabSectionStyle(activeTab === "training")}>
+        {pageHeader("今天", formatTodayCaption(new Date()))}
         <TrainingView
           exercisePickerProps={{
             exercises: exerciseSearch.exercises,
@@ -212,13 +214,8 @@ export function App() {
       </section>
 
       <section style={tabSectionStyle(activeTab === "history")}>
+        {pageHeader("记录")}
         <HistoryView
-          analysisProps={{
-            onExerciseSelect: handleExerciseSelect,
-            refreshSignal: analysisRefreshSignal,
-            selectedExerciseId: selectedProgressExerciseId,
-            token: auth.token,
-          }}
           exercisePickerProps={{
             exercises: exerciseSearch.exercises,
             isLoadingExercises: exerciseSearch.isLoadingExercises,
@@ -227,7 +224,6 @@ export function App() {
             onSearch: exerciseSearch.searchExercises,
             searchError: exerciseSearch.searchError,
           }}
-          onModeChange={setHistoryMode}
           token={auth.token}
           workoutsProps={{
             deleteError: workouts.deleteError,
@@ -251,7 +247,18 @@ export function App() {
         />
       </section>
 
+      <section style={tabSectionStyle(activeTab === "analysis")}>
+        {pageHeader("进展")}
+        <AnalysisView
+          onExerciseSelect={handleExerciseSelect}
+          refreshSignal={analysisRefreshSignal}
+          selectedExerciseId={selectedProgressExerciseId}
+          token={auth.token}
+        />
+      </section>
+
       <section style={tabSectionStyle(activeTab === "assistant")}>
+        {pageHeader("教练")}
         <AssistantWorkspace
           currentPlan={currentPlan}
           refreshSignal={assistantRefreshSignal}
@@ -262,16 +269,30 @@ export function App() {
         />
       </section>
 
-      <section style={tabSectionStyle(activeTab === "profile")}>
+      <section
+        style={tabSectionStyle(
+          activeTab === "profile",
+          `fmPushFromRight ${MOTION.enterMs}ms ${MOTION.easeOut} both`,
+        )}
+      >
         <ProfileView
           displayName={auth.user.display_name}
           email={auth.user.email}
+          feedbackSourceRoute={getFeedbackSourceRoute(profileReturnTab)}
+          onBack={() => setActiveTab(profileReturnTab)}
           onLogout={auth.logout}
           token={auth.token}
         />
       </section>
     </AppShell>
   );
+
+  function openProfile(): void {
+    if (activeTab !== "profile") {
+      setProfileReturnTab(activeTab);
+    }
+    setActiveTab("profile");
+  }
 
   async function handleWorkoutCreated(): Promise<void> {
     await Promise.all([
@@ -310,12 +331,23 @@ export function App() {
   }
 }
 
-function tabSectionStyle(isActive: boolean): React.CSSProperties {
+const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+
+/** Caption under 今天, e.g. "11月28日 周六". */
+function formatTodayCaption(date: Date): string {
+  return `${date.getMonth() + 1}月${date.getDate()}日 ${WEEKDAYS[date.getDay()]}`;
+}
+
+/**
+ * Pages stay mounted and toggle display. A tab switch fades the incoming page
+ * up 6px (docs/UI_SPEC.md 2.3); 我的 passes its own push from the right.
+ */
+function tabSectionStyle(
+  isActive: boolean,
+  enterAnimation = `fmViewIn ${MOTION.quickMs}ms ${MOTION.standard} both`,
+): React.CSSProperties {
   return {
-    // Bottom-tab switches fade-rise the incoming page instead of cutting.
-    animation: isActive
-      ? `fmViewIn ${MOTION.quickMs}ms ${MOTION.standard} both`
-      : undefined,
+    animation: isActive ? enterAnimation : undefined,
     display: isActive ? "grid" : "none",
     gap: 16,
     paddingBottom: 16,

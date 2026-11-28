@@ -61,20 +61,92 @@ test("login submit morphs into a circle while the request runs", async ({
     .toBe(48);
 
   // The app still takes over once the success dwell ends.
-  await expect(page.getByRole("button", { name: "个人" })).toBeVisible({
+  await expect(
+    page.getByRole("button", { name: "我的", exact: true }),
+  ).toBeVisible({
     timeout: 5_000,
   });
 });
 
-test("toast confirms an action and clears itself", async ({ page }) => {
+test("theme follows the system color scheme live", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await installApiMocks(page, { authenticated: true });
+  await page.goto("/");
+  await expect(
+    page.getByRole("button", { name: "我的", exact: true }),
+  ).toBeVisible();
+
+  const themeOf = () =>
+    page.evaluate(() => document.documentElement.dataset.theme);
+  await expect.poll(themeOf).toBe("dark");
+
+  // No reload: the open page follows the system switch.
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect.poll(themeOf).toBe("light");
+});
+
+test("toast confirms feedback sent from 我的 and clears itself", async ({
+  page,
+}) => {
+  await installApiMocks(page, { authenticated: true });
+  const sourceRoutes: unknown[] = [];
+  await page.route("**/api/feedback", async (route) => {
+    sourceRoutes.push(route.request().postDataJSON()?.sourceRoute);
+    await route.fulfill(
+      jsonRoute({
+        feedback: {
+          createdAt: "2026-07-20T08:00:00.000Z",
+          id: "feedback-1",
+          message: null,
+          rating: 5,
+          sourceRoute: "/history",
+        },
+      }),
+    );
+  });
+  await page.goto("/");
+
+  await page.getByRole("button", { name: "记录", exact: true }).click();
+  await page.getByRole("button", { name: "我的", exact: true }).click();
+  await page.getByRole("button", { name: "意见反馈" }).click();
+  await page.getByRole("button", { name: "5 星" }).click();
+  await page.getByRole("button", { name: "提交反馈" }).click();
+
+  const toast = page
+    .getByRole("status")
+    .filter({ hasText: "感谢反馈，我会用它继续改进 FitMind。" });
+  await expect(toast).toBeVisible();
+  // Feedback from 我的 is attributed to the tab it was opened from.
+  expect(sourceRoutes).toEqual(["/history"]);
+
+  // Design: the toast clears itself after 2.2s.
+  await expect(toast).toHaveCount(0, { timeout: 4_000 });
+});
+
+test("the avatar opens 我的 and 返回 goes back to the tab it came from", async ({
+  page,
+}) => {
   await installApiMocks(page, { authenticated: true });
   await page.goto("/");
 
-  await page.getByRole("button", { name: "切换主题" }).click();
-  await expect(page.getByRole("status")).toHaveText("已切换为浅色主题");
+  const nav = page.getByRole("navigation", { name: "主导航" });
+  await nav.getByRole("button", { name: "进展", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "进展", level: 1 }),
+  ).toBeVisible();
 
-  // Design: the toast clears itself after 2.2s.
-  await expect(page.getByRole("status")).toHaveCount(0, { timeout: 4_000 });
+  await page.getByRole("button", { name: "我的", exact: true }).click();
+  await expect(page.getByText("退出登录")).toBeVisible();
+  // 我的 is not a tab, so no tab is marked current.
+  await expect(nav.locator('[aria-current="page"]')).toHaveCount(0);
+
+  await page.getByRole("button", { name: "返回", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "进展", level: 1 }),
+  ).toBeVisible();
+  await expect(
+    nav.getByRole("button", { name: "进展", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
 });
 
 test("plan abandon reports the settled outcome without a false success", async ({
@@ -139,7 +211,7 @@ test("plan abandon reports the settled outcome without a false success", async (
   );
 
   await page.goto("/");
-  await page.getByRole("button", { name: "AI 助手" }).click();
+  await page.getByRole("button", { name: "教练", exact: true }).click();
 
   const abandon = page.getByRole("button", { name: "放弃计划" });
   const toggle = page.getByRole("button", { name: "展开" });
@@ -223,7 +295,7 @@ test("expired plan reads as expired and archives as completed", async ({
   );
 
   await page.goto("/");
-  await page.getByRole("button", { name: "AI 助手" }).click();
+  await page.getByRole("button", { name: "教练", exact: true }).click();
 
   await expect(page.getByRole("heading", { name: "计划回顾" })).toBeVisible();
   await expect(page.getByText("已过期", { exact: true })).toBeVisible();
@@ -281,7 +353,7 @@ test("archive failure keeps the expired card and surfaces the server error", asy
   );
 
   await page.goto("/");
-  await page.getByRole("button", { name: "AI 助手" }).click();
+  await page.getByRole("button", { name: "教练", exact: true }).click();
   await page.getByRole("button", { name: "归档", exact: true }).click();
 
   await expect(page.getByRole("status")).toHaveText(
@@ -344,7 +416,7 @@ test("archive does not toast success when the follow-up refresh fails", async ({
   );
 
   await page.goto("/");
-  await page.getByRole("button", { name: "AI 助手" }).click();
+  await page.getByRole("button", { name: "教练", exact: true }).click();
   await page.getByRole("button", { name: "归档", exact: true }).click();
 
   await expect(page.getByRole("status")).toHaveText(
@@ -382,7 +454,7 @@ test("workout list pages through real server cursors", async ({ page }) => {
   });
 
   await page.goto("/");
-  await page.getByRole("button", { name: "历史" }).click();
+  await page.getByRole("button", { name: "记录", exact: true }).click();
   await page.getByRole("button", { name: "列表视图" }).click();
 
   // First tap only expands what is already loaded.

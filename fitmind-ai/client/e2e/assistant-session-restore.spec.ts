@@ -78,14 +78,14 @@ test("a conversation survives a reload and 新对话 starts over", async ({
   });
 
   await page.goto("/");
-  await page.getByRole("button", { name: "AI 助手" }).click();
+  await page.getByRole("button", { name: "教练", exact: true }).click();
   await page.getByRole("textbox").last().fill(QUESTION);
   await page.getByRole("button", { name: "发送追问" }).click();
   await expect(page.getByText(ANSWER).first()).toBeVisible();
   expect(sessionReads).toHaveLength(0);
 
   await page.reload();
-  await page.getByRole("button", { name: "AI 助手" }).click();
+  await page.getByRole("button", { name: "教练", exact: true }).click();
 
   await expect(page.getByText(QUESTION).first()).toBeVisible();
   await expect(page.getByText(ANSWER).first()).toBeVisible();
@@ -100,7 +100,7 @@ test("a conversation survives a reload and 新对话 starts over", async ({
   await expect(page.getByText(ANSWER)).toHaveCount(0);
 
   await page.reload();
-  await page.getByRole("button", { name: "AI 助手" }).click();
+  await page.getByRole("button", { name: "教练", exact: true }).click();
   await expect(page.getByRole("button", { name: "发送追问" })).toBeVisible();
   await expect(page.getByText(ANSWER)).toHaveCount(0);
   // 新对话 forgot the session, so the next load reads nothing back.

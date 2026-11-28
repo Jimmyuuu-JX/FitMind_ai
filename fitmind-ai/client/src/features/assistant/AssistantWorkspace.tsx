@@ -2,7 +2,6 @@ import { useState } from "react";
 
 import { AssistantChatPanel } from "./AssistantChatPanel";
 import { AssistantCurrentPlanCard } from "./AssistantCurrentPlanCard";
-import { AssistantHeading } from "./AssistantHeading";
 import { AssistantInsightDashboard } from "./AssistantInsightDashboard";
 import { AssistantSavedInsightsPanel } from "./AssistantSavedInsightsPanel";
 import { AssistantWeeklyReportDigest } from "./AssistantWeeklyReportDigest";
@@ -21,7 +20,7 @@ export interface AssistantWorkspaceProps {
 }
 
 /**
- * Assistant tab, in the design's order: heading → 本周计划 → 主动训练洞察 →
+ * 教练 tab under its page header, in the design's order: 本周计划 → 主动训练洞察 →
  * 已保存洞察 → 快捷问题 → 对话 → 输入框.
  *
  * @param props - Auth token, plan state, refresh signal, and focused exercise
@@ -41,7 +40,6 @@ export function AssistantWorkspace(props: AssistantWorkspaceProps) {
 
   return (
     <section style={workspaceStyle}>
-      <AssistantHeading />
       <AssistantWeeklyReportDigest token={props.token} />
       <AssistantCurrentPlanCard
         actionError={currentPlan.actionError}

@@ -14,7 +14,7 @@ import { installApiMocks } from "./support/mock-api";
  * right the user cannot find is not a right they have, so the assertions here
  * are about the ordinary profile UI, not about the endpoint.
  */
-const PROFILE_TAB = "个人";
+const PROFILE_TAB = "我的";
 const PROFILE_ENTRY = "训练档案";
 const INJURY_PLACEHOLDER = "用逗号分隔，如：膝盖, 肩";
 const WITHDRAW_TRIGGER = "删除伤病信息";
@@ -30,7 +30,7 @@ const STORED_PROFILE = {
 };
 
 async function openProfileSheet(page: import("@playwright/test").Page) {
-  await page.getByRole("button", { name: PROFILE_TAB }).click();
+  await page.getByRole("button", { name: PROFILE_TAB, exact: true }).click();
   await page.getByRole("button", { name: new RegExp(PROFILE_ENTRY) }).click();
   await expect(page.getByPlaceholder(INJURY_PLACEHOLDER)).toBeVisible();
   // Mounting the sheet refetches the stored profile, and the response

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import {
   installApiMocks,
@@ -6,10 +6,19 @@ import {
   OPEN_OVERSEAS_POLICY,
 } from "./support/mock-api";
 
+/**
+ * The form's submit button. The 登录 / 注册 switch above the form also has a
+ * 登录 button, so the lookup is scoped to the form.
+ */
+function loginSubmit(page: Page): Locator {
+  return page
+    .locator("form")
+    .getByRole("button", { name: "登录", exact: true });
+}
+
 const REGISTER_TAB = "注册";
 const REGISTER_SUBMIT = "创建账号";
-const LOGIN_SUBMIT = "登录 FitMind AI";
-const PROFILE_TAB = "个人";
+const PROFILE_TAB = "我的";
 const CONSENT_CHECKBOX = /存储在中国境外的服务器/;
 
 test.describe("registration policy drives the sign-up form", () => {
@@ -25,7 +34,7 @@ test.describe("registration policy drives the sign-up form", () => {
     await page.getByLabel("邮箱", { exact: true }).fill("demo@fitmind.ai");
     await page.getByLabel("密码", { exact: true }).fill("password123");
     await page.getByLabel(/记住邮箱/).check();
-    await page.getByRole("button", { name: LOGIN_SUBMIT }).click();
+    await loginSubmit(page).click();
 
     await expect(page.getByText("登录失败")).toBeVisible();
     await page.getByRole("button", { name: REGISTER_TAB }).click();
@@ -51,7 +60,9 @@ test.describe("registration policy drives the sign-up form", () => {
     await page.getByLabel(CONSENT_CHECKBOX).check();
     await page.getByRole("button", { name: REGISTER_SUBMIT }).click();
 
-    await expect(page.getByRole("button", { name: PROFILE_TAB })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: PROFILE_TAB, exact: true }),
+    ).toBeVisible();
 
     // The assertion that matters: the consent is in the request body, carrying
     // the version the server published. A rendered checkbox proves nothing —
@@ -136,9 +147,11 @@ test.describe("registration policy drives the sign-up form", () => {
 
     await page.getByLabel("邮箱", { exact: true }).fill("demo@fitmind.ai");
     await page.getByLabel("密码", { exact: true }).fill("password123");
-    await page.getByRole("button", { name: LOGIN_SUBMIT }).click();
+    await loginSubmit(page).click();
 
-    await expect(page.getByRole("button", { name: PROFILE_TAB })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: PROFILE_TAB, exact: true }),
+    ).toBeVisible();
   });
 });
 
@@ -159,15 +172,17 @@ test.describe("consent catch-up for accounts predating the seam", () => {
 
     // Signed in, but the app is not reachable yet.
     await expect(page.getByText("需要你确认：数据存储在境外")).toBeVisible();
-    await expect(page.getByRole("button", { name: PROFILE_TAB })).toHaveCount(
-      0,
-    );
+    await expect(
+      page.getByRole("button", { name: PROFILE_TAB, exact: true }),
+    ).toHaveCount(0);
 
     // The screen shows the full consent statement as text; the single
     // explicit button click is the act of agreement.
     await page.getByRole("button", { name: /我已阅读并同意/ }).click();
 
-    await expect(page.getByRole("button", { name: PROFILE_TAB })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: PROFILE_TAB, exact: true }),
+    ).toBeVisible();
     expect(mocks.getConsentBodies()).toEqual([
       {
         consent_type: "cross_border_transfer",
@@ -243,9 +258,7 @@ test.describe("consent catch-up for accounts predating the seam", () => {
 
     await page.getByRole("button", { name: /先退出登录/ }).click();
 
-    await expect(
-      page.getByRole("button", { name: LOGIN_SUBMIT }),
-    ).toBeVisible();
+    await expect(loginSubmit(page)).toBeVisible();
     // The point of not backfilling: declining leaves no trace of agreement.
     expect(mocks.getConsentBodies()).toEqual([]);
   });
@@ -280,9 +293,7 @@ test.describe("consent catch-up for accounts predating the seam", () => {
     await page.getByLabel(/请输入当前密码以确认/).fill("password123");
     await page.getByRole("button", { name: "确认删除" }).click();
 
-    await expect(
-      page.getByRole("button", { name: LOGIN_SUBMIT }),
-    ).toBeVisible();
+    await expect(loginSubmit(page)).toBeVisible();
     expect(mocks.getDeleteAccountCalls()).toBe(1);
   });
 
@@ -317,7 +328,9 @@ test.describe("consent catch-up for accounts predating the seam", () => {
     await page.getByRole("button", { name: /删除全部健康数据/ }).click();
 
     // Back in the app, account intact.
-    await expect(page.getByRole("button", { name: PROFILE_TAB })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: PROFILE_TAB, exact: true }),
+    ).toBeVisible();
     expect(deleteAllHealthDataCalls).toBe(1);
     expect(mocks.getWithdrawHealthCalls()).toBe(0);
     expect(mocks.getDeleteAccountCalls()).toBe(0);

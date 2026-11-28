@@ -190,7 +190,7 @@ export function AuthScreen(props: AuthScreenProps) {
           </span>
         </span>
 
-        <h1 style={{ fontSize: 28, margin: 0 }}>FitMind AI</h1>
+        <h1 style={{ fontSize: 28, margin: 0 }}>FitMind</h1>
         <p
           style={{
             color: theme.colors.ink2,
@@ -200,7 +200,7 @@ export function AuthScreen(props: AuthScreenProps) {
             marginTop: 8,
           }}
         >
-          基于真实训练日志的可追溯 AI 教练。
+          记下每一次训练，教练帮你看懂它
         </p>
 
         <div
@@ -422,7 +422,7 @@ export function AuthScreen(props: AuthScreenProps) {
               type="submit"
             >
               <span style={submitLabelStyle(isMorphed)}>
-                {mode === "login" ? "登录 FitMind AI" : "创建账号"}
+                {mode === "login" ? "登录" : "创建账号"}
               </span>
               <svg
                 aria-hidden="true"

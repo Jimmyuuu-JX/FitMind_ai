@@ -1,27 +1,26 @@
-export type AppTabKey = "training" | "history" | "assistant" | "profile";
+/**
+ * Page keys. The first four are the bottom tabs; `profile` (我的) is reached
+ * only from the avatar in a page header.
+ */
+export type AppTabKey =
+  | "training"
+  | "history"
+  | "analysis"
+  | "assistant"
+  | "profile";
 
-export type HistoryViewMode = "history" | "analysis";
+const FEEDBACK_SOURCE_ROUTES: Record<AppTabKey, string> = {
+  training: "/training",
+  history: "/history",
+  analysis: "/analysis",
+  assistant: "/assistant",
+  profile: "/profile",
+};
 
 /**
- * Maps the visible workspace to the route attached to submitted feedback.
- * History and analysis share one bottom navigation destination, but retain
- * distinct routes so reports still identify the view the user was looking at.
+ * Maps a page to the route attached to submitted feedback, so reports still
+ * identify the view the user was looking at.
  */
-export function getFeedbackSourceRoute(
-  activeTab: AppTabKey,
-  historyMode: HistoryViewMode,
-): string {
-  if (activeTab === "history") {
-    return historyMode === "analysis" ? "/analysis" : "/history";
-  }
-
-  if (activeTab === "assistant") {
-    return "/assistant";
-  }
-
-  if (activeTab === "profile") {
-    return "/profile";
-  }
-
-  return "/training";
+export function getFeedbackSourceRoute(activeTab: AppTabKey): string {
+  return FEEDBACK_SOURCE_ROUTES[activeTab];
 }

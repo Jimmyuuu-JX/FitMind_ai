@@ -88,7 +88,7 @@ test("ambiguous exercise offers candidates and answering one resolves it", async
   });
 
   await page.goto("/");
-  await page.getByRole("button", { name: "AI 助手" }).click();
+  await page.getByRole("button", { name: "教练", exact: true }).click();
 
   await page.getByRole("textbox").last().fill("卧推最近有没有进步");
   await page.getByRole("button", { name: "发送追问" }).click();

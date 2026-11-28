@@ -32,17 +32,17 @@ test("registration: delayed/error policy stays fail-closed, login and keyboard s
   await expect(page.getByText("注册暂不可用")).toBeVisible();
 
   const visited = await tabNames(page, 14);
-  expectOrdered(visited, [
-    "邮箱",
-    "密码",
-    "记住邮箱，不保存密码",
-    "登录 FitMind AI",
-  ]);
+  expectOrdered(visited, ["邮箱", "密码", "记住邮箱，不保存密码", "登录"]);
   await page.getByLabel("邮箱", { exact: true }).fill("demo@fitmind.ai");
   await page.getByLabel("密码", { exact: true }).fill("password123");
-  await tabTo(page, page.getByRole("button", { name: "登录 FitMind AI" }));
+  await tabTo(
+    page,
+    page.locator("form").getByRole("button", { name: "登录", exact: true }),
+  );
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("button", { name: "个人" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "我的", exact: true }),
+  ).toBeVisible();
 });
 
 test("consent catch-up: slow single-flight, failure copy, keyboard retry recovery", async ({
@@ -74,21 +74,20 @@ test("consent catch-up: slow single-flight, failure copy, keyboard retry recover
   });
 
   await page.goto("/");
-  await tabTo(
-    page,
-    page.getByRole("checkbox", { name: /存储在中国境外的服务器/ }),
-  );
-  await page.keyboard.press("Space");
-  const consentButton = page.getByRole("button", { name: /同意并继续/ });
+  const consentButton = page.getByRole("button", {
+    name: "我已阅读并同意，继续",
+  });
   await tabTo(page, consentButton);
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("button", { name: /同意并继续/ })).toBeDisabled();
+  await expect(consentButton).toBeDisabled();
   expect(calls).toBe(1);
   release();
   await expect(page.getByText(/未提交前不会记录任何同意/)).toBeVisible();
   await tabTo(page, consentButton);
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("button", { name: "个人" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "我的", exact: true }),
+  ).toBeVisible();
   expect(calls).toBe(2);
 });
 
@@ -111,7 +110,7 @@ test("training history: slow/error/empty are exclusive and Refresh recovers", as
   });
 
   await page.goto("/");
-  await page.getByRole("button", { name: "历史" }).click();
+  await page.getByRole("button", { name: "记录", exact: true }).click();
   await page.getByRole("button", { name: "列表视图" }).click();
   await expect(page.getByText("正在加载训练记录...")).toBeVisible();
   expect(calls).toBe(1);
@@ -142,9 +141,7 @@ test("analysis: zero states are truthful; range keyboard action retries failed c
   );
 
   await page.goto("/");
-  await page.getByRole("button", { name: "历史" }).click();
-  await tabTo(page, page.getByRole("tab", { name: "分析" }));
-  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "进展", exact: true }).click();
   await expect(page.getByText("分析数据加载失败")).toBeVisible();
   await expect(page.getByText("暂无分析数据")).toHaveCount(0);
   failing = false;
@@ -174,7 +171,7 @@ test("assistant: delayed plan error has keyboard Retry and long plan stays narro
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  await tabTo(page, page.getByRole("button", { name: "AI 助手" }));
+  await tabTo(page, page.getByRole("button", { name: "教练", exact: true }));
   await page.keyboard.press("Enter");
   await expect(page.getByText("正在加载本周计划…")).toBeVisible();
   expect(calls).toBe(1);
@@ -253,7 +250,7 @@ test("profile tools: loading/error never masquerades as empty and every Retry re
   }
 
   await page.goto("/");
-  await page.getByRole("button", { name: "个人" }).click();
+  await page.getByRole("button", { name: "我的", exact: true }).click();
   for (const item of cases) {
     await tabTo(page, page.getByRole("button", { name: item.tool }));
     await page.keyboard.press("Enter");
@@ -361,20 +358,20 @@ test("boundary layout: auth, long history, assistant answer/plan, and profile fi
     );
 
     await page.goto("/");
-    await page.getByRole("button", { name: "历史" }).click();
+    await page.getByRole("button", { name: "记录", exact: true }).click();
     await page.getByRole("button", { name: "列表视图" }).click();
     await expect(
       page.getByRole("button", { name: /边界动作名称.*查看详情/ }),
     ).toBeVisible();
     expect(await horizontalOverflow(page)).toBe(false);
 
-    await page.getByRole("button", { name: "AI 助手" }).click();
+    await page.getByRole("button", { name: "教练", exact: true }).click();
     await page.getByRole("textbox").last().fill("给我边界回答");
     await page.getByRole("button", { name: "发送追问" }).click();
     await expect(page.getByText(LONG_ANSWER)).toBeVisible();
     expect(await horizontalOverflow(page)).toBe(false);
 
-    await page.getByRole("button", { name: "个人" }).click();
+    await page.getByRole("button", { name: "我的", exact: true }).click();
     await expect(page.getByText(LONG_NAME)).toBeVisible();
     await page.getByRole("button", { name: "训练备忘录" }).click();
     await expect(page.getByText(LONG_MEMO)).toBeVisible();

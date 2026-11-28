@@ -62,7 +62,7 @@ test("two named periods ask, and the tapped one resumes as an explicit window", 
   });
 
   await page.goto("/");
-  await page.getByRole("button", { name: "AI 助手" }).click();
+  await page.getByRole("button", { name: "教练", exact: true }).click();
   await page.getByRole("textbox").last().fill("本周和上周分别练了多少");
   await page.getByRole("button", { name: "发送追问" }).click();
   await expect(page.getByText(AMBIGUOUS)).toBeVisible();

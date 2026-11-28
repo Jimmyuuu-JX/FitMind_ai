@@ -2,8 +2,11 @@ import { useState } from "react";
 
 import { Card } from "../../components/Card";
 import { Icon, type IconName } from "../../components/Icon";
+import { IconButton } from "../../components/IconButton";
+import { ListGroup } from "../../components/ListGroup";
 import { SiteFooter } from "../../components/SiteFooter";
 import { useTheme } from "../../theme/ThemeContext";
+import { FeedbackRow } from "../feedback/FeedbackRow";
 import { AthleteProfileSheet } from "./AthleteProfileSheet";
 import { BodyMeasurementsView } from "./BodyMeasurementsView";
 import { MenstrualTrackerView } from "./MenstrualTrackerView";
@@ -13,13 +16,17 @@ import { TrainingMemosView } from "./TrainingMemosView";
 export interface ProfileViewProps {
   displayName: string | null;
   email: string;
+  /** Leaves 我的 for the tab it was opened from. */
+  onBack: () => void;
+  /** Route of that tab, attached to feedback. */
+  feedbackSourceRoute: string;
   onLogout: () => void;
   token: string | null;
 }
 
 type ActiveTool = "menu" | "menstrual" | "body" | "rm" | "memos";
 
-/** Personal tab with account settings and account-synced training tools. */
+/** 我的: account, account-synced training tools and feedback. */
 export function ProfileView(props: ProfileViewProps) {
   const { theme } = useTheme();
   const [activeTool, setActiveTool] = useState<ActiveTool>("menu");
@@ -64,6 +71,15 @@ export function ProfileView(props: ProfileViewProps) {
 
   return (
     <div style={{ display: "grid", gap: 12 }}>
+      <div
+        style={{
+          display: "flex",
+          paddingTop: "max(12px, env(safe-area-inset-top, 0px))",
+        }}
+      >
+        <IconButton icon="chevron-left" label="返回" onClick={props.onBack} />
+      </div>
+
       <Card>
         <div style={{ alignItems: "center", display: "flex", gap: 12 }}>
           <div style={avatarStyle(theme)}>{avatarChar}</div>
@@ -148,6 +164,13 @@ export function ProfileView(props: ProfileViewProps) {
           </div>
         ) : null}
       </Card>
+
+      <ListGroup>
+        <FeedbackRow
+          sourceRoute={props.feedbackSourceRoute}
+          token={props.token ?? ""}
+        />
+      </ListGroup>
 
       <button onClick={props.onLogout} style={logoutStyle(theme)} type="button">
         退出登录

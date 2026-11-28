@@ -97,6 +97,16 @@
   }
 }
 
+/* 我的 and other full pages pushed in from the right edge. */
+@keyframes fmPushFromRight {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
 /* One pop for a checkmark or a finished workout: 0 -> .55 -> 1.12 -> 1. */
 @keyframes fmPop {
   0% {
@@ -182,6 +192,13 @@
     from,
     to {
       opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes fmPushFromRight {
+    from,
+    to {
       transform: none;
     }
   }
