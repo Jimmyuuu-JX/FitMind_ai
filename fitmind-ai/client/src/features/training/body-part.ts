@@ -189,3 +189,56 @@ export function getTrainingTypeForBodyPart(
       return "other";
   }
 }
+
+/**
+ * Classifies a whole session into a training type (docs/UI_SPEC.md 1.1).
+ *
+ * A part named in the note decides, exactly as in {@link getWorkoutBodyPart}.
+ * Otherwise a leg-dominant session is leg; any other session is push or pull
+ * when every part it touches is on that side, upper when it touches both
+ * sides, and other for everything else (no muscles, core, a minor leg share).
+ *
+ * @param workout - Session note and the muscle codes its sets touch
+ * @returns The training type; other when nothing maps
+ */
+export function getWorkoutTrainingType(workout: {
+  muscle_groups: string[];
+  notes: string | null;
+}): TrainingTypeKey {
+  const notePart = getWorkoutBodyPart({
+    muscle_groups: [],
+    notes: workout.notes,
+  });
+
+  if (notePart) {
+    return getTrainingTypeForBodyPart(notePart);
+  }
+
+  if (getWorkoutBodyPart(workout) === "腿") {
+    return "leg";
+  }
+
+  const sides = new Set<TrainingTypeKey>();
+
+  for (const code of workout.muscle_groups) {
+    const part = getBodyPartForMuscleCode(code);
+
+    if (part) {
+      sides.add(getTrainingTypeForBodyPart(part));
+    }
+  }
+
+  const isUpperBodyOnly = [...sides].every(
+    (type) => type === "push" || type === "pull",
+  );
+
+  if (sides.size === 0 || !isUpperBodyOnly) {
+    return "other";
+  }
+
+  if (sides.has("push") && sides.has("pull")) {
+    return "upper";
+  }
+
+  return sides.has("push") ? "push" : "pull";
+}

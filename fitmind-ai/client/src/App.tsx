@@ -26,6 +26,10 @@ import { HistoryView } from "./features/training/HistoryView";
 import { TrainingView } from "./features/training/TrainingView";
 import { useExerciseSearch } from "./features/training/use-exercise-search";
 import { useTrainingSummary } from "./features/training/use-training-summary";
+import {
+  formatTodayCaption,
+  getGreeting,
+} from "./features/training/today-model";
 import { useWorkouts } from "./features/training/use-workouts";
 
 declare global {
@@ -69,6 +73,12 @@ export function App() {
     useState<string | null>(null);
   const [analysisRefreshSignal, setAnalysisRefreshSignal] = useState(0);
   const [assistantRefreshSignal, setAssistantRefreshSignal] = useState(0);
+  // 今天 asks 记录 to open one workout's detail; the nonce lets the same
+  // workout be opened again.
+  const [historyOpenRequest, setHistoryOpenRequest] = useState<{
+    id: string;
+    nonce: number;
+  } | null>(null);
   // Set only by an interactive login, so a cookie-restored session on boot
   // still lands straight on the app with no dwell.
   const isInteractiveLoginRef = useRef(false);
@@ -182,10 +192,19 @@ export function App() {
 
   const shownName = auth.user.display_name ?? auth.user.email;
   const avatarText = shownName.trim().charAt(0).toUpperCase() || "F";
-  const pageHeader = (title: string, subtitle?: string) => (
+  const greetingName =
+    auth.user.display_name?.trim() ||
+    auth.user.email.split("@")[0] ||
+    shownName;
+  const pageHeader = (
+    title: string,
+    subtitle?: string,
+    size?: "title" | "conclusion",
+  ) => (
     <PageHeader
       avatarText={avatarText}
       onOpenProfile={openProfile}
+      size={size}
       subtitle={subtitle}
       title={title}
     />
@@ -194,7 +213,11 @@ export function App() {
   return (
     <AppShell activeTab={activeTab} onSelectTab={setActiveTab}>
       <section style={tabSectionStyle(activeTab === "training")}>
-        {pageHeader("今天", formatTodayCaption(new Date()))}
+        {pageHeader(
+          `${getGreeting(new Date())}，${greetingName}`,
+          formatTodayCaption(new Date()),
+          "conclusion",
+        )}
         <TrainingView
           exercisePickerProps={{
             exercises: exerciseSearch.exercises,
@@ -206,9 +229,13 @@ export function App() {
           }}
           currentPlan={currentPlan}
           onOpenAssistant={() => setActiveTab("assistant")}
-          summary={trainingSummary.summary}
-          summaryLoading={trainingSummary.isLoading}
+          isLoadingWorkouts={workouts.isLoadingList}
+          listError={workouts.listError}
+          onOpenHistory={() => setActiveTab("history")}
+          onOpenWorkout={openWorkoutFromToday}
+          onRefreshWorkouts={workouts.refreshWorkouts}
           onWorkoutCreated={handleWorkoutCreated}
+          workouts={workouts.workouts}
           token={auth.token}
         />
       </section>
@@ -236,6 +263,7 @@ export function App() {
             listError: workouts.listError,
             onDeleteWorkout: handleDeleteWorkout,
             onWorkoutEdited: handleWorkoutCreated,
+            openWorkoutRequest: historyOpenRequest,
             onLoadMoreWorkouts: workouts.loadMoreWorkouts,
             onRefresh: workouts.refreshWorkouts,
             onSelectWorkout: workouts.selectWorkout,
@@ -294,6 +322,14 @@ export function App() {
     setActiveTab("profile");
   }
 
+  function openWorkoutFromToday(workoutId: string): void {
+    setHistoryOpenRequest((current) => ({
+      id: workoutId,
+      nonce: (current?.nonce ?? 0) + 1,
+    }));
+    setActiveTab("history");
+  }
+
   async function handleWorkoutCreated(): Promise<void> {
     await Promise.all([
       workouts.refreshWorkouts(),
@@ -329,13 +365,6 @@ export function App() {
     setSelectedProgressExerciseId(exerciseId);
     setSelectedProgressExerciseName(exerciseName);
   }
-}
-
-const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
-
-/** Caption under 今天, e.g. "11月28日 周六". */
-function formatTodayCaption(date: Date): string {
-  return `${date.getMonth() + 1}月${date.getDate()}日 ${WEEKDAYS[date.getDay()]}`;
 }
 
 /**

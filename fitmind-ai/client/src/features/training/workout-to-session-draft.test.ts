@@ -4,6 +4,7 @@ import type { WorkoutDetailDto } from "../../../../shared/src/training";
 import type { DictionaryExercise } from "./dictionary-api";
 import {
   buildWorkoutEditPlan,
+  mapWorkoutToNewSessionDraft,
   mapWorkoutToSessionInitialDraft,
 } from "./workout-to-session-draft";
 
@@ -98,6 +99,131 @@ describe("mapWorkoutToSessionInitialDraft", () => {
     expect(draft.startedAt).toBeNull();
     expect(draft.endedAt).toBeNull();
     expect(draft.durationMin).toBeNull();
+  });
+});
+
+describe("mapWorkoutToNewSessionDraft", () => {
+  const now = new Date("2026-11-28T10:00:00.000Z");
+  const dictionary = [
+    createExercise(),
+    createExercise({
+      code: "seated_cable_row",
+      id: rowId,
+      name_en: "Seated Cable Row",
+      name_zh: "坐姿划船",
+    }),
+  ];
+
+  function sourceWorkout(): WorkoutDetailDto {
+    return createWorkout({
+      sets: [
+        {
+          created_at: "2026-05-31T08:36:00.000Z",
+          exercise_id: benchId,
+          id: "44444444-4444-4444-8444-444444444444",
+          is_warmup: false,
+          notes: null,
+          reps: 8,
+          rpe: 8.5,
+          set_index: 2,
+          weight_kg: 80,
+        },
+        {
+          created_at: "2026-05-31T08:31:00.000Z",
+          exercise_id: benchId,
+          id: "55555555-5555-4555-8555-555555555555",
+          is_warmup: true,
+          notes: null,
+          reps: 10,
+          rpe: 7.5,
+          set_index: 1,
+          weight_kg: 40,
+        },
+        {
+          created_at: "2026-05-31T08:40:00.000Z",
+          exercise_id: rowId,
+          id: "66666666-6666-4666-8666-666666666666",
+          is_warmup: false,
+          notes: null,
+          reps: 12,
+          rpe: null,
+          set_index: 1,
+          weight_kg: 50,
+        },
+      ],
+    });
+  }
+
+  it("starts a new manual session that is not linked to the source workout", () => {
+    const draft = mapWorkoutToNewSessionDraft(sourceWorkout(), dictionary, now);
+
+    expect(draft.source).toBe("manual");
+    expect(draft.workoutId).toBeUndefined();
+    expect(draft.originalWorkout).toBeUndefined();
+    expect(draft.performedAt).toBe(now.toISOString());
+    expect(draft.startedAt).toBe(now.toISOString());
+    expect(draft.endedAt).toBeNull();
+    expect(draft.durationMin).toBeNull();
+    expect(draft.note).toBeNull();
+  });
+
+  it("leaves every set not done and without a persisted id", () => {
+    const draft = mapWorkoutToNewSessionDraft(sourceWorkout(), dictionary, now);
+    const sets = draft.exercises.flatMap((exercise) => exercise.sets);
+    const ids = sets.map((set) => set.id);
+
+    expect(sets).toHaveLength(3);
+    expect(sets.every((set) => set.completed === false)).toBe(true);
+    expect(sets.every((set) => !set.persistedSetId)).toBe(true);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids.every((id) => !id.startsWith("persisted-"))).toBe(true);
+  });
+
+  it("keeps exercise order, set order, weight, reps, warm-up flag and RPE", () => {
+    const draft = mapWorkoutToNewSessionDraft(sourceWorkout(), dictionary, now);
+
+    expect(
+      draft.exercises.map((exercise) => ({
+        exerciseId: exercise.exerciseId,
+        sets: exercise.sets.map((set) => ({
+          isWarmup: set.isWarmup,
+          reps: set.reps,
+          rpe: set.rpe,
+          weightKg: set.weightKg,
+        })),
+      })),
+    ).toEqual([
+      {
+        exerciseId: benchId,
+        sets: [
+          { isWarmup: true, reps: "10", rpe: 7.5, weightKg: "40" },
+          { isWarmup: false, reps: "8", rpe: 8.5, weightKg: "80" },
+        ],
+      },
+      {
+        exerciseId: rowId,
+        sets: [{ isWarmup: false, reps: "12", rpe: null, weightKg: "50" }],
+      },
+    ]);
+  });
+
+  it("does not touch the source workout or the edit-mode mapping", () => {
+    const workout = sourceWorkout();
+    const before = structuredClone(workout);
+
+    mapWorkoutToNewSessionDraft(workout, dictionary, now);
+
+    expect(workout).toEqual(before);
+
+    const edit = mapWorkoutToSessionInitialDraft(workout, dictionary);
+
+    expect(edit.source).toBe("edit");
+    expect(edit.workoutId).toBe(workout.id);
+    expect(
+      edit.exercises
+        .flatMap((exercise) => exercise.sets)
+        .every((set) => set.completed),
+    ).toBe(true);
   });
 });
 

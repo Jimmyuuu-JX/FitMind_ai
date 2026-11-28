@@ -5,6 +5,8 @@ export interface PageHeaderProps {
   /** First character of the nickname, shown in the avatar. */
   avatarText: string;
   onOpenProfile: () => void;
+  /** Type step of the title; 今天 uses the smaller `conclusion` greeting. */
+  size?: "title" | "conclusion" | undefined;
   /** One line under the title, e.g. the date. */
   subtitle?: string | undefined;
   title: string;
@@ -31,7 +33,13 @@ export function PageHeader(props: PageHeaderProps) {
       }}
     >
       <div style={{ display: "grid", gap: 2, minWidth: 0 }}>
-        <h1 style={{ color: theme.colors.ink, ...TYPE.title, margin: 0 }}>
+        <h1
+          style={{
+            color: theme.colors.ink,
+            ...TYPE[props.size ?? "title"],
+            margin: 0,
+          }}
+        >
           {props.title}
         </h1>
         {props.subtitle ? (

@@ -235,11 +235,46 @@ test.describe("consent catch-up for accounts predating the seam", () => {
             }),
           }),
     );
+    // 今天 reads the workout list, so that is the data whose load proves the
+    // app asked again after the consent.
+    await page.route("**/api/workouts?**", (route) =>
+      mocks.getConsentBodies().length === 0
+        ? route.fulfill({
+            status: 403,
+            contentType: "application/json",
+            body: JSON.stringify({
+              ok: false,
+              error: { code: "CONSENT_REQUIRED", message: "Consent required." },
+            }),
+          })
+        : route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({
+              ok: true,
+              data: {
+                items: [
+                  {
+                    duration_minutes: 40,
+                    ended_at: null,
+                    id: "after-consent-workout",
+                    muscle_groups: ["chest"],
+                    notes: "补签后加载的训练",
+                    performed_at: "2026-11-20T09:00:00.000Z",
+                    sets_count: 4,
+                    started_at: null,
+                  },
+                ],
+                next_cursor: null,
+              },
+            }),
+          }),
+    );
     await page.goto("/");
 
     await page.getByRole("button", { name: /我已阅读并同意/ }).click();
 
-    await expect(page.getByText("6,075").first()).toBeVisible();
+    await expect(page.getByText("补签后加载的训练").first()).toBeVisible();
   });
 
   test("records nothing when the user declines and logs out", async ({

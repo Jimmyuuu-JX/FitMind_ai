@@ -82,6 +82,10 @@ test("an imported training keeps the explicit end time in the workout request", 
     ),
   );
 
+  await page.route("**/api/workouts?**", (route) =>
+    route.fulfill(jsonRoute({ items: [], next_cursor: null })),
+  );
+
   const workoutRequests: Record<string, unknown>[] = [];
   await page.route("**/api/workouts", (route) => {
     if (route.request().method() !== "POST") {
@@ -101,7 +105,7 @@ test("an imported training keeps the explicit end time in the workout request", 
   await page.goto("/");
   await exercisesLoaded;
 
-  await page.getByRole("button", { name: "文本录入训练" }).click();
+  await page.getByRole("button", { name: "打字记录" }).click();
   await page.getByLabel("训练描述").fill("2026-07-03 杠铃卧推 60 公斤 8 次");
   await page.getByRole("button", { name: "生成训练记录" }).click();
 

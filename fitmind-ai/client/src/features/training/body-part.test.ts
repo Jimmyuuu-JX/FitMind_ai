@@ -4,6 +4,7 @@ import {
   getBodyPartForMuscleCode,
   getBodyPartForMuscleName,
   getWorkoutBodyPart,
+  getWorkoutTrainingType,
 } from "./body-part";
 
 describe("getBodyPartForMuscleCode", () => {
@@ -61,5 +62,61 @@ describe("getWorkoutBodyPart", () => {
 
   it("returns null when nothing maps", () => {
     expect(getWorkoutBodyPart({ muscle_groups: [], notes: "拉伸" })).toBeNull();
+  });
+});
+
+describe("getWorkoutTrainingType", () => {
+  it("classifies a chest, shoulder and triceps session as push", () => {
+    expect(
+      getWorkoutTrainingType({
+        muscle_groups: ["chest", "front_delts", "triceps"],
+        notes: null,
+      }),
+    ).toBe("push");
+  });
+
+  it("classifies a back and biceps session as pull", () => {
+    expect(
+      getWorkoutTrainingType({
+        muscle_groups: ["lats", "upper_back", "biceps"],
+        notes: null,
+      }),
+    ).toBe("pull");
+  });
+
+  it("classifies a session touching both push and pull parts as upper", () => {
+    expect(
+      getWorkoutTrainingType({
+        muscle_groups: ["chest", "triceps", "lats", "biceps"],
+        notes: null,
+      }),
+    ).toBe("upper");
+  });
+
+  it("classifies a leg-dominant session as leg despite upper-body accessories", () => {
+    expect(
+      getWorkoutTrainingType({
+        muscle_groups: ["quads", "hamstrings", "glutes", "chest"],
+        notes: null,
+      }),
+    ).toBe("leg");
+  });
+
+  it("lets a note that names a part decide over the muscles", () => {
+    expect(
+      getWorkoutTrainingType({
+        muscle_groups: ["chest", "triceps"],
+        notes: "练背",
+      }),
+    ).toBe("pull");
+  });
+
+  it("returns other when no muscle maps to a part", () => {
+    expect(getWorkoutTrainingType({ muscle_groups: [], notes: null })).toBe(
+      "other",
+    );
+    expect(
+      getWorkoutTrainingType({ muscle_groups: ["forearms"], notes: "拉伸" }),
+    ).toBe("other");
   });
 });

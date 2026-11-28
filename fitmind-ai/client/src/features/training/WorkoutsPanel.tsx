@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 
 import type {
   WorkoutDetailDto,
@@ -35,6 +35,11 @@ export interface WorkoutsPanelProps {
   onRefresh: () => Promise<void>;
   onSelectWorkout: (workoutId: string) => Promise<void>;
   onWorkoutEdited?: (() => Promise<void>) | undefined;
+  /**
+   * Asks the panel to open one workout's detail, e.g. from 今天. A new `nonce`
+   * makes the same workout open again.
+   */
+  openWorkoutRequest?: { id: string; nonce: number } | null | undefined;
   selectedWorkout: WorkoutDetailDto | null;
   selectedWorkoutId: string | null;
   token: string | null;
@@ -61,6 +66,16 @@ export function WorkoutsPanel(props: WorkoutsPanelProps) {
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const detailWorkout =
     props.workouts.find((workout) => workout.id === detailWorkoutId) ?? null;
+
+  const openRequestedWorkout = useEffectEvent((workoutId: string) => {
+    void openDetail(workoutId);
+  });
+
+  useEffect(() => {
+    if (props.openWorkoutRequest) {
+      openRequestedWorkout(props.openWorkoutRequest.id);
+    }
+  }, [props.openWorkoutRequest]);
 
   // Other sessions logged the same day, so a busy day stays reachable from
   // the detail page without an intermediate list.

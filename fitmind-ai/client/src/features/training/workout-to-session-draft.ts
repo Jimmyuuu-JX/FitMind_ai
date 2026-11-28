@@ -10,6 +10,7 @@ import {
   getExerciseDisplayName,
 } from "./exercise-display";
 import {
+  createDraftSet,
   getExerciseLoadType,
   isDraftSetValid,
   mapRpeToEffort,
@@ -76,6 +77,39 @@ export function mapWorkoutToSessionInitialDraft(
     source: "edit",
     startedAt: workout.started_at,
     workoutId: workout.id,
+  };
+}
+
+/**
+ * Turns a past workout into the starting point of a NEW session: the same
+ * exercises, set order, weights, reps, warm-up flags and RPE, every set not
+ * yet done. It carries nothing that would tie the save to the source workout
+ * (no workout id, no original), so finishing creates a new record.
+ *
+ * @param workout - The past workout to copy from
+ * @param exerciseDictionary - Exercises, to resolve the workout's exercise ids
+ * @param now - Start of the new session
+ * @returns Initial draft for the session composer in create mode
+ */
+export function mapWorkoutToNewSessionDraft(
+  workout: WorkoutDetailDto,
+  exerciseDictionary: DictionaryExercise[],
+  now: Date,
+): TrainingSessionInitialDraft {
+  const copy = mapWorkoutToSessionInitialDraft(workout, exerciseDictionary);
+
+  return {
+    durationMin: null,
+    endedAt: null,
+    exercises: copy.exercises.map((exercise, index) => ({
+      ...exercise,
+      id: `new-exercise-${exercise.exerciseId ?? index}`,
+      sets: exercise.sets.map((set) => createDraftSet(set)),
+    })),
+    note: null,
+    performedAt: now.toISOString(),
+    source: "manual",
+    startedAt: now.toISOString(),
   };
 }
 

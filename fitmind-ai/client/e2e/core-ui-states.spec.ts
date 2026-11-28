@@ -372,7 +372,7 @@ test("boundary layout: auth, long history, assistant answer/plan, and profile fi
     expect(await horizontalOverflow(page)).toBe(false);
 
     await page.getByRole("button", { name: "我的", exact: true }).click();
-    await expect(page.getByText(LONG_NAME)).toBeVisible();
+    await expect(page.getByText(LONG_NAME, { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "训练备忘录" }).click();
     await expect(page.getByText(LONG_MEMO)).toBeVisible();
     expect(await horizontalOverflow(page)).toBe(false);
