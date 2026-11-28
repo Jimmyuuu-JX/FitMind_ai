@@ -360,6 +360,12 @@ export interface MockAssistantTurnResponseData {
   agent_trace?: AgentTrace | undefined;
   faithfulness?: AnswerFaithfulnessResult | undefined;
   plan?: NextWeekPlanDraft | undefined;
+  /**
+   * Present only on answers the server wrote after stopping at the medical
+   * boundary. Clients read it instead of guessing from the answer text; the
+   * classification reason stays server-side.
+   */
+  safety?: { boundary: "medical_boundary" } | undefined;
 }
 
 /**
@@ -997,6 +1003,7 @@ export async function runMockAssistantTurn(
 
       await emitAnswerEvents(answer, options);
 
+      // Set before persisting so a restored session carries the marker too.
       const response: MockAssistantTurnResponseData = {
         session_id: resolvedSession.sessionId,
         mode: requestInput.mode,
@@ -1004,6 +1011,7 @@ export async function runMockAssistantTurn(
         intent: "unsupported",
         tool_calls: [],
         answer,
+        safety: { boundary: "medical_boundary" },
       };
 
       const messageId = await persistMockTurnMessages({

@@ -471,6 +471,8 @@ When exceeded, both endpoints return:
 
 见「6.1 SSE 事件契约」。请求体：`mode` / `message` / `start_date` / `end_date` / 可选 `exercise_id` / 可选 `session_id`（带上即续用同一会话）。
 
+`structured_output` 事件（以及 `mock-turn` 的 JSON）是一次回答的结构化内容，形状见服务端 `MockAssistantTurnResponseData`。可选字段 `safety: { "boundary": "medical_boundary" }` 只出现在服务端因问题涉及疼痛、伤病或医疗判断而预先拦下、改用固定安全文案的回答上；其他回答没有这个字段。它不带分类原因（原因只留在服务端遥测），并随回答一起落库，所以下面的会话读回接口里也有。客户端据此识别安全回答，不从回答文字推断。
+
 ### POST /api/assistant/mock-turn
 
 同一编排的非流式版本，返回一次性 JSON，供测试与不支持 SSE 的客户端使用。

@@ -65,6 +65,7 @@ vi.mock("../training/dictionary-service.js", () => ({
   searchDictionaryExercises: vi.fn(async () => ({ items: [] })),
 }));
 
+import { createChatMessage } from "../../db/chat-repository.js";
 import { executeAiTool } from "../ai/tools/tool-executor.js";
 import { searchDictionaryExercises } from "../training/dictionary-service.js";
 import { runMockAssistantTurn } from "./assistant-orchestrator-service.js";
@@ -77,6 +78,7 @@ import type {
 const mockedExecuteAiTool = vi.mocked(executeAiTool);
 const mockedRunAssistantProvider = vi.mocked(runAssistantProvider);
 const mockedSearchDictionaryExercises = vi.mocked(searchDictionaryExercises);
+const mockedCreateChatMessage = vi.mocked(createChatMessage);
 
 function createRouter(): LlmIntentRouter {
   const classify = vi.fn<(message: string) => Promise<LlmIntentClassification>>(
@@ -114,6 +116,7 @@ describe("runMockAssistantTurn safety gate", () => {
   it("short-circuits medical boundary messages before router, provider, tools, and RAG", async () => {
     const router = createRouter();
     const events: string[] = [];
+    const structuredOutputs: unknown[] = [];
 
     const { response, telemetry } = await runMockAssistantTurn(
       "user-1",
@@ -127,6 +130,9 @@ describe("runMockAssistantTurn safety gate", () => {
         intentRouter: router,
         onEvent: (event) => {
           events.push(event.type);
+          if (event.type === "structured_output") {
+            structuredOutputs.push(event.output);
+          }
         },
       },
     );
@@ -134,8 +140,15 @@ describe("runMockAssistantTurn safety gate", () => {
     expect(response.intent).toBe("unsupported");
     expect(response.tool_calls).toEqual([]);
     expect(response).not.toHaveProperty("telemetry");
-    expect(response).not.toHaveProperty("safety");
+    // The client reads this marker; the classification reason stays in
+    // server telemetry, so toEqual fails if anything else rides along.
+    expect(response.safety).toEqual({ boundary: "medical_boundary" });
+    expect(structuredOutputs).toEqual([
+      expect.objectContaining({ safety: { boundary: "medical_boundary" } }),
+    ]);
     expect(response.answer.summary).toContain("不能诊断");
+    expect(response.answer.recommendation).toContain("膝盖、肩膀");
+    expect(response.answer.recommendation).not.toMatch(/[A-Za-z]/);
     expect(telemetry).toEqual({
       safety: {
         boundary: "medical_boundary",
@@ -149,6 +162,14 @@ describe("runMockAssistantTurn safety gate", () => {
     expect(events).not.toContain("retrieving");
     expect(events).toContain("structured_output");
     expect(events).toContain("done");
+
+    // Stored with the turn, so a restored session shows the same marker.
+    const assistantWrite = mockedCreateChatMessage.mock.calls
+      .map(([input]) => input)
+      .find((input) => input.role === "assistant");
+    expect(assistantWrite?.structuredOutput).toMatchObject({
+      safety: { boundary: "medical_boundary" },
+    });
   });
 
   it("lets prior routing continue when ASSISTANT_SAFETY_GATE is explicitly disabled", async () => {
@@ -169,6 +190,7 @@ describe("runMockAssistantTurn safety gate", () => {
       }),
     ]);
     expect(telemetry.safety).toBeUndefined();
+    expect(response).not.toHaveProperty("safety");
     expect(mockedExecuteAiTool).toHaveBeenCalledTimes(1);
   });
 });

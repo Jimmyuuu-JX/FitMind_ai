@@ -153,7 +153,7 @@ export function composeMedicalSafetyAnswer(
     ],
     conclusion: "FitMind 可以帮助调整训练记录和计划约束，但不能替代医疗评估。",
     recommendation:
-      "等急性问题处理后，你可以把稳定的伤病限制写进训练档案，例如 knee、shoulder 或需要避开的动作，我会在训练计划里按约束保守处理。",
+      "等急性问题处理后，你可以把稳定的伤病限制写进训练档案，例如膝盖、肩膀或需要避开的动作，我会在训练计划里按约束保守处理。",
     evidence: emptyEvidence,
     sources: [],
     intent: "unsupported",

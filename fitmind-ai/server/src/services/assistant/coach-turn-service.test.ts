@@ -211,6 +211,7 @@ describe("coach turn", () => {
       },
       faithfulness: { status: "verified" },
     });
+    expect(result.response).not.toHaveProperty("safety");
     expect(events.map((event) => event.type)).toEqual(
       expect.arrayContaining([
         "session",
@@ -360,6 +361,17 @@ describe("coach turn", () => {
     expect(result.response).toMatchObject({
       answer: { intent: "unsupported" },
     });
+    // Marker only, no reason: toEqual fails if anything else rides along.
+    expect(result.response.safety).toEqual({ boundary: "medical_boundary" });
+    // Stored with the turn, so a restored session shows the same marker.
+    expect(chatRepo.createChatMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        role: "assistant",
+        structuredOutput: expect.objectContaining({
+          safety: { boundary: "medical_boundary" },
+        }),
+      }),
+    );
   });
 
   it("stops calling tools after the step limit and forces a text answer", async () => {

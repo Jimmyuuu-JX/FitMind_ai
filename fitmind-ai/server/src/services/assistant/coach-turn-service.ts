@@ -212,6 +212,8 @@ async function finishTurn(input: {
   runs: CoachToolRun[];
   llmCalls: AssistantLlmCallRecord[];
   checkFaithfulness: boolean;
+  /** Set only for the medical-boundary answer; stored with the turn. */
+  safety?: MockAssistantTurnResponseData["safety"] | undefined;
   options: AssistantOrchestratorOptions | undefined;
 }): Promise<AssistantTurnExecutionResult> {
   const { answer, options } = input;
@@ -233,6 +235,7 @@ async function finishTurn(input: {
     })),
     answer,
     ...(faithfulness === undefined ? {} : { faithfulness }),
+    ...(input.safety === undefined ? {} : { safety: input.safety }),
   };
 
   await emit(options, { type: "state", state: "answering" });
@@ -356,6 +359,7 @@ async function runCoachTurn(
       runs: [],
       llmCalls: [],
       checkFaithfulness: false,
+      safety: { boundary: "medical_boundary" },
       options,
     });
   }
