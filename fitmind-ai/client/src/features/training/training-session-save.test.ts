@@ -107,6 +107,8 @@ function createApi(log: unknown[][]): TrainingSessionSaveApi {
   return {
     addWorkoutSet: vi.fn(async (...args) => {
       log.push(["addWorkoutSet", ...args]);
+
+      return createOriginalWorkout();
     }),
     createWorkout: vi.fn(async (...args) => {
       log.push(["createWorkout", ...args]);
@@ -242,6 +244,7 @@ describe("prepareTrainingSessionSave", () => {
       ),
     ).toEqual({
       editPlan: {
+        setAddSources: ["new-set"],
         setAdds: [
           {
             exercise_id: exerciseId,
@@ -273,8 +276,8 @@ describe("prepareTrainingSessionSave", () => {
           started_at: "2026-08-10T08:20:00.000Z",
         },
       },
+      base: createOriginalWorkout(),
       kind: "edit",
-      workoutId,
     });
   });
 
@@ -318,6 +321,7 @@ describe("executeTrainingSessionSave", () => {
     const api = createApi(log);
     const plan: TrainingSessionSavePlan = {
       editPlan: {
+        setAddSources: ["draft-set-new"],
         setAdds: [
           {
             exercise_id: exerciseId,
@@ -337,8 +341,8 @@ describe("executeTrainingSessionSave", () => {
         ],
         workoutPatch: { notes: "updated" },
       },
+      base: createOriginalWorkout(),
       kind: "edit",
-      workoutId,
     };
 
     await executeTrainingSessionSave("token-2", plan, api);
@@ -375,13 +379,14 @@ describe("executeTrainingSessionSave", () => {
       "token-3",
       {
         editPlan: {
+          setAddSources: [],
           setAdds: [],
           setDeletes: [],
           setPatches: [],
           workoutPatch: null,
         },
+        base: createOriginalWorkout(),
         kind: "edit",
-        workoutId,
       },
       createApi(log),
     );
@@ -399,6 +404,7 @@ describe("executeTrainingSessionSave", () => {
     });
     const plan: TrainingSessionSavePlan = {
       editPlan: {
+        setAddSources: ["draft-set-new"],
         setAdds: [
           {
             exercise_id: exerciseId,
@@ -418,8 +424,8 @@ describe("executeTrainingSessionSave", () => {
         ],
         workoutPatch: { notes: "updated" },
       },
+      base: createOriginalWorkout(),
       kind: "edit",
-      workoutId,
     };
 
     await expect(executeTrainingSessionSave("token-4", plan, api)).rejects.toBe(
@@ -449,18 +455,20 @@ describe("executeTrainingSessionSave results", () => {
     const api = createApi([]);
     const plan: TrainingSessionSavePlan = {
       editPlan: {
+        setAddSources: [],
         setAdds: [],
         setDeletes: [],
         setPatches: [],
         workoutPatch: { notes: "updated" },
       },
+      base: createOriginalWorkout(),
       kind: "edit",
-      workoutId,
     };
 
     await expect(
       executeTrainingSessionSave("token-6", plan, api),
     ).resolves.toEqual({
+      addedSetIds: new Map(),
       hasWrites: true,
       kind: "edited",
       workout: createOriginalWorkout(),
@@ -468,44 +476,57 @@ describe("executeTrainingSessionSave results", () => {
     expect(api.getWorkoutDetail).toHaveBeenCalledWith("token-6", workoutId);
   });
 
-  it("does not read anything back when an edit changed nothing", async () => {
+  it("does not read anything back when an edit changed nothing, and keeps the workout as it was", async () => {
     const api = createApi([]);
     const plan: TrainingSessionSavePlan = {
       editPlan: {
+        setAddSources: [],
         setAdds: [],
         setDeletes: [],
         setPatches: [],
         workoutPatch: null,
       },
+      base: createOriginalWorkout(),
       kind: "edit",
-      workoutId,
     };
 
     await expect(
       executeTrainingSessionSave("token-7", plan, api),
-    ).resolves.toEqual({ hasWrites: false, kind: "edited", workout: null });
+    ).resolves.toEqual({
+      addedSetIds: new Map(),
+      hasWrites: false,
+      kind: "edited",
+      workout: createOriginalWorkout(),
+    });
     expect(api.getWorkoutDetail).not.toHaveBeenCalled();
   });
 
-  it("still reports the save when only reading the workout back failed", async () => {
+  it("still reports the save, with the workout as written, when only reading it back failed", async () => {
     const api = createApi([]);
     api.getWorkoutDetail = vi.fn(async () => {
       throw new Error("read failed");
     });
     const plan: TrainingSessionSavePlan = {
       editPlan: {
+        setAddSources: [],
         setAdds: [],
         setDeletes: [],
         setPatches: [],
         workoutPatch: { notes: "updated" },
       },
+      base: createOriginalWorkout(),
       kind: "edit",
-      workoutId,
     };
 
     await expect(
       executeTrainingSessionSave("token-8", plan, api),
-    ).resolves.toEqual({ hasWrites: true, kind: "edited", workout: null });
+    ).resolves.toEqual({
+      addedSetIds: new Map(),
+      hasWrites: true,
+      kind: "edited",
+      // What the writes left, as tracked: nothing is lost to the failed read.
+      workout: { ...createOriginalWorkout(), notes: "updated" },
+    });
   });
 });
 

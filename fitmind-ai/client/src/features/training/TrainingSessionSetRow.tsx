@@ -61,15 +61,6 @@ export function TrainingSessionSetRow(props: TrainingSessionSetRowProps) {
   const offset = props.canDelete ? (dragOffset ?? openOffset) : 0;
   const isRevealed = offset < 0;
   const hasDelta = props.delta.weight !== null || props.delta.reps !== null;
-  // 「删除」 waits just past the right edge and slides in with the row, so the
-  // two never overlap: stacked, the red bled through the row's edges.
-  const slide = {
-    transform: `translateX(${offset}px)`,
-    transition:
-      dragOffset === null
-        ? `transform ${MOTION.quickMs}ms ${MOTION.standard}`
-        : "none",
-  };
 
   return (
     <div
@@ -93,11 +84,18 @@ export function TrainingSessionSetRow(props: TrainingSessionSetRowProps) {
           cursor: "pointer",
           ...TYPE.body,
           fontWeight: 600,
-          left: "100%",
+          // 「删除」 stays inside the row, under it: placed past the edge, it
+          // made the row scrollable and a scroll shifted the row. At rest it
+          // is transparent, since its red bled through the row's edges; it
+          // hides only once the row has slid back over it.
+          opacity: isRevealed ? 1 : 0,
           position: "absolute",
+          right: 0,
           top: 0,
+          transition: isRevealed
+            ? "none"
+            : `opacity 0ms linear ${MOTION.quickMs}ms`,
           width: REVEAL_WIDTH,
-          ...slide,
         }}
         tabIndex={isRevealed ? 0 : -1}
         type="button"
@@ -174,7 +172,11 @@ export function TrainingSessionSetRow(props: TrainingSessionSetRowProps) {
           touchAction: "pan-y",
           // A drag must not select the row's numbers.
           userSelect: "none",
-          ...slide,
+          transform: `translateX(${offset}px)`,
+          transition:
+            dragOffset === null
+              ? `transform ${MOTION.quickMs}ms ${MOTION.standard}`
+              : "none",
         }}
       >
         <button

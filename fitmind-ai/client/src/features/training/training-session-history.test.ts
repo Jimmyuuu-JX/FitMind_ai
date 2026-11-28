@@ -71,7 +71,7 @@ function fakeApi(): SessionHistoryApi & {
 }
 
 describe("createPreviousSetsLoader", () => {
-  it("asks for the last 365 days and reads the newest session's sets", async () => {
+  it("asks for the last 365 days, plus a day of slack, and reads the newest session's sets", async () => {
     const api = fakeApi();
     const load = createPreviousSetsLoader("token", { today: TODAY }, api);
 
@@ -80,7 +80,7 @@ describe("createPreviousSetsLoader", () => {
       { isWarmup: false, reps: 4, weightKg: 102.5 },
     ]);
     expect(api.getExerciseProgress).toHaveBeenCalledWith("token", {
-      endDate: "2026-11-28",
+      endDate: "2026-11-29",
       exerciseId: "squat",
       startDate: "2025-11-28",
     });

@@ -45,7 +45,12 @@ export async function loadNewRecords(
   today: Date = new Date(),
   api: RecordLoaderApi = productionApi,
 ): Promise<NewRecord[]> {
-  const range = createAnalysisRange("all", today);
+  // The server reads dates in its own time zone: a day of slack keeps a
+  // workout saved this evening west of it inside the range.
+  const end = new Date(today);
+
+  end.setDate(end.getDate() + 1);
+  const range = createAnalysisRange("all", end);
   const candidates = await Promise.all(
     inputs.map(async (input): Promise<RecordCandidate> => {
       try {

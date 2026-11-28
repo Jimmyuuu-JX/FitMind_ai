@@ -171,20 +171,112 @@ test("继续练 restores the draft, and 完成 again edits the saved workout ins
   await finish(page);
   await expect(summaryPage(page)).toBeVisible();
 
-  // One create in total; the second 完成 is a single patch of that set.
+  // One create in total. The second 完成 moves the end to now (the clock
+  // kept running) and patches the one set that changed.
   const writes = mocks.writes.map((write) => `${write.method} ${write.url}`);
 
   expect(writes.filter((write) => write === "POST /api/workouts")).toHaveLength(
     1,
   );
-  expect(writes).toHaveLength(2);
-  expect(writes[1]).toMatch(/^PATCH \/api\/sets\/new-set-\d+$/);
-  expect(mocks.writes[1]?.body).toMatchObject({ weight_kg: 102.5 });
+  expect(writes).toHaveLength(3);
+  expect(writes[1]).toMatch(/^PATCH \/api\/workouts\/[\w-]+$/);
+  expect(writes[2]).toMatch(/^PATCH \/api\/sets\/new-set-\d+$/);
+
+  const firstEnd = (mocks.writes[0]?.body as { ended_at: string }).ended_at;
+  const secondEnd = (mocks.writes[1]?.body as { ended_at?: string }).ended_at;
+
+  expect(Date.parse(secondEnd ?? "")).toBeGreaterThan(Date.parse(firstEnd));
+  expect(mocks.writes[2]?.body).toMatchObject({ weight_kg: 102.5 });
   expect(
     [...mocks.workouts.values()].filter((workout) =>
       workout.id.startsWith("00000000-"),
     ),
   ).toHaveLength(1);
+});
+
+test("a save that fails part-way is retried with only the sets still missing", async ({
+  page,
+}) => {
+  const mocks = await installTrainingApp(page);
+  let setAttempts = 0;
+
+  await startBlankSession(page);
+  await addExercise(page, "杠铃深蹲");
+
+  const squat = card(page, "杠铃深蹲");
+
+  await tick(squat, 1);
+  await finish(page);
+  await expect(summaryPage(page)).toBeVisible();
+  await page
+    .getByRole("status")
+    .getByRole("button", { exact: true, name: "继续练" })
+    .click();
+  await expect(sessionPage(page)).toBeVisible();
+
+  // The second of the two new sets fails to save once.
+  await page.route("**/api/workouts/*/sets", (route) => {
+    setAttempts += 1;
+
+    return setAttempts === 2
+      ? route.fulfill(jsonData("down", 500))
+      : route.fallback();
+  });
+  await tick(squat, 2);
+  await tick(squat, 3);
+  await finish(page);
+  await expect(toast(page, "再试一次就好")).toBeVisible();
+  await page
+    .getByRole("status")
+    .getByRole("button", { exact: true, name: "再试一次" })
+    .click();
+  await expect(summaryPage(page)).toBeVisible();
+
+  // Set 2 went in the first time; the retry adds only set 3.
+  const addedIndexes = mocks.writes
+    .filter((write) => write.method === "POST" && write.url.endsWith("/sets"))
+    .map((write) => (write.body as { set_index: number }).set_index);
+
+  expect(setAttempts).toBe(3);
+  expect(addedIndexes).toEqual([2, 3]);
+
+  const saved = [...mocks.workouts.values()].filter((workout) =>
+    workout.id.startsWith("00000000-"),
+  );
+
+  expect(saved).toHaveLength(1);
+  expect(saved[0]?.sets.map((set) => set.set_index)).toEqual([1, 2, 3]);
+});
+
+test("the 再试一次 of a failed save closes with the page", async ({ page }) => {
+  await installTrainingApp(page);
+  await page.route("**/api/workouts", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill(jsonData("down", 500))
+      : route.fallback(),
+  );
+  await startBlankSession(page);
+  await addExercise(page, "杠铃深蹲");
+  await tick(card(page, "杠铃深蹲"), 1);
+  await finish(page);
+
+  const retry = toast(page, "再试一次就好");
+
+  await expect(retry).toBeVisible();
+  await sessionPage(page)
+    .getByRole("button", { name: "这次训练的操作" })
+    .click();
+  await page
+    .getByRole("dialog", { name: "这次训练" })
+    .getByRole("button", { name: /^放弃这次训练/ })
+    .click();
+  await page
+    .getByRole("dialog", { name: "放弃这次训练？" })
+    .getByRole("button", { exact: true, name: "放弃" })
+    .click();
+  await expect(sessionPage(page)).toHaveCount(0);
+  // Well inside the toast's own 5 seconds.
+  await expect(retry).toHaveCount(0, { timeout: 1500 });
 });
 
 test("editing a past workout saves as an edit, closes with 已保存修改 and shows no summary or 继续练", async ({
@@ -342,8 +434,10 @@ test("继续练 then ticking one more set adds only that set; unticking a saved 
     id.startsWith("00000000-"),
   );
 
+  // Each later 完成 also moves the end to now: the clock kept running.
   expect(keys()).toEqual([
     "POST /api/workouts",
+    `PATCH /api/workouts/${workoutId}`,
     `POST /api/workouts/${workoutId}/sets`,
   ]);
   expect(mocks.workouts.get(workoutId ?? "")?.sets).toHaveLength(3);
@@ -358,22 +452,23 @@ test("继续练 then ticking one more set adds only that set; unticking a saved 
   await finish(page);
   await expect(summaryPage(page)).toBeVisible();
 
-  // One delete, then the two sets behind it move up one place: set_index
-  // 2→1 and 3→2, and nothing else is written (no add, no workout patch).
-  const later = mocks.writes.slice(2);
+  // The end moves to now; one delete; the two sets behind it move up one
+  // place (set_index 2→1 and 3→2). Nothing is added.
+  const later = mocks.writes.slice(3);
 
   expect(later.map((write) => write.method)).toEqual([
+    "PATCH",
     "DELETE",
     "PATCH",
     "PATCH",
   ]);
-  expect(later[0]?.url).toMatch(/^\/api\/sets\/new-set-\d+$/);
+  expect(later[0]?.url).toBe(`/api/workouts/${workoutId}`);
   for (const write of later.slice(1)) {
     expect(write.url).toMatch(/^\/api\/sets\/new-set-\d+$/);
   }
   expect(
     later
-      .slice(1)
+      .slice(2)
       .map((write) => (write.body as { set_index: number }).set_index),
   ).toEqual([1, 2]);
   expect(
@@ -386,5 +481,3 @@ test("继续练 then ticking one more set adds only that set; unticking a saved 
     [...mocks.workouts.keys()].filter((id) => id.startsWith("00000000-")),
   ).toHaveLength(1);
 });
-
-// __FINISH_TESTS__

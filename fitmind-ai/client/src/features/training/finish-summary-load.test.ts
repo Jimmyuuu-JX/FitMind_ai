@@ -56,7 +56,7 @@ function createApi(
 }
 
 describe("loadNewRecords", () => {
-  it("asks once per exercise, over the whole history up to today", async () => {
+  it("asks once per exercise, over the whole history up to tomorrow", async () => {
     const api = createApi({ bench: NOT_IMPROVED, squat: IMPROVED });
 
     await loadNewRecords(
@@ -70,11 +70,11 @@ describe("loadNewRecords", () => {
     expect(api.getExerciseProgress.mock.calls).toEqual([
       [
         "token-1",
-        { endDate: "2026-11-28", exerciseId: "squat", startDate: "2000-01-01" },
+        { endDate: "2026-11-29", exerciseId: "squat", startDate: "2000-01-01" },
       ],
       [
         "token-1",
-        { endDate: "2026-11-28", exerciseId: "bench", startDate: "2000-01-01" },
+        { endDate: "2026-11-29", exerciseId: "bench", startDate: "2000-01-01" },
       ],
     ]);
   });

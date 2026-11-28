@@ -358,6 +358,7 @@ describe("buildWorkoutEditPlan keeps what the user did not touch", () => {
     const draft = mapWorkoutToSessionInitialDraft(workout, [createExercise()]);
 
     expect(buildWorkoutEditPlan(workout, draft)).toEqual({
+      setAddSources: [],
       setAdds: [],
       setDeletes: [],
       setPatches: [],

@@ -1,22 +1,30 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { WorkoutDetailDto } from "../../../../shared/src/training";
+import type {
+  AddWorkoutSetRequest,
+  WorkoutDetailDto,
+} from "../../../../shared/src/training";
+import { HttpClientError } from "../../services/http-client";
 import type { DraftExercise, DraftSet } from "./training-session-draft";
 import {
   attachSavedSetIds,
   buildContinuedDraft,
+  syncStoredSetIds,
 } from "./training-session-resume";
 import {
   executeTrainingSessionSave,
   prepareTrainingSessionSave,
+  type SaveProgress,
   type TrainingSessionSaveApi,
 } from "./training-session-save";
 
 const SQUAT = "11111111-1111-4111-8111-111111111111";
 const BENCH = "22222222-2222-4222-8222-222222222222";
+const SQUAT_2 = "33333333-3333-4333-8333-333333333333";
 const STARTED_AT = "2026-11-28T08:00:00.000Z";
 const SAVED_AT = new Date("2026-11-28T09:01:30.000Z");
 const EMPTY_PLAN = {
+  setAddSources: [],
   setAdds: [],
   setDeletes: [],
   setPatches: [],
@@ -196,6 +204,28 @@ describe("attachSavedSetIds", () => {
 
     expect(setOf(again, SQUAT, 1).persistedSetId).toBeNull();
   });
+
+  // A save numbers the sets of one exercise across the whole draft, and an
+  // import can list the same exercise on two cards.
+  it("numbers one exercise across cards the way the save does", () => {
+    const draft = [
+      draftExercise(SQUAT, "杠铃深蹲", [draftSet("a-1", "100", "5", true)]),
+      {
+        ...draftExercise(SQUAT, "杠铃深蹲", [
+          draftSet("b-1", "60", "10", true),
+          draftSet("b-2", "60", "10", true),
+        ]),
+        id: "exercise-squat-again",
+      },
+    ];
+    const workout = saveFirstTime(draft);
+    const attached = attachSavedSetIds(draft, workout);
+
+    expect(
+      attached.flatMap((item) => item.sets.map((set) => set.persistedSetId)),
+    ).toEqual(["saved-set-1", "saved-set-2", "saved-set-3"]);
+    expect(saveAgain(workout, attached).editPlan).toEqual(EMPTY_PLAN);
+  });
 });
 
 describe("saving again after 继续练", () => {
@@ -208,7 +238,12 @@ describe("saving again after 继续练", () => {
     expect(plan.editPlan).toEqual(EMPTY_PLAN);
     await expect(
       executeTrainingSessionSave("token", plan, api),
-    ).resolves.toEqual({ hasWrites: false, kind: "edited", workout: null });
+    ).resolves.toEqual({
+      addedSetIds: new Map(),
+      hasWrites: false,
+      kind: "edited",
+      workout,
+    });
     expect(api.calls).toEqual([]);
   });
 
@@ -325,6 +360,175 @@ describe("saving again after 继续练", () => {
   });
 });
 
+describe("an edit that fails part-way", () => {
+  it("is retried with only the writes that had not gone through", async () => {
+    const draft = createDraft();
+    const workout = saveFirstTime(draft);
+    // After 继续练 both sets left open are ticked: two adds.
+    const ticked = attachSavedSetIds(draft, workout).map((item) => ({
+      ...item,
+      sets: item.sets.map((set) => ({ ...set, completed: true })),
+    }));
+    const first = saveAgain(workout, ticked);
+
+    expect(first.editPlan.setAddSources).toEqual(["sq-3", "bp-2"]);
+
+    const api = createStoringApi(workout, { failAddAt: 2 });
+    let progress: SaveProgress | null = null;
+
+    await expect(
+      executeTrainingSessionSave("token", first, api, (next) => {
+        progress = next;
+      }),
+    ).rejects.toThrow("network");
+
+    const reached = progress as SaveProgress | null;
+
+    if (!reached) {
+      throw new Error("Expected progress after the first add.");
+    }
+
+    expect(reached.addedSetIds).toEqual(new Map([["sq-3", "added-1"]]));
+
+    const synced = syncStoredSetIds(
+      ticked,
+      reached.workout,
+      reached.addedSetIds,
+    );
+    const retry = saveAgain(reached.workout, synced);
+
+    expect(retry.editPlan).toEqual({
+      ...EMPTY_PLAN,
+      setAddSources: ["bp-2"],
+      setAdds: [
+        {
+          exercise_id: BENCH,
+          is_warmup: false,
+          reps: 8,
+          rpe: 8,
+          set_index: 2,
+          weight_kg: 60,
+        },
+      ],
+    });
+  });
+
+  it("counts a set the server no longer has as deleted", async () => {
+    const draft = createDraft();
+    const workout = saveFirstTime(draft);
+    const unticked = attachSavedSetIds(draft, workout).map((item) => ({
+      ...item,
+      sets: item.sets.map((set) =>
+        set.id === "bp-1" ? { ...set, completed: false } : set,
+      ),
+    }));
+    const plan = saveAgain(workout, unticked);
+    const api = createStoringApi(workout, { deleteIsGone: true });
+
+    const result = await executeTrainingSessionSave("token", plan, api);
+
+    expect(result.workout.sets.map((set) => set.id)).toEqual([
+      "saved-set-1",
+      "saved-set-2",
+    ]);
+    // Once it is gone, nothing points at it any more.
+    expect(
+      setOf(syncStoredSetIds(unticked, result.workout, new Map()), BENCH, 0)
+        .persistedSetId,
+    ).toBeNull();
+  });
+});
+
+describe("swapping an exercise after 继续练", () => {
+  it("moves its stored sets to the new exercise", () => {
+    const draft = createDraft();
+    const workout = saveFirstTime(draft);
+    const swapped = attachSavedSetIds(draft, workout).map((item) =>
+      item.exerciseId === BENCH ? { ...item, exerciseId: SQUAT_2 } : item,
+    );
+    const { editPlan } = saveAgain(workout, swapped);
+
+    expect(editPlan.setPatches).toEqual([
+      {
+        input: {
+          exercise_id: SQUAT_2,
+          is_warmup: false,
+          reps: 8,
+          rpe: 8,
+          set_index: 1,
+          weight_kg: 60,
+        },
+        setId: "saved-set-3",
+      },
+    ]);
+  });
+});
+
+/** A server that keeps what it was sent, failing where told to. */
+function createStoringApi(
+  start: WorkoutDetailDto,
+  options: { deleteIsGone?: boolean; failAddAt?: number } = {},
+): TrainingSessionSaveApi {
+  let stored = start;
+  let adds = 0;
+
+  return {
+    addWorkoutSet: vi.fn(
+      async (
+        _token: string,
+        _workoutId: string,
+        input: AddWorkoutSetRequest,
+      ) => {
+        adds += 1;
+
+        if (adds === options.failAddAt) {
+          throw new Error("network");
+        }
+
+        stored = {
+          ...stored,
+          sets: [
+            ...stored.sets,
+            {
+              created_at: SAVED_AT.toISOString(),
+              exercise_id: input.exercise_id,
+              id: `added-${adds}`,
+              is_warmup: input.is_warmup,
+              notes: null,
+              reps: input.reps,
+              rpe: input.rpe ?? null,
+              set_index: input.set_index,
+              weight_kg: input.weight_kg,
+            },
+          ],
+        };
+
+        return stored;
+      },
+    ),
+    createWorkout: vi.fn(async () => {
+      throw new Error("createWorkout must not be called.");
+    }),
+    deleteWorkoutSet: vi.fn(async (_token: string, setId: string) => {
+      stored = {
+        ...stored,
+        sets: stored.sets.filter((set) => set.id !== setId),
+      };
+
+      if (options.deleteIsGone) {
+        throw new HttpClientError({
+          code: "NOT_FOUND",
+          message: "Set not found.",
+          status: 404,
+        });
+      }
+    }),
+    getWorkoutDetail: vi.fn(async () => stored),
+    updateWorkout: vi.fn(async () => stored),
+    updateWorkoutSet: vi.fn(async () => undefined),
+  };
+}
+
 function createRecordingApi(): TrainingSessionSaveApi & { calls: unknown[][] } {
   const calls: unknown[][] = [];
   const record = (name: string) =>
@@ -333,7 +537,10 @@ function createRecordingApi(): TrainingSessionSaveApi & { calls: unknown[][] } {
     });
 
   return {
-    addWorkoutSet: record("addWorkoutSet"),
+    addWorkoutSet: vi.fn(async (...args: unknown[]) => {
+      calls.push(["addWorkoutSet", ...args]);
+      throw new Error("addWorkoutSet must not be called.");
+    }),
     calls,
     createWorkout: vi.fn(async () => {
       throw new Error("createWorkout must not be called.");

@@ -21,6 +21,8 @@ import {
 
 export interface WorkoutEditPlan {
   setAdds: AddWorkoutSetRequest[];
+  /** The draft set each add comes from, in the order of `setAdds`. */
+  setAddSources: string[];
   setDeletes: string[];
   setPatches: Array<{
     input: UpdateWorkoutSetRequest;
@@ -123,6 +125,7 @@ export function buildWorkoutEditPlan(
   );
   const currentPersistedSetIds = new Set<string>();
   const setAdds: AddWorkoutSetRequest[] = [];
+  const setAddSources: string[] = [];
   const setPatches: WorkoutEditPlan["setPatches"] = [];
   const setIndexByExerciseId = new Map<string, number>();
 
@@ -147,6 +150,7 @@ export function buildWorkoutEditPlan(
 
       if (!setDraft.persistedSetId) {
         setAdds.push(setPayload);
+        setAddSources.push(setDraft.id);
         continue;
       }
 
@@ -156,6 +160,10 @@ export function buildWorkoutEditPlan(
       if (!originalSet || isSetPayloadChanged(originalSet, setPayload)) {
         setPatches.push({
           input: {
+            // A swapped exercise moves its stored sets to the new exercise.
+            ...(originalSet?.exercise_id !== setPayload.exercise_id
+              ? { exercise_id: setPayload.exercise_id }
+              : {}),
             is_warmup: setPayload.is_warmup,
             reps: setPayload.reps,
             // The update contract cannot clear an RPE, so an unrated set
@@ -175,6 +183,7 @@ export function buildWorkoutEditPlan(
     .filter((setId) => !currentPersistedSetIds.has(setId));
 
   return {
+    setAddSources,
     setAdds,
     setDeletes,
     setPatches,
@@ -253,6 +262,7 @@ function isSetPayloadChanged(
   nextPayload: AddWorkoutSetRequest,
 ): boolean {
   return (
+    originalSet.exercise_id !== nextPayload.exercise_id ||
     originalSet.reps !== nextPayload.reps ||
     originalSet.weight_kg !== nextPayload.weight_kg ||
     originalSet.set_index !== nextPayload.set_index ||

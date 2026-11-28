@@ -184,7 +184,8 @@ test("加动作 prefills from the latest session, fetching each workout once, an
   const end = new Date(`${squatQuery?.get("end_date")}T00:00:00`);
   const start = new Date(`${squatQuery?.get("start_date")}T00:00:00`);
 
-  expect(Math.round((end.getTime() - start.getTime()) / 86_400_000)).toBe(365);
+  // 365 days back from today, ending a day late for the server's time zone.
+  expect(Math.round((end.getTime() - start.getTime()) / 86_400_000)).toBe(366);
 });
 
 test("按计划练 starts with the plan's exercises, sets and reps, and says which were not found", async ({
@@ -536,18 +537,21 @@ test("swiping a set left deletes it and 撤销 puts it back exactly; deleting an
   const hiddenDelete = squat.locator('button[aria-label="删除第 2 组"]');
 
   await expect(hiddenDelete).toHaveAttribute("aria-hidden", "true");
-  // At rest 「删除」 waits past the row's right edge: stacked under the row,
-  // its red bled through the row's edges.
+  // At rest 「删除」 is transparent (its red bled through the row's edges)
+  // and inside the row: past the edge it made the row scrollable, and a
+  // scroll shifted the row as if swiped.
   await expect
-    .poll(async () => {
-      const rowBox = await row(squat, 2).boundingBox();
-      const deleteBox = await hiddenDelete.boundingBox();
+    .poll(() =>
+      hiddenDelete.evaluate((button) => {
+        const rowBox = button.parentElement!;
 
-      return rowBox && deleteBox
-        ? Math.round(deleteBox.x - (rowBox.x + rowBox.width))
-        : null;
-    })
-    .toBe(0);
+        return {
+          opacity: getComputedStyle(button).opacity,
+          overflow: rowBox.scrollWidth - rowBox.clientWidth,
+        };
+      }),
+    )
+    .toEqual({ opacity: "0", overflow: 0 });
   await swipeLeft(row(squat, 2), 120);
   await squat.getByRole("button", { name: "删除第 2 组" }).click();
 

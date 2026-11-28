@@ -16,13 +16,13 @@ import {
  * Marks every draft set that the server holds with that set's id, and every
  * other set as not stored.
  *
- * A save writes the ticked, valid sets of each matched exercise, numbered 1, 2,
- * 3 … per exercise in draft order, so the n-th such set of an exercise is the
- * stored set with that exercise and `set_index` n. Run it after every save
- * that changed the workout: a set ticked since the last save has just been
- * stored, and a set unticked since then has just been deleted.
+ * A new workout is stored from the ticked, valid sets of each matched
+ * exercise, numbered 1, 2, 3 … per exercise across the whole draft (an import
+ * can list one exercise on two cards), so the n-th such set of an exercise is
+ * the stored set with that exercise and `set_index` n. Use it right after a
+ * workout is created; edits keep ids with {@link syncStoredSetIds}.
  *
- * @param draftExercises - The draft at the moment of saving
+ * @param draftExercises - The draft as it was saved
  * @param workout - The workout as the server stored it
  * @returns The draft with `persistedSetId` brought in line with the server
  */
@@ -34,14 +34,14 @@ export function attachSavedSetIds(
     workout.sets.map((set) => [`${set.exercise_id}#${set.set_index}`, set.id]),
   );
 
+  const savedCount = new Map<string, number>();
+
   return draftExercises.map((exercise) => {
     const exerciseId = exercise.exerciseId;
 
     if (exercise.matchStatus !== "matched" || !exerciseId) {
       return exercise;
     }
-
-    let savedIndex = 0;
 
     return {
       ...exercise,
@@ -50,7 +50,9 @@ export function attachSavedSetIds(
           return { ...setDraft, persistedSetId: null };
         }
 
-        savedIndex += 1;
+        const savedIndex = (savedCount.get(exerciseId) ?? 0) + 1;
+
+        savedCount.set(exerciseId, savedIndex);
 
         return {
           ...setDraft,
@@ -59,6 +61,55 @@ export function attachSavedSetIds(
       }),
     };
   });
+}
+
+/**
+ * Brings the draft's stored-set links in line with an edit's writes so far:
+ * each set the edit added gets its new id, and a link to a set the workout no
+ * longer has is dropped, so the next save adds that set again if it is ticked
+ * instead of changing a set that is gone.
+ *
+ * @param draftExercises - Current draft
+ * @param workout - The workout as the server now holds it
+ * @param addedSetIds - Stored set ids of the added sets, by draft set id
+ * @returns The draft with its links fixed; the same array when none changed
+ */
+export function syncStoredSetIds(
+  draftExercises: DraftExercise[],
+  workout: WorkoutDetailDto,
+  addedSetIds: ReadonlyMap<string, string>,
+): DraftExercise[] {
+  const stored = new Set(workout.sets.map((set) => set.id));
+  let changed = false;
+  const next = draftExercises.map((exercise) => {
+    let exerciseChanged = false;
+    const sets = exercise.sets.map((setDraft) => {
+      const added = addedSetIds.get(setDraft.id);
+      const link =
+        added ??
+        (setDraft.persistedSetId && stored.has(setDraft.persistedSetId)
+          ? setDraft.persistedSetId
+          : null);
+
+      if (link === (setDraft.persistedSetId ?? null)) {
+        return setDraft;
+      }
+
+      exerciseChanged = true;
+
+      return { ...setDraft, persistedSetId: link };
+    });
+
+    if (!exerciseChanged) {
+      return exercise;
+    }
+
+    changed = true;
+
+    return { ...exercise, sets };
+  });
+
+  return changed ? next : draftExercises;
 }
 
 /**
@@ -84,4 +135,26 @@ export function buildContinuedDraft(
     startedAt: workout.started_at,
     workoutId: workout.id,
   };
+}
+
+/**
+ * The stored set id of every linked draft set, by draft set id.
+ *
+ * @param draftExercises - A draft after {@link attachSavedSetIds}
+ * @returns Draft set id to stored set id
+ */
+export function collectStoredSetIds(
+  draftExercises: readonly DraftExercise[],
+): Map<string, string> {
+  const ids = new Map<string, string>();
+
+  for (const exercise of draftExercises) {
+    for (const setDraft of exercise.sets) {
+      if (setDraft.persistedSetId) {
+        ids.set(setDraft.id, setDraft.persistedSetId);
+      }
+    }
+  }
+
+  return ids;
 }

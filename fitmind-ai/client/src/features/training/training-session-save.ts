@@ -42,17 +42,26 @@ export interface TrainingSessionSavePreparationInput {
 export type TrainingSessionSavePlan =
   | { kind: "create"; request: CreateWorkoutRequest }
   | {
+      /** The workout as the server holds it before these writes. */
+      base: WorkoutDetailDto;
       editPlan: WorkoutEditPlan;
       kind: "edit";
-      workoutId: string;
     };
+
+/** Where an edit save stands after the writes that have gone through. */
+export interface SaveProgress {
+  /** Stored set ids of the sets added so far, by draft set id. */
+  addedSetIds: ReadonlyMap<string, string>;
+  /** The workout as the server now holds it. */
+  workout: WorkoutDetailDto;
+}
 
 export interface TrainingSessionSaveApi {
   addWorkoutSet: (
     token: string,
     workoutId: string,
     input: WorkoutEditPlan["setAdds"][number],
-  ) => Promise<unknown>;
+  ) => Promise<WorkoutDetailDto>;
   createWorkout: (
     token: string,
     input: CreateWorkoutRequest,
@@ -104,9 +113,9 @@ export function prepareTrainingSessionSave(
     };
 
     return {
+      base: originalWorkout,
       editPlan: buildWorkoutEditPlan(originalWorkout, editDraft),
       kind: "edit",
-      workoutId: originalWorkout.id,
     };
   }
 
@@ -141,27 +150,31 @@ export type TrainingSessionSaveResult =
       kind: "edited";
       /** False when the plan changed nothing, so nothing was sent. */
       hasWrites: boolean;
-      /**
-       * The workout as it stands after the writes. Null when nothing was
-       * written, or when the writes went through but reading the result back
-       * failed: the caller must then not edit this workout again from a stale
-       * copy.
-       */
-      workout: WorkoutDetailDto | null;
+      /** Stored set ids of the added sets, by draft set id. */
+      addedSetIds: ReadonlyMap<string, string>;
+      /** The workout as it stands after the writes. */
+      workout: WorkoutDetailDto;
     };
 
 /**
  * Runs a save plan.
  *
+ * An edit is several requests in a row. After each one that goes through,
+ * `onProgress` reports the workout as the server now holds it, so a save that
+ * fails part-way can be retried from there: what was written is not written
+ * again, and a set deleted already is not deleted twice.
+ *
  * @param token - In-memory auth token
  * @param plan - What {@link prepareTrainingSessionSave} decided
  * @param api - Write endpoints (injectable for tests)
+ * @param onProgress - Told after every edit write that went through
  * @returns The saved workout, so a later edit can start from the server's ids
  */
 export async function executeTrainingSessionSave(
   token: string,
   plan: TrainingSessionSavePlan,
   api: TrainingSessionSaveApi = productionSaveApi,
+  onProgress?: (progress: SaveProgress) => void,
 ): Promise<TrainingSessionSaveResult> {
   if (plan.kind === "create") {
     return {
@@ -171,6 +184,13 @@ export async function executeTrainingSessionSave(
   }
 
   const { editPlan } = plan;
+  const workoutId = plan.base.id;
+  const addedSetIds = new Map<string, string>();
+  let current = plan.base;
+  const report = (next: WorkoutDetailDto) => {
+    current = next;
+    onProgress?.({ addedSetIds: new Map(addedSetIds), workout: current });
+  };
   const hasWrites =
     editPlan.workoutPatch !== null ||
     editPlan.setDeletes.length > 0 ||
@@ -178,31 +198,108 @@ export async function executeTrainingSessionSave(
     editPlan.setAdds.length > 0;
 
   if (editPlan.workoutPatch) {
-    await api.updateWorkout(token, plan.workoutId, editPlan.workoutPatch);
+    const patch = editPlan.workoutPatch;
+
+    await api.updateWorkout(token, workoutId, patch);
+    report(applyWorkoutPatch(current, patch));
   }
 
   for (const setId of editPlan.setDeletes) {
-    await api.deleteWorkoutSet(token, setId);
+    try {
+      await api.deleteWorkoutSet(token, setId);
+    } catch (error) {
+      // Already gone (an earlier attempt deleted it): that is what we wanted.
+      if (!(error instanceof HttpClientError && error.status === 404)) {
+        throw error;
+      }
+    }
+
+    report({
+      ...current,
+      sets: current.sets.filter((set) => set.id !== setId),
+    });
   }
 
   for (const patch of editPlan.setPatches) {
     await api.updateWorkoutSet(token, patch.setId, patch.input);
+    report({
+      ...current,
+      sets: current.sets.map((set) =>
+        set.id === patch.setId ? applySetPatch(set, patch.input) : set,
+      ),
+    });
   }
 
-  for (const add of editPlan.setAdds) {
-    await api.addWorkoutSet(token, plan.workoutId, add);
+  for (const [index, add] of editPlan.setAdds.entries()) {
+    const known = new Set(current.sets.map((set) => set.id));
+    const next = await api.addWorkoutSet(token, workoutId, add);
+    const added = next.sets.find((set) => !known.has(set.id));
+    const source = editPlan.setAddSources[index];
+
+    if (added && source) {
+      addedSetIds.set(source, added.id);
+    }
+
+    report(next);
   }
 
   if (!hasWrites) {
-    return { hasWrites: false, kind: "edited", workout: null };
+    return { addedSetIds, hasWrites: false, kind: "edited", workout: current };
   }
 
-  // The writes are done: a failed read-back must not turn into a failed save.
+  // The writes are done: a failed read-back must not turn into a failed save,
+  // and what the writes returned is already the workout as stored.
   const workout = await api
-    .getWorkoutDetail(token, plan.workoutId)
-    .catch(() => null);
+    .getWorkoutDetail(token, workoutId)
+    .catch(() => current);
 
-  return { hasWrites: true, kind: "edited", workout };
+  return { addedSetIds, hasWrites: true, kind: "edited", workout };
+}
+
+function applyWorkoutPatch(
+  workout: WorkoutDetailDto,
+  patch: NonNullable<WorkoutEditPlan["workoutPatch"]>,
+): WorkoutDetailDto {
+  return {
+    ...workout,
+    ...(patch.performed_at !== undefined
+      ? { performed_at: patch.performed_at }
+      : {}),
+    ...(patch.started_at !== undefined ? { started_at: patch.started_at } : {}),
+    ...(patch.ended_at !== undefined ? { ended_at: patch.ended_at } : {}),
+    ...(patch.duration_minutes !== undefined
+      ? { duration_minutes: patch.duration_minutes }
+      : {}),
+    ...(patch.notes !== undefined ? { notes: patch.notes } : {}),
+  };
+}
+
+function applySetPatch(
+  set: WorkoutDetailDto["sets"][number],
+  input: WorkoutEditPlan["setPatches"][number]["input"],
+): WorkoutDetailDto["sets"][number] {
+  return {
+    ...set,
+    ...(input.exercise_id !== undefined
+      ? { exercise_id: input.exercise_id }
+      : {}),
+    ...(input.is_warmup !== undefined ? { is_warmup: input.is_warmup } : {}),
+    ...(input.reps !== undefined ? { reps: input.reps } : {}),
+    ...(input.rpe !== undefined ? { rpe: input.rpe } : {}),
+    ...(input.set_index !== undefined ? { set_index: input.set_index } : {}),
+    ...(input.weight_kg !== undefined ? { weight_kg: input.weight_kg } : {}),
+  };
+}
+
+/**
+ * Whether trying the same save again can help: not when the sign-in has
+ * expired, which only signing in again fixes.
+ *
+ * @param error - What the save threw
+ * @returns False for an expired sign-in
+ */
+export function isRetryableSaveFailure(error: unknown): boolean {
+  return !(error instanceof HttpClientError && error.status === 401);
 }
 
 /** The notice for 完成 with no ticked set; nothing is sent. */

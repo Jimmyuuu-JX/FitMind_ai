@@ -110,6 +110,7 @@ import {
 import {
   executeTrainingSessionSave,
   getSaveFailureMessage,
+  isRetryableSaveFailure,
   NOT_SIGNED_IN_MESSAGE,
   NOTHING_TICKED_NOTICE,
   NOTHING_TO_SAVE_MESSAGE,
@@ -132,6 +133,8 @@ import {
 import {
   attachSavedSetIds,
   buildContinuedDraft,
+  collectStoredSetIds,
+  syncStoredSetIds,
 } from "./training-session-resume";
 
 export interface TrainingSessionComposerProps {
@@ -881,7 +884,9 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
         description={
           mode === "edit_existing"
             ? "放弃后这次的修改不会保存"
-            : "放弃后这次记的数据不会保存"
+            : savedWorkout
+              ? "上次点完成时存好的会保留，之后记的不会保存"
+              : "放弃后这次记的数据不会保存"
         }
         onClose={() => setIsAbandonConfirmOpen(false)}
         onConfirm={() => {
@@ -1317,20 +1322,32 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
       return;
     }
 
-    const resumeFrom = savedWorkout;
+    const token = props.token;
+    // What this page last stored, or the past workout being edited: the next
+    // save edits it instead of creating another.
+    const base =
+      savedWorkout ??
+      (mode === "edit_existing"
+        ? (props.initialDraft?.originalWorkout ?? null)
+        : null);
+    const now = new Date();
+    // After 继续练 the clock kept running, so the workout now ends here.
+    const isLiveResume = isActiveSession && base !== null;
     const savePlan = prepareTrainingSessionSave({
-      draftDurationMin,
-      draftEndedAt,
+      draftDurationMin: isLiveResume
+        ? Math.floor(elapsedSeconds / 60) || null
+        : draftDurationMin,
+      draftEndedAt: isLiveResume ? now.toISOString() : draftEndedAt,
       draftExercises,
       draftNote,
       draftPerformedAt,
       draftStartedAt,
       elapsedSeconds,
-      initialDraft: resumeFrom
-        ? buildContinuedDraft(resumeFrom, draftExercises)
+      initialDraft: base
+        ? buildContinuedDraft(base, draftExercises)
         : props.initialDraft,
-      mode: resumeFrom ? "edit_existing" : mode,
-      now: new Date(),
+      mode: base ? "edit_existing" : mode,
+      now,
     });
 
     if (!savePlan) {
@@ -1339,6 +1356,8 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
     }
 
     const visit = visitRef.current;
+    const isThisVisit = () => visit === visitRef.current;
+    const savedDraft = draftExercises;
 
     setDuplicateNotice(null);
     setIsSubmitting(true);
@@ -1347,17 +1366,51 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
       let result: TrainingSessionSaveResult;
 
       try {
-        result = await executeTrainingSessionSave(props.token, savePlan);
-      } catch (error) {
-        // The draft stays exactly as it is; a failed save clears nothing.
-        showToast(getSaveFailureMessage(error, !navigator.onLine), {
-          actionLabel: "再试一次",
-          onAction: () => {
-            if (visit === visitRef.current) {
-              void completeRef.current();
+        result = await executeTrainingSessionSave(
+          token,
+          savePlan,
+          undefined,
+          (progress) => {
+            if (!isThisVisit()) {
+              return;
             }
+
+            // Every write that went through moves the starting point on, so
+            // a retry after a failure sends only what is still missing.
+            setSavedWorkout(progress.workout);
+            setDraftExercises((currentValue) =>
+              syncStoredSetIds(
+                currentValue,
+                progress.workout,
+                progress.addedSetIds,
+              ),
+            );
           },
-        });
+        );
+      } catch (error) {
+        if (!isThisVisit()) {
+          return;
+        }
+
+        // The draft stays exactly as it is; a failed save clears nothing.
+        // Like an undo, the retry belongs to this page and closes with it.
+        undoToastRef.current = showToast(
+          getSaveFailureMessage(error, !navigator.onLine),
+          isRetryableSaveFailure(error)
+            ? {
+                actionLabel: "再试一次",
+                onAction: () => {
+                  if (isThisVisit()) {
+                    void completeRef.current();
+                  }
+                },
+              }
+            : undefined,
+        );
+        return;
+      }
+
+      if (!isThisVisit()) {
         return;
       }
 
@@ -1379,68 +1432,53 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
         return;
       }
 
-      const workout =
+      const { workout } = result;
+      // Link the draft to what was stored before anything else can change:
+      // the next 完成 edits these sets.
+      const addedSetIds =
         result.kind === "created"
-          ? result.workout
-          : (result.workout ?? resumeFrom);
+          ? collectStoredSetIds(attachSavedSetIds(savedDraft, workout))
+          : result.addedSetIds;
 
-      if (!workout) {
-        return;
-      }
+      setSavedWorkout(workout);
+      setDraftExercises((currentValue) =>
+        syncStoredSetIds(currentValue, workout, addedSetIds),
+      );
+      setDraftStartedAt(workout.started_at);
+      setDraftEndedAt(workout.ended_at);
+      setDraftDurationMin(workout.duration_minutes);
+      setDraftPerformedAt(workout.performed_at);
+      setStepper(null);
+      setRest(null);
 
       // Neither the records nor the list refresh is part of the save: when one
       // fails, only that part is missing from the summary.
       const [records] = await Promise.all([
-        loadNewRecords(
-          props.token,
-          buildRecordInputs(draftExercises),
-          workout.id,
-        ),
+        loadNewRecords(token, buildRecordInputs(savedDraft), workout.id),
         props.onCreated?.().catch(() => undefined),
       ]);
-      // The writes went through but the workout could not be read back: its
-      // ids are unknown, so it must not be edited again from a stale copy.
-      const canContinue = !(
-        result.kind === "edited" &&
-        result.hasWrites &&
-        result.workout === null
-      );
 
-      if (canContinue) {
-        setSavedWorkout(workout);
-        setDraftExercises((currentValue) =>
-          attachSavedSetIds(currentValue, workout),
-        );
-        setDraftStartedAt(workout.started_at);
-        setDraftEndedAt(workout.ended_at);
-        setDraftDurationMin(workout.duration_minutes);
-        setDraftPerformedAt(workout.performed_at);
+      if (!isThisVisit()) {
+        return;
       }
 
-      setStepper(null);
-      setRest(null);
       setSummary({
-        muscleCodes: collectSavedMuscleCodes(draftExercises),
+        muscleCodes: collectSavedMuscleCodes(savedDraft),
         records,
         savedAt: new Date(),
-        stats: buildFinishStats(draftExercises, workout, elapsedSeconds),
+        stats: buildFinishStats(savedDraft, workout, elapsedSeconds),
         workout,
       });
       setIsSummaryOpen(true);
 
-      undoToastRef.current = showToast(
-        "已保存",
-        canContinue
-          ? {
-              actionLabel: "继续练",
-              onAction: () => {
-                if (visit === visitRef.current) {
-                  setIsSummaryOpen(false);
-                }
-              },
-            }
-          : undefined,
-      );
+      undoToastRef.current = showToast("已保存", {
+        actionLabel: "继续练",
+        onAction: () => {
+          if (isThisVisit()) {
+            setIsSummaryOpen(false);
+          }
+        },
+      });
     } finally {
       setIsSubmitting(false);
     }

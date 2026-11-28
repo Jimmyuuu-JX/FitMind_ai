@@ -61,8 +61,13 @@ export function createPreviousSetsLoader(
   const byWorkout = new Map<string, Promise<Pick<WorkoutDetailDto, "sets">>>();
   const start = new Date(options.today);
   start.setDate(start.getDate() - HISTORY_WINDOW_DAYS);
+  // The server reads dates in its own time zone: a day of slack keeps a
+  // workout saved earlier today, west of it, inside the window.
+  const end = new Date(options.today);
+
+  end.setDate(end.getDate() + 1);
   const range = {
-    endDate: toWorkoutLocalDateKey(options.today),
+    endDate: toWorkoutLocalDateKey(end),
     startDate: toWorkoutLocalDateKey(start),
   };
 
