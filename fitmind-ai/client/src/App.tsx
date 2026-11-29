@@ -261,6 +261,7 @@ export function App() {
             isLoadingMoreWorkouts: workouts.isLoadingMoreWorkouts,
             listError: workouts.listError,
             onDeleteWorkout: handleDeleteWorkout,
+            onGoToToday: () => setActiveTab("training"),
             onWorkoutEdited: handleWorkoutCreated,
             openWorkoutRequest: historyOpenRequest,
             onLoadMoreWorkouts: workouts.loadMoreWorkouts,

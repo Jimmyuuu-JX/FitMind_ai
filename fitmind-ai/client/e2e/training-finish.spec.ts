@@ -288,7 +288,10 @@ test("editing a past workout saves as an edit, closes with 已保存修改 and s
 
   await page.goto("/");
   await page.getByRole("button", { name: /5 组 · 50 分钟/ }).click();
-  await page.getByRole("button", { name: "编辑数据" }).click();
+  await page
+    .getByRole("dialog", { name: /^训练详情：/ })
+    .getByRole("button", { exact: true, name: "编辑" })
+    .click();
   await expect(sessionPage(page).getByText("编辑训练")).toBeVisible();
 
   const squat = card(page, "杠铃深蹲");
@@ -372,7 +375,11 @@ test("the summary shows the new record, the line, the three numbers and the unti
   await summaryDialog.getByRole("button", { name: "查看这次训练" }).click();
   await expect(summaryDialog).toHaveCount(0);
   await expect(sessionPage(page)).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "编辑数据" })).toBeVisible();
+  await expect(
+    page
+      .getByRole("dialog", { name: /^训练详情：/ })
+      .getByRole("button", { exact: true, name: "编辑" }),
+  ).toBeVisible();
 });
 
 test("without a record the line is a long gap, else the week's count; 好 goes back to 今天", async ({

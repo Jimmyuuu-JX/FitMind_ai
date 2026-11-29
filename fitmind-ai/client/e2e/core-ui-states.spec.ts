@@ -10,6 +10,14 @@ const LONG_TEXT = "边界动作名称".repeat(14);
 const LONG_ANSWER = "边界回答内容".repeat(14);
 const LONG_MEMO = "边界备忘录标题".repeat(12);
 const LONG_NAME = "边界用户昵称".repeat(14);
+const LAYOUT_EXERCISE_ID = "99999999-9999-4999-8999-999999999999";
+
+/** The first of the current month at local noon: always inside the month the 记录 list shows. */
+const monthStartNoon = (() => {
+  const now = new Date();
+
+  return new Date(now.getFullYear(), now.getMonth(), 1, 12, 0).toISOString();
+})();
 
 test("registration: delayed/error policy stays fail-closed, login and keyboard stay usable", async ({
   page,
@@ -91,7 +99,7 @@ test("consent catch-up: slow single-flight, failure copy, keyboard retry recover
   expect(calls).toBe(2);
 });
 
-test("training history: slow/error/empty are exclusive and Refresh recovers", async ({
+test("training history: slow/error/empty are exclusive and 再试一次 recovers", async ({
   page,
 }) => {
   await installEmptyAuthenticatedApp(page);
@@ -111,16 +119,26 @@ test("training history: slow/error/empty are exclusive and Refresh recovers", as
 
   await page.goto("/");
   await page.getByRole("button", { name: "记录", exact: true }).click();
-  await page.getByRole("button", { name: "列表视图" }).click();
-  await expect(page.getByText("正在加载训练记录...")).toBeVisible();
+  // The 今天 tab stays mounted and shows the same failure copy, so every
+  // check is scoped to the 记录 page.
+  const history = page.getByTestId("history-view");
+  // Still loading after 300ms: the skeleton shows, and nothing else does.
+  const skeleton = history.getByRole("status", { name: "正在加载" });
+  await expect(skeleton).toBeVisible();
+  await expect(history.getByText("还没有训练记录")).toHaveCount(0);
+  await expect(history.getByText(/可能是网络不太稳/)).toHaveCount(0);
   expect(calls).toBe(1);
   release();
-  await expect(page.getByText("训练记录加载失败")).toBeVisible();
-  await expect(page.getByText("暂无训练记录")).toHaveCount(0);
-  await tabTo(page, page.getByRole("button", { name: "刷新" }));
+  await expect(history.getByText(/可能是网络不太稳/)).toBeVisible();
+  await expect(skeleton).toHaveCount(0);
+  await expect(history.getByText("还没有训练记录")).toHaveCount(0);
+  await tabTo(page, history.getByRole("button", { name: "再试一次" }));
   await page.keyboard.press("Enter");
-  await expect(page.getByText("暂无训练记录")).toBeVisible();
-  await expect(page.getByText("训练记录加载失败")).toHaveCount(0);
+  await expect(history.getByText("还没有训练记录")).toBeVisible();
+  await expect(
+    history.getByRole("button", { name: "去今天页开始" }),
+  ).toBeVisible();
+  await expect(history.getByText(/可能是网络不太稳/)).toHaveCount(0);
   expect(calls).toBe(2);
 });
 
@@ -274,6 +292,9 @@ test("profile tools: loading/error never masquerades as empty and every Retry re
 test("boundary layout: auth, long history, assistant answer/plan, and profile fit both narrow viewports", async ({
   browser,
 }) => {
+  // Two viewports, each with its own browser context and a full walk through
+  // 记录, 教练 and 我的: 14-20s alone, past the default 30s under parallel load.
+  test.setTimeout(90_000);
   for (const viewport of [
     { width: 320, height: 800 },
     { width: 390, height: 844 },
@@ -310,14 +331,64 @@ test("boundary layout: auth, long history, assistant answer/plan, and profile fi
               duration_minutes: 60,
               ended_at: null,
               id: "layout-workout",
-              muscle_groups: [LONG_TEXT],
+              muscle_groups: ["chest"],
               notes: LONG_TEXT,
-              performed_at: "2026-08-14T18:00:00.000Z",
+              performed_at: monthStartNoon,
               sets_count: 3,
               started_at: null,
+              total_volume: 1500,
             },
           ],
           next_cursor: null,
+        }),
+      ),
+    );
+    // The list has no exercises, so the row's long name comes from the detail
+    // and the exercise library.
+    await page.route("**/api/exercises**", (route) =>
+      route.fulfill(
+        jsonData({
+          items: [
+            {
+              code: "layout_exercise",
+              common_mistakes_zh: [],
+              equipment: "barbell",
+              equipment_notes_zh: null,
+              id: LAYOUT_EXERCISE_ID,
+              movement_pattern: "horizontal_push",
+              muscles: [
+                { code: "chest", contribution_weight: 1, is_primary: true },
+              ],
+              name_en: "Layout Exercise",
+              name_zh: LONG_TEXT,
+              technique_cues_zh: [],
+            },
+          ],
+        }),
+      ),
+    );
+    await page.route("**/api/workouts/layout-workout", (route) =>
+      route.fulfill(
+        jsonData({
+          workout: {
+            duration_minutes: 60,
+            ended_at: null,
+            id: "layout-workout",
+            notes: LONG_TEXT,
+            performed_at: monthStartNoon,
+            sets: [1, 2, 3].map((setIndex) => ({
+              created_at: monthStartNoon,
+              exercise_id: LAYOUT_EXERCISE_ID,
+              id: `layout-set-${setIndex}`,
+              is_warmup: false,
+              notes: null,
+              reps: 5,
+              rpe: null,
+              set_index: setIndex,
+              weight_kg: 100,
+            })),
+            started_at: null,
+          },
         }),
       ),
     );
@@ -359,11 +430,20 @@ test("boundary layout: auth, long history, assistant answer/plan, and profile fi
 
     await page.goto("/");
     await page.getByRole("button", { name: "记录", exact: true }).click();
-    await page.getByRole("button", { name: "列表视图" }).click();
+    const longRow = page.getByRole("button", { name: /边界动作名称.*3 组/ });
+    await expect(longRow).toBeVisible();
+    expect(await horizontalOverflow(page)).toBe(false);
+    await longRow.click();
     await expect(
-      page.getByRole("button", { name: /边界动作名称.*查看详情/ }),
+      page
+        .getByRole("dialog", { name: /^训练详情：/ })
+        .getByRole("heading", { name: LONG_TEXT, level: 2 }),
     ).toBeVisible();
     expect(await horizontalOverflow(page)).toBe(false);
+    await page
+      .getByRole("dialog", { name: /^训练详情：/ })
+      .getByRole("button", { name: "关闭训练详情" })
+      .click();
 
     await page.getByRole("button", { name: "教练", exact: true }).click();
     await page.getByRole("textbox").last().fill("给我边界回答");

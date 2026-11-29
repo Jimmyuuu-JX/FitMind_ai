@@ -10,16 +10,23 @@ function jsonRoute(body: unknown) {
   };
 }
 
-function buildWorkouts(prefix: string, count: number) {
+/** Newest first: `count` workouts on consecutive days of one month, counting down from `firstDay`. */
+function buildWorkouts(
+  prefix: string,
+  count: number,
+  month: number,
+  firstDay: number,
+) {
   return Array.from({ length: count }, (_, index) => ({
     id: `${prefix}-${index}`,
-    performed_at: `2026-07-${`${26 - index}`.padStart(2, "0")}T18:00:00.000Z`,
+    performed_at: new Date(2026, month - 1, firstDay - index, 12).toISOString(),
     started_at: null,
     ended_at: null,
     duration_minutes: 52,
     notes: null,
     sets_count: 12,
     muscle_groups: ["chest"],
+    total_volume: 3000,
   }));
 }
 
@@ -431,7 +438,10 @@ test("archive does not toast success when the follow-up refresh fails", async ({
   await expect(page.getByRole("heading", { name: "计划回顾" })).toBeVisible();
 });
 
-test("workout list pages through real server cursors", async ({ page }) => {
+test("the calendar pulls the next server cursor page by itself when an older month is opened", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date(2026, 10, 28, 12, 0));
   await installApiMocks(page, { authenticated: true });
 
   const requestedCursors: (string | null)[] = [];
@@ -444,32 +454,44 @@ test("workout list pages through real server cursors", async ({ page }) => {
     if (cursor === null) {
       return route.fulfill(
         jsonRoute({
-          items: buildWorkouts("page1", 8),
+          items: buildWorkouts("page1", 8, 11, 4),
           next_cursor: "cursor-page-2",
         }),
       );
     }
 
     return route.fulfill(
-      jsonRoute({ items: buildWorkouts("page2", 4), next_cursor: null }),
+      jsonRoute({
+        items: buildWorkouts("page2", 4, 10, 20),
+        next_cursor: null,
+      }),
     );
   });
 
   await page.goto("/");
   await page.getByRole("button", { name: "记录", exact: true }).click();
-  await page.getByRole("button", { name: "列表视图" }).click();
 
-  // First tap only expands what is already loaded.
-  await page.getByText("查看更多（还有 3 条）").click();
-  const loadMore = page.getByRole("button", { name: "加载更早的记录" });
-  await expect(loadMore).toBeVisible();
+  const history = page.getByTestId("history-view");
+  const summary = history.getByTestId("workout-calendar-month-summary");
 
-  // Second tap fetches the next cursor page and appends it.
-  await loadMore.click();
-  await expect(loadMore).toHaveCount(0);
-  await expect(page.getByText("共 12 条")).toBeVisible();
+  // The first page runs from 11-04 back to 10-28, past the start of November,
+  // so the current month is known to be complete: nothing else is fetched.
+  await expect(summary).toHaveText(/^本月 4 次/);
+  expect(requestedCursors).toEqual([null]);
 
-  // Regression guard: "查看更多" must page the server, not just reveal records
-  // that were already in memory.
+  // October starts before the oldest loaded workout, so the calendar asks
+  // for the next cursor itself, with no 加载更早的记录 button involved.
+  await history.getByRole("button", { name: "上个月" }).click();
+  // 4 workouts from page 1 (10-28..10-31) plus 4 from page 2.
+  await expect(summary).toHaveText(/^本月 8 次/);
+  await expect(
+    history.getByRole("button", { name: /12 组.*10月20日/ }),
+  ).toBeVisible();
+  await expect(
+    history.getByRole("button", { name: "加载更早的记录" }),
+  ).toHaveCount(0);
+
+  // Regression guard: the month must come from the server's next cursor, not
+  // from records that were already in memory.
   expect(requestedCursors).toEqual([null, "cursor-page-2"]);
 });

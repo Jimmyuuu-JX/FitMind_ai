@@ -1,25 +1,30 @@
+import { useState } from "react";
+
 import type {
   WorkoutDetailDto,
   WorkoutSummaryDto,
 } from "../../../../shared/src/training";
 
+import { ActionSheet } from "../../components/ActionSheet";
+import { Button } from "../../components/Button";
 import { Icon } from "../../components/Icon";
+import { IconButton } from "../../components/IconButton";
+import { ListGroup, ListRow } from "../../components/ListGroup";
 import { MOTION, usePrefersReducedMotion } from "../../components/motion";
 import { SlideUpPage } from "../../components/SlideUpPage";
 import { StateNotice } from "../../components/StateNotice";
 import { useTheme } from "../../theme/ThemeContext";
-import {
-  getBodyPartColor,
-  getBodyPartTagColors,
-  getWorkoutBodyPart,
-} from "./body-part";
+import { getWorkoutTrainingType } from "./body-part";
+import { TRAINING_TYPE_LABELS } from "./today-model";
 import {
   formatClock,
-  formatDurationZh,
   formatKg,
+  formatWorkoutDuration,
   getWorkoutMinutes,
   groupWorkoutSets,
 } from "./workout-detail-model";
+import { formatTotalWeight } from "./workout-calendar-model";
+import { formatWorkoutRowDate } from "./workout-list-model";
 
 export interface WorkoutDetailSheetProps {
   detail: WorkoutDetailDto | null;
@@ -28,7 +33,8 @@ export interface WorkoutDetailSheetProps {
   isDeleting: boolean;
   isLoading: boolean;
   onClose: () => void;
-  onDelete: () => void;
+  /** Deletes the workout; resolves true when it is gone. */
+  onDelete: () => Promise<boolean>;
   onEdit: () => void;
   /** Opens another session from the same day. */
   onSwitchSession?: ((workoutId: string) => void) | undefined;
@@ -57,38 +63,35 @@ export function WorkoutDetailSheet(props: WorkoutDetailSheetProps) {
   const isCurrent =
     detail !== null && workout !== null && detail.id === workout.id;
   const shownDetail = isCurrent ? detail : null;
-  const part = workout ? getWorkoutBodyPart(workout) : null;
-  const partColor = getBodyPartColor(theme, part);
-  const partTag = getBodyPartTagColors(theme, part);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+  const type = workout ? getWorkoutTrainingType(workout) : "other";
+  const typeColors = theme.trainingTypes[type];
   const groups = shownDetail
     ? groupWorkoutSets(shownDetail.sets, props.exerciseNames)
     : [];
   const totalVolume = groups.reduce((sum, group) => sum + group.totalVolume, 0);
   const minutes = shownDetail ? getWorkoutMinutes(shownDetail) : null;
   const performedAt = workout ? new Date(workout.performed_at) : null;
-  const title = workout?.notes?.trim() || "训练记录";
+  const title = workout
+    ? workout.notes?.trim() ||
+      `${TRAINING_TYPE_LABELS[type]} · ${formatWorkoutRowDate(workout.performed_at)}`
+    : "训练记录";
 
   return (
     <SlideUpPage
       ariaLabel={`训练详情：${title}`}
       footer={
-        <div style={footerStyle(theme)}>
-          <button
+        <div style={{ ...footerStyle(theme), gridTemplateColumns: "1fr" }}>
+          <Button
             disabled={!shownDetail || props.isDeleting}
             onClick={props.onEdit}
-            style={primaryButtonStyle(theme)}
+            size="lg"
             type="button"
+            variant="secondary"
           >
-            编辑数据
-          </button>
-          <button
-            disabled={!workout || props.isDeleting}
-            onClick={props.onDelete}
-            style={secondaryButtonStyle(theme)}
-            type="button"
-          >
-            {props.isDeleting ? "删除中…" : "删除"}
-          </button>
+            编辑
+          </Button>
         </div>
       }
       header={
@@ -102,7 +105,12 @@ export function WorkoutDetailSheet(props: WorkoutDetailSheetProps) {
             <Icon name="x" size={20} />
           </button>
           <span aria-hidden="true" style={grabberStyle(theme)} />
-          <span style={{ width: 40 }} />
+          <IconButton
+            disabled={!workout || props.isDeleting}
+            icon="more"
+            label="更多操作"
+            onClick={() => setIsMenuOpen(true)}
+          />
         </div>
       }
       onClose={props.onClose}
@@ -110,23 +118,74 @@ export function WorkoutDetailSheet(props: WorkoutDetailSheetProps) {
       zIndex={900}
     >
       <style>{DETAIL_KEYFRAMES}</style>
+      <ActionSheet
+        onClose={() => setIsMenuOpen(false)}
+        open={isMenuOpen}
+        title="这次训练"
+      >
+        <ListGroup>
+          <ListRow
+            onClick={() => {
+              setIsMenuOpen(false);
+              setIsConfirmOpen(true);
+            }}
+            title="删除这次训练"
+            tone="danger"
+          />
+        </ListGroup>
+      </ActionSheet>
+      <ActionSheet
+        closeOnBackdrop={!props.isDeleting}
+        description="删除后找不回来"
+        footer={
+          <div style={{ display: "grid", gap: 8 }}>
+            <Button
+              disabled={props.isDeleting}
+              onClick={() => {
+                void props.onDelete().then(() => setIsConfirmOpen(false));
+              }}
+              style={{
+                backgroundColor: theme.colors.danger,
+                color: theme.colors.onPrimary,
+              }}
+              type="button"
+            >
+              {props.isDeleting ? "删除中…" : "删除这次训练"}
+            </Button>
+            <Button
+              disabled={props.isDeleting}
+              onClick={() => setIsConfirmOpen(false)}
+              type="button"
+              variant="secondary"
+            >
+              取消
+            </Button>
+          </div>
+        }
+        onClose={() => setIsConfirmOpen(false)}
+        open={isConfirmOpen}
+        title="删除这次训练？"
+        tone="danger"
+      >
+        {null}
+      </ActionSheet>
       <div style={{ display: "grid", gap: 18, padding: "18px 18px 24px" }}>
         <header style={{ display: "grid", gap: 14 }}>
           <div style={titleRowStyle}>
             <h2 style={titleStyle}>{title}</h2>
-            {part ? (
+            {workout ? (
               <span
                 style={{
-                  background: partTag.background,
-                  borderRadius: 10,
-                  color: partTag.color,
+                  background: typeColors.tagBg,
+                  borderRadius: theme.radius.full,
+                  color: typeColors.tagText,
                   flex: "0 0 auto",
                   fontSize: 13,
-                  fontWeight: 800,
-                  padding: "6px 12px",
+                  fontWeight: 600,
+                  padding: "4px 12px",
                 }}
               >
-                {part}
+                {TRAINING_TYPE_LABELS[type]}
               </span>
             ) : null}
           </div>
@@ -158,10 +217,9 @@ export function WorkoutDetailSheet(props: WorkoutDetailSheetProps) {
 
           <div style={statRowStyle}>
             <Stat
-              label="容量"
-              unit="kg"
+              label="总重量"
               value={
-                shownDetail ? Math.round(totalVolume).toLocaleString() : "—"
+                shownDetail ? (formatTotalWeight(totalVolume) ?? "—") : "—"
               }
             />
             <Stat
@@ -170,15 +228,17 @@ export function WorkoutDetailSheet(props: WorkoutDetailSheetProps) {
               value={`${shownDetail?.sets.length ?? workout?.sets_count ?? 0}`}
             />
             <Stat
-              label={
+              label="时长"
+              note={
                 shownDetail?.started_at && shownDetail.ended_at
-                  ? `${formatClock(shownDetail.started_at)}~${formatClock(shownDetail.ended_at)}`
-                  : "时长"
+                  ? `${formatClock(shownDetail.started_at)}–${formatClock(shownDetail.ended_at)}`
+                  : undefined
               }
-              value={minutes === null ? "—" : formatDurationZh(minutes)}
+              value={formatWorkoutDuration(minutes) ?? "—"}
             />
             <Stat
-              label={performedAt ? `${performedAt.getFullYear()}` : ""}
+              label="日期"
+              note={performedAt ? `${performedAt.getFullYear()}` : undefined}
               value={
                 performedAt
                   ? `${performedAt.getMonth() + 1}月${performedAt.getDate()}日`
@@ -208,14 +268,14 @@ export function WorkoutDetailSheet(props: WorkoutDetailSheetProps) {
                 : `fmDetailIn ${MOTION.enterMs}ms ${MOTION.easeOut} ${Math.min(groupIndex, 8) * 40}ms both`,
             }}
           >
-            <span aria-hidden="true" style={thumbStyle(theme, partColor)}>
+            <span aria-hidden="true" style={thumbStyle(theme, typeColors.dot)}>
               {group.exerciseName.slice(0, 1)}
             </span>
             <div style={{ display: "grid", gap: 10, minWidth: 0 }}>
               <div>
                 <h3 style={exerciseNameStyle}>{group.exerciseName}</h3>
                 <span style={{ color: theme.colors.ink2, fontSize: 13 }}>
-                  {Math.round(group.totalVolume).toLocaleString()} 容量
+                  {formatTotalWeight(group.totalVolume) ?? "—"}
                 </span>
               </div>
               <ol style={setListStyle}>
@@ -223,7 +283,7 @@ export function WorkoutDetailSheet(props: WorkoutDetailSheetProps) {
                   <li key={set.id} style={setRowStyle(theme, set.is_warmup)}>
                     <span style={setIndexStyle(theme)}>
                       {set.set_index}
-                      {set.is_warmup ? "(热)" : ""}
+                      {set.is_warmup ? " 热" : ""}
                     </span>
                     <span style={setValueStyle}>
                       {set.weight_kg > 0 ? (
@@ -241,7 +301,7 @@ export function WorkoutDetailSheet(props: WorkoutDetailSheetProps) {
                     </span>
                     {set.rpe !== null ? (
                       <span style={effortStyle(theme, set.rpe)}>
-                        RPE {set.rpe}
+                        强度 {set.rpe}
                       </span>
                     ) : null}
                   </li>
@@ -264,7 +324,12 @@ const DETAIL_KEYFRAMES = `@keyframes fmDetailIn {
   50% { opacity: 1; }
 }`;
 
-function Stat(props: { label: string; unit?: string; value: string }) {
+function Stat(props: {
+  label: string;
+  note?: string | undefined;
+  unit?: string;
+  value: string;
+}) {
   const { theme } = useTheme();
 
   return (
@@ -278,6 +343,9 @@ function Stat(props: { label: string; unit?: string; value: string }) {
         ) : null}
       </span>
       <span style={statLabelStyle(theme)}>{props.label}</span>
+      {props.note ? (
+        <span style={statLabelStyle(theme)}>{props.note}</span>
+      ) : null}
     </div>
   );
 }
@@ -517,35 +585,5 @@ function footerStyle(
     gap: 10,
     gridTemplateColumns: "2fr 1fr",
     padding: "12px 16px calc(12px + env(safe-area-inset-bottom, 0px))",
-  };
-}
-
-function primaryButtonStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    background: theme.colors.primary,
-    border: "none",
-    borderRadius: 14,
-    color: theme.colors.onPrimary,
-    cursor: "pointer",
-    fontSize: 15,
-    fontWeight: 800,
-    minHeight: 48,
-  };
-}
-
-function secondaryButtonStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    background: theme.colors.sunk,
-    border: `1px solid ${theme.colors.line}`,
-    borderRadius: 14,
-    color: theme.colors.danger,
-    cursor: "pointer",
-    fontSize: 15,
-    fontWeight: 700,
-    minHeight: 48,
   };
 }

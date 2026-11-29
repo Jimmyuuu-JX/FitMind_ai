@@ -779,7 +779,10 @@ test("editing a past workout uses the same page without a clock and writes nothi
 
   await page.goto("/");
   await page.getByRole("button", { name: /5 组 · 50 分钟/ }).click();
-  await page.getByRole("button", { name: "编辑数据" }).click();
+  await page
+    .getByRole("dialog", { name: /^训练详情：/ })
+    .getByRole("button", { exact: true, name: "编辑" })
+    .click();
 
   const session = sessionPage(page);
 

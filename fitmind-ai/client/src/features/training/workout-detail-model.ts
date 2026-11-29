@@ -52,7 +52,12 @@ export function groupWorkoutSets(
  * @param workout - Workout detail
  * @returns Minutes, or null when neither is recorded
  */
-export function getWorkoutMinutes(workout: WorkoutDetailDto): number | null {
+export function getWorkoutMinutes(
+  workout: Pick<
+    WorkoutDetailDto,
+    "duration_minutes" | "ended_at" | "started_at"
+  >,
+): number | null {
   if (workout.started_at && workout.ended_at) {
     const minutes = Math.round(
       (new Date(workout.ended_at).getTime() -
@@ -78,6 +83,36 @@ export function formatDurationZh(minutes: number): string {
   }
 
   return rest === 0 ? `${hours}小时` : `${hours}小时${rest}分钟`;
+}
+
+/**
+ * The one duration wording for 记录 rows, the workout detail and 今天's 最近训练:
+ * rounded to whole minutes, an hour or more as 「1 小时 12 分」. A duration that
+ * rounds to nothing (no end time, or start and end the same minute) has no
+ * wording, so callers leave the duration out instead of printing 「0 分钟」.
+ *
+ * @param minutes - Raw minutes, or null when none were recorded
+ * @returns 52 → "52 分钟", 72 → "1 小时 12 分", 120 → "2 小时"; null when under a minute
+ */
+export function formatWorkoutDuration(minutes: number | null): string | null {
+  if (minutes === null || !Number.isFinite(minutes)) {
+    return null;
+  }
+
+  const rounded = Math.round(minutes);
+
+  if (rounded < 1) {
+    return null;
+  }
+
+  const hours = Math.floor(rounded / 60);
+  const rest = rounded % 60;
+
+  if (hours === 0) {
+    return `${rounded} 分钟`;
+  }
+
+  return rest === 0 ? `${hours} 小时` : `${hours} 小时 ${rest} 分`;
 }
 
 /** Local HH:MM. */

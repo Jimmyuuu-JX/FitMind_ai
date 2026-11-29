@@ -4,70 +4,92 @@ import type { WorkoutSummaryDto } from "../../../../shared/src/training";
 
 import {
   calculateWorkoutVolume,
-  formatCalendarVolume,
+  collectMonthTypes,
+  formatMonthSummaryLine,
+  formatTotalWeight,
   summarizeWorkoutCalendarDays,
   summarizeWorkoutMonth,
 } from "./workout-calendar-model";
 
+const PUSH = ["chest", "triceps"];
+const PULL = ["lats", "biceps"];
+const LEG = ["quads", "glutes"];
+
 describe("summarizeWorkoutCalendarDays", () => {
-  it("adds workout volume and keeps one note line per workout", () => {
-    const performedAt = new Date(2026, 4, 3, 10, 0, 0).toISOString();
+  it("lists a day's session types earliest first, whatever the load order", () => {
     const summaries = summarizeWorkoutCalendarDays([
-      workout({
-        id: "11111111-1111-4111-8111-111111111111",
-        notes: "胸部力量训练",
-        performed_at: performedAt,
-        total_volume: 3200,
-      }),
-      workout({
-        id: "22222222-2222-4222-8222-222222222222",
-        notes: "  ",
-        performed_at: performedAt,
-        total_volume: 1800.4,
-      }),
+      workout({ id: "pull", muscle_groups: PULL, performed_at: at(5, 3, 19) }),
+      workout({ id: "push", muscle_groups: PUSH, performed_at: at(5, 3, 9) }),
+      workout({ id: "leg", muscle_groups: LEG, performed_at: at(5, 3, 13) }),
     ]);
 
-    expect([...summaries.values()]).toEqual([
-      {
-        notes: ["胸部力量训练", "未填写备注"],
-        parts: ["胸", null],
-        totalVolume: 5000.4,
-        workoutCount: 2,
-      },
-    ]);
+    expect(summaries.get("2026-05-03")).toEqual({
+      types: ["push", "leg", "pull"],
+      workoutCount: 3,
+    });
   });
 
-  it("does not show a misleading zero when an older API omits volume", () => {
+  it("keeps every session of a five-session day and separates other days", () => {
     const summaries = summarizeWorkoutCalendarDays([
-      workout({ total_volume: undefined }),
+      ...[8, 10, 12, 14, 16].map((hour) =>
+        workout({
+          id: `s${hour}`,
+          muscle_groups: PUSH,
+          performed_at: at(5, 3, hour),
+        }),
+      ),
+      workout({ id: "next", muscle_groups: LEG, performed_at: at(5, 4, 9) }),
     ]);
 
-    expect([...summaries.values()][0]?.totalVolume).toBeNull();
+    expect(summaries.get("2026-05-03")?.workoutCount).toBe(5);
+    expect(summaries.get("2026-05-03")?.types).toHaveLength(5);
+    expect(summaries.get("2026-05-04")).toEqual({
+      types: ["leg"],
+      workoutCount: 1,
+    });
+  });
+
+  it("files a session with no mapped muscles under other", () => {
+    const summaries = summarizeWorkoutCalendarDays([
+      workout({ muscle_groups: [] }),
+    ]);
+
+    expect([...summaries.values()][0]?.types).toEqual(["other"]);
+  });
+});
+
+describe("collectMonthTypes", () => {
+  const days = summarizeWorkoutCalendarDays([
+    workout({ id: "a", muscle_groups: LEG, performed_at: at(5, 2, 9) }),
+    workout({ id: "b", muscle_groups: PUSH, performed_at: at(5, 9, 9) }),
+    workout({ id: "c", muscle_groups: PUSH, performed_at: at(5, 10, 9) }),
+    workout({ id: "d", muscle_groups: PULL, performed_at: at(4, 28, 9) }),
+  ]);
+
+  it("lists only the types seen in that month, in legend order", () => {
+    expect(collectMonthTypes(days, "2026-05")).toEqual(["push", "leg"]);
+    expect(collectMonthTypes(days, "2026-04")).toEqual(["pull"]);
+  });
+
+  it("is empty for a month without training", () => {
+    expect(collectMonthTypes(days, "2026-03")).toEqual([]);
   });
 });
 
 describe("summarizeWorkoutMonth", () => {
-  it("counts distinct days and only the requested month", () => {
+  it("counts sessions, not days, and only the requested month", () => {
     const summary = summarizeWorkoutMonth(
       [
-        workout({ performed_at: new Date(2026, 8, 3, 9).toISOString() }),
-        workout({
-          duration_minutes: 30,
-          performed_at: new Date(2026, 8, 3, 19).toISOString(),
-          total_volume: 500,
-        }),
-        workout({ performed_at: new Date(2026, 8, 5, 9).toISOString() }),
-        workout({ performed_at: new Date(2026, 7, 31, 9).toISOString() }),
+        workout({ performed_at: at(9, 3, 9) }),
+        workout({ performed_at: at(9, 3, 19), total_volume: 500 }),
+        workout({ performed_at: at(9, 5, 9) }),
+        workout({ performed_at: at(8, 31, 9) }),
       ],
       2026,
       8,
     );
 
-    expect(summary).toEqual({
-      totalMinutes: 150,
-      totalVolume: 2500,
-      trainingDays: 2,
-    });
+    expect(summary).toEqual({ sessionCount: 3, totalVolume: 2500 });
   });
 
   it("reports unknown volume rather than an undercount", () => {
@@ -77,17 +99,47 @@ describe("summarizeWorkoutMonth", () => {
       4,
     );
 
+    expect(summary.sessionCount).toBe(2);
     expect(summary.totalVolume).toBeNull();
   });
 });
 
-describe("formatCalendarVolume", () => {
-  it("rounds and groups known kilograms", () => {
-    expect(formatCalendarVolume(23540.4)).toBe("23,540");
+describe("formatTotalWeight", () => {
+  it("uses tonnes from one tonne up", () => {
+    expect(formatTotalWeight(9800)).toBe("9.8 吨");
+    expect(formatTotalWeight(1000)).toBe("1.0 吨");
   });
 
-  it("uses a dash for unavailable volume", () => {
-    expect(formatCalendarVolume(null)).toBe("—");
+  it("uses kg below one tonne", () => {
+    expect(formatTotalWeight(820)).toBe("820 kg");
+    expect(formatTotalWeight(0)).toBe("0 kg");
+  });
+
+  it("has no wording when the weight is unknown", () => {
+    expect(formatTotalWeight(null)).toBeNull();
+  });
+});
+
+describe("formatMonthSummaryLine", () => {
+  it("writes count and weight", () => {
+    expect(formatMonthSummaryLine({ sessionCount: 6, totalVolume: 9800 })).toBe(
+      "本月 6 次 · 9.8 吨",
+    );
+    expect(formatMonthSummaryLine({ sessionCount: 2, totalVolume: 820 })).toBe(
+      "本月 2 次 · 820 kg",
+    );
+  });
+
+  it("drops the weight when it is unknown", () => {
+    expect(formatMonthSummaryLine({ sessionCount: 2, totalVolume: null })).toBe(
+      "本月 2 次",
+    );
+  });
+
+  it("says so when the month has no training", () => {
+    expect(formatMonthSummaryLine({ sessionCount: 0, totalVolume: 0 })).toBe(
+      "本月还没有训练",
+    );
   });
 });
 
@@ -99,10 +151,10 @@ describe("calculateWorkoutVolume", () => {
         ended_at: null,
         id: "11111111-1111-4111-8111-111111111111",
         notes: "胸训",
-        performed_at: new Date(2026, 4, 1, 10, 0, 0).toISOString(),
+        performed_at: at(5, 1, 10),
         sets: [
           {
-            created_at: new Date(2026, 4, 1, 10, 0, 0).toISOString(),
+            created_at: at(5, 1, 10),
             exercise_id: "22222222-2222-4222-8222-222222222222",
             id: "33333333-3333-4333-8333-333333333333",
             is_warmup: false,
@@ -113,7 +165,7 @@ describe("calculateWorkoutVolume", () => {
             weight_kg: 80,
           },
           {
-            created_at: new Date(2026, 4, 1, 10, 5, 0).toISOString(),
+            created_at: at(5, 1, 10),
             exercise_id: "22222222-2222-4222-8222-222222222222",
             id: "44444444-4444-4444-8444-444444444444",
             is_warmup: false,
@@ -130,6 +182,11 @@ describe("calculateWorkoutVolume", () => {
   });
 });
 
+/** Local time in 2026, as the ISO string the API sends. */
+function at(month: number, day: number, hour: number): string {
+  return new Date(2026, month - 1, day, hour).toISOString();
+}
+
 function workout(
   overrides: Partial<WorkoutSummaryDto> = {},
 ): WorkoutSummaryDto {
@@ -137,9 +194,9 @@ function workout(
     duration_minutes: 60,
     ended_at: null,
     id: "11111111-1111-4111-8111-111111111111",
-    muscle_groups: ["胸"],
-    notes: "训练备注",
-    performed_at: new Date(2026, 4, 1, 10, 0, 0).toISOString(),
+    muscle_groups: PUSH,
+    notes: null,
+    performed_at: at(5, 1, 10),
     sets_count: 5,
     started_at: null,
     total_volume: 1000,

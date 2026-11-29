@@ -10,7 +10,11 @@ import type {
 import { startOfWeek } from "./analysis-range";
 import { getWorkoutTrainingType } from "./body-part";
 import { toWorkoutLocalDateKey } from "./workout-calendar-model";
-import { groupWorkoutSets } from "./workout-detail-model";
+import {
+  formatWorkoutDuration,
+  getWorkoutMinutes,
+  groupWorkoutSets,
+} from "./workout-detail-model";
 
 /**
  * Everything the 今天 page shows, computed from data that is already loaded
@@ -471,15 +475,14 @@ export function buildRecentWorkouts(
     .slice(0, RECENT_LIMIT)
     .map((workout) => {
       const type = getWorkoutTrainingType(workout);
-      const minutes = workout.duration_minutes;
+      const duration = formatWorkoutDuration(getWorkoutMinutes(workout));
 
       return {
         dateLabel: formatRelativeDate(getWorkoutDateKey(workout), todayKey),
         id: workout.id,
-        subtitle:
-          minutes !== null && minutes > 0
-            ? `${workout.sets_count} 组 · ${minutes} 分钟`
-            : `${workout.sets_count} 组`,
+        subtitle: duration
+          ? `${workout.sets_count} 组 · ${duration}`
+          : `${workout.sets_count} 组`,
         title: workout.notes?.trim() || TRAINING_TYPE_LABELS[type],
         type,
       };
@@ -515,12 +518,12 @@ export function buildDoneSummary(
     detail && detail.id === workout.id
       ? new Set(detail.sets.map((set) => set.exercise_id)).size
       : 0;
-  const minutes = workout.duration_minutes;
+  const duration = formatWorkoutDuration(getWorkoutMinutes(workout));
 
   return [
     TRAINING_TYPE_LABELS[getWorkoutTrainingType(workout)],
     exerciseCount > 0 ? `${exerciseCount} 个动作` : null,
-    minutes !== null && minutes > 0 ? `${minutes} 分钟` : null,
+    duration,
   ]
     .filter(Boolean)
     .join(" · ");
