@@ -7,6 +7,7 @@ import {
   ROW_ID,
   SQUAT_ID,
   installTrainingApp,
+  progressSession,
   summary,
 } from "./support/training-session-mocks";
 
@@ -633,6 +634,48 @@ test("a swapped card takes its new exercise, so adding the old one back is a car
   ).toBeVisible();
   await expect(card(page, "杠铃深蹲")).toHaveCount(0);
   await expect(card(page, "杠铃划船")).toHaveCount(1);
+});
+
+test("看历史 draws a bar per session, even two on one day at the same weight", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") {
+      errors.push(message.text());
+    }
+  });
+  // Two 100 kg squat sessions on the same day, then the latest one.
+  await installTrainingApp(page, {
+    progressSessions: {
+      [SQUAT_ID]: [
+        progressSession(OLD_WORKOUT_ID, 40, 2),
+        progressSession("abababab-abab-4bab-8bab-abababababab", 40, 2, 18),
+        progressSession(LATEST_WORKOUT_ID, 7, 3),
+      ],
+    },
+    workouts: [summary(LATEST_WORKOUT_ID, 7, ["quads", "lats"])],
+  });
+  await startBlankSession(page);
+  await addExercise(page, "杠铃深蹲");
+
+  await card(page, "杠铃深蹲")
+    .getByRole("button", { name: "杠铃深蹲的操作" })
+    .click();
+  await page
+    .getByRole("dialog", { name: "杠铃深蹲" })
+    .getByRole("button", { name: "看历史" })
+    .click();
+
+  // The menu shares the exercise's name while it slides away.
+  const sheet = page
+    .getByRole("dialog", { name: "杠铃深蹲" })
+    .filter({ hasText: "最近记录" });
+  await expect(sheet).toContainText(
+    "范围内 3 次带重量的记录 · 最大重量 100 → 100 公斤（持平）。",
+  );
+  await expect(sheet.locator("[data-workout-id]")).toHaveCount(3);
+  expect(errors.filter((text) => /same key/i.test(text))).toEqual([]);
 });
 
 test("closing the page takes its 撤销 with it", async ({ page }) => {

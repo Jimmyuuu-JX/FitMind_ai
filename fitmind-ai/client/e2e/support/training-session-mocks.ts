@@ -17,15 +17,15 @@ export const LATEST_WORKOUT_ID = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
 /** An older workout with squats, which must not be the 「上次」. */
 export const OLD_WORKOUT_ID = "ffffffff-ffff-4fff-8fff-ffffffffffff";
 
-/** Local 09:00 on the day `daysAgo` days before today. */
-export function localDay(daysAgo: number): string {
+/** Local `hour`:00 (default 09:00) on the day `daysAgo` days before today. */
+export function localDay(daysAgo: number, hour = 9): string {
   const now = new Date();
 
   return new Date(
     now.getFullYear(),
     now.getMonth(),
     now.getDate() - daysAgo,
-    9,
+    hour,
     0,
   ).toISOString();
 }
@@ -152,12 +152,18 @@ export const WORKOUT_DETAILS: Record<string, unknown> = {
   },
 };
 
-function progressSession(workoutId: string, daysAgo: number, setCount: number) {
+/** One exercise-progress session at 100 kg × 5. */
+export function progressSession(
+  workoutId: string,
+  daysAgo: number,
+  setCount: number,
+  hour = 9,
+) {
   return {
     estimated_1rm_kg: 116.7,
     max_reps: 5,
     max_weight_kg: 100,
-    performed_at: localDay(daysAgo),
+    performed_at: localDay(daysAgo, hour),
     set_count: setCount,
     set_ids: [],
     total_reps: setCount * 5,
@@ -188,6 +194,10 @@ export interface TrainingMocks {
 }
 
 export interface TrainingMockOptions {
+  /** Seeded exercise-progress sessions per exercise, replacing the defaults. */
+  progressSessions?:
+    | Record<string, Array<ReturnType<typeof progressSession>>>
+    | undefined;
   /** Workout summaries for the list (empty: a new user). */
   workouts?: unknown[] | undefined;
 }
@@ -233,7 +243,11 @@ export async function installTrainingApp(
           end_date: query.get("end_date"),
           start_date: query.get("start_date"),
         },
-        sessions: sessionsFor(mocks.workouts, exerciseId),
+        sessions: sessionsFor(
+          mocks.workouts,
+          exerciseId,
+          options.progressSessions ?? PROGRESS_SESSIONS,
+        ),
         totals: {
           estimated_1rm_kg: null,
           max_reps: null,
@@ -485,7 +499,11 @@ function progressFromSets(workout: MockWorkout, sets: MockSet[]) {
  * An exercise's sessions, oldest first: the seeded history plus every workout
  * the page saved, so a save shows up in the next exercise-progress request.
  */
-function sessionsFor(workouts: Map<string, MockWorkout>, exerciseId: string) {
+function sessionsFor(
+  workouts: Map<string, MockWorkout>,
+  exerciseId: string,
+  seeded: Record<string, Array<ReturnType<typeof progressSession>>>,
+) {
   const saved = [...workouts.values()]
     .filter((workout) => !SEEDED_IDS.has(workout.id))
     .flatMap((workout) => {
@@ -496,7 +514,7 @@ function sessionsFor(workouts: Map<string, MockWorkout>, exerciseId: string) {
       return sets.length > 0 ? [progressFromSets(workout, sets)] : [];
     });
 
-  return [...(PROGRESS_SESSIONS[exerciseId] ?? []), ...saved].sort(
+  return [...(seeded[exerciseId] ?? []), ...saved].sort(
     (a, b) => Date.parse(a.performed_at) - Date.parse(b.performed_at),
   );
 }

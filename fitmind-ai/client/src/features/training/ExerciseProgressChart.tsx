@@ -23,6 +23,8 @@ interface ChartBar {
   heightPercent: number;
   isLatest: boolean;
   weightKg: number;
+  /** One session per workout, so this stays unique where date and weight repeat. */
+  workoutId: string;
 }
 
 /**
@@ -82,7 +84,11 @@ export function ExerciseProgressChart(props: ExerciseProgressChartProps) {
     <div style={insetStyle(theme)}>
       <div style={barRowStyle}>
         {bars.map((bar) => (
-          <div key={`${bar.dateLabel}-${bar.weightKg}`} style={barColumnStyle}>
+          <div
+            data-workout-id={bar.workoutId}
+            key={bar.workoutId}
+            style={barColumnStyle}
+          >
             <span style={barValueStyle(theme, bar.isLatest)}>
               {formatWeight(bar.weightKg)}kg
             </span>
@@ -117,6 +123,7 @@ function buildBars(sessions: ExerciseProgressSession[]): ChartBar[] {
           : 0,
       isLatest: index === visible.length - 1,
       weightKg,
+      workoutId: session.workout_id,
     };
   });
 }
