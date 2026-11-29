@@ -53,6 +53,7 @@ export interface WorkoutSummaryDto {
   sets_count: number;
   total_volume: number;
   muscle_groups: string[];
+  exercise_ids: string[];
 }
 
 export interface WorkoutDetailDto {
@@ -144,6 +145,7 @@ const workoutSummaryDtoSchema = z.object({
   sets_count: z.number().int().nonnegative(),
   total_volume: z.preprocess(normalizeNumericValue, z.number().nonnegative()),
   muscle_groups: z.array(z.string()),
+  exercise_ids: z.array(z.string().uuid()),
 });
 
 const workoutDetailDtoSchema = z.object({

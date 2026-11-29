@@ -25,6 +25,11 @@ export interface WorkoutSummaryDto {
   /** Present on APIs that include list-level volume aggregation. */
   total_volume?: number | undefined;
   muscle_groups: string[];
+  /**
+   * Present on the workout list: distinct exercises, earliest-logged first;
+   * exercises logged at the same moment put the one with more sets first.
+   */
+  exercise_ids?: string[] | undefined;
 }
 
 export interface WorkoutDetailDto {

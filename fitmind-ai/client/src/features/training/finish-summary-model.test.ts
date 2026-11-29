@@ -264,7 +264,7 @@ describe("buildFinishStats", () => {
     expect(formatFinishDuration(52)).toEqual({ unit: "分钟", value: "52" });
     expect(formatFinishDuration(71)).toEqual({
       unit: "",
-      value: "1小时11分钟",
+      value: "1 小时 11 分",
     });
   });
 });

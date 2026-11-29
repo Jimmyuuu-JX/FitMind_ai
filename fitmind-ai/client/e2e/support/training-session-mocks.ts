@@ -519,6 +519,7 @@ function savedSummaries(workouts: Map<string, MockWorkout>) {
     .map((workout) => ({
       duration_minutes: workout.duration_minutes,
       ended_at: workout.ended_at,
+      exercise_ids: [...new Set(workout.sets.map((set) => set.exercise_id))],
       id: workout.id,
       muscle_groups: muscleCodesOf(workout),
       notes: workout.notes,

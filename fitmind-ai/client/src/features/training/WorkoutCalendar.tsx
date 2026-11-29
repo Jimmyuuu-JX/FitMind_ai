@@ -6,6 +6,7 @@ import { IconButton } from "../../components/IconButton";
 import { MOTION, usePrefersReducedMotion } from "../../components/motion";
 import { useTheme } from "../../theme/ThemeContext";
 import { NUMERIC, TYPE } from "../../theme/tokens";
+import { getMenstrualOverview } from "../profile/personal-tools-api";
 import { MonthPickerSheet } from "./MonthPickerSheet";
 import { TRAINING_TYPE_LABELS } from "./today-model";
 import { getWorkoutDetail } from "./workout-api";
@@ -35,6 +36,16 @@ export interface WorkoutCalendarProps {
 
 const WEEKDAY_LABELS = ["一", "二", "三", "四", "五", "六", "日"];
 
+/** Read by screen readers, not drawn. */
+const screenReaderOnlyStyle: React.CSSProperties = {
+  clipPath: "inset(50%)",
+  height: 1,
+  overflow: "hidden",
+  position: "absolute",
+  whiteSpace: "nowrap",
+  width: 1,
+};
+
 const weekRowStyle: React.CSSProperties = {
   display: "grid",
   gap: "4px 2px",
@@ -44,6 +55,7 @@ const weekRowStyle: React.CSSProperties = {
 /**
  * Month calendar (docs/UI_SPEC.md 4.4.1): Monday-first grid, one dot per
  * session colored by training type, tap a trained day to open its detail.
+ * Period days get a soft fill when 经期记录 has 「在历史日历中显示经期」 on.
  *
  * @param props - Workouts, the month shown and the navigation handlers
  * @returns Month card with header, grid and legend
@@ -53,6 +65,9 @@ export function WorkoutCalendar(props: WorkoutCalendarProps) {
   const { viewMonth, onChangeMonth } = props;
   const reducedMotion = usePrefersReducedMotion();
   const [isPickerOpen, setIsPickerOpen] = useState(false);
+  const [periodDates, setPeriodDates] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   const [fallbackVolumes, setFallbackVolumes] = useState<
     Record<string, number>
   >({});
@@ -160,7 +175,36 @@ export function WorkoutCalendar(props: WorkoutCalendarProps) {
     viewMonth,
   ]);
 
+  // Period days of the month shown, only when the user chose to see them here.
+  useEffect(() => {
+    if (!props.token) {
+      return;
+    }
+
+    let active = true;
+    const month = toWorkoutLocalDateKey(viewMonth).slice(0, 7);
+
+    void getMenstrualOverview(props.token, month)
+      .then((overview) => {
+        if (active) {
+          setPeriodDates(new Set(overview.showInHistory ? overview.dates : []));
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setPeriodDates(new Set());
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [props.token, viewMonth]);
+
   const todayKey = toWorkoutLocalDateKey(new Date());
+  const hasPeriodInMonth = cells.some(
+    (cell) => cell.isCurrentMonth && periodDates.has(cell.key),
+  );
   const monthTypes = collectMonthTypes(
     workoutDays,
     toWorkoutLocalDateKey(viewMonth).slice(0, 7),
@@ -290,9 +334,10 @@ export function WorkoutCalendar(props: WorkoutCalendarProps) {
 
             const day = workoutDays.get(cell.key);
             const isToday = cell.key === todayKey;
+            const isPeriod = periodDates.has(cell.key);
             const cellStyle: React.CSSProperties = {
               alignItems: "center",
-              background: "transparent",
+              background: isPeriod ? theme.colors.primarySoft : "transparent",
               border: `1px solid ${isToday ? theme.colors.primary : "transparent"}`,
               borderRadius: theme.radius.control,
               color: theme.colors.ink,
@@ -304,6 +349,7 @@ export function WorkoutCalendar(props: WorkoutCalendarProps) {
               justifyContent: "center",
               minWidth: 0,
               padding: 0,
+              position: "relative",
             };
             const inner = (
               <>
@@ -331,7 +377,7 @@ export function WorkoutCalendar(props: WorkoutCalendarProps) {
 
             return day ? (
               <button
-                aria-label={`${viewMonth.getMonth() + 1}月${cell.day}日，${day.workoutCount} 次训练`}
+                aria-label={`${viewMonth.getMonth() + 1}月${cell.day}日，${day.workoutCount} 次训练${isPeriod ? "，经期" : ""}`}
                 key={cell.key}
                 onClick={() => props.onSelectDate(cell.key)}
                 style={cellStyle}
@@ -342,13 +388,16 @@ export function WorkoutCalendar(props: WorkoutCalendarProps) {
             ) : (
               <div key={cell.key} style={cellStyle}>
                 {inner}
+                {isPeriod ? (
+                  <span style={screenReaderOnlyStyle}>经期</span>
+                ) : null}
               </div>
             );
           })}
         </div>
       </div>
 
-      {monthTypes.length > 0 ? (
+      {monthTypes.length > 0 || hasPeriodInMonth ? (
         <div
           aria-hidden="true"
           data-testid="workout-calendar-legend"
@@ -376,6 +425,21 @@ export function WorkoutCalendar(props: WorkoutCalendarProps) {
               {TRAINING_TYPE_LABELS[type]}
             </span>
           ))}
+          {hasPeriodInMonth ? (
+            <span
+              style={{ alignItems: "center", display: "inline-flex", gap: 6 }}
+            >
+              <span
+                style={{
+                  background: theme.colors.primarySoft,
+                  borderRadius: 4,
+                  height: 12,
+                  width: 12,
+                }}
+              />
+              经期
+            </span>
+          ) : null}
         </div>
       ) : null}
     </div>

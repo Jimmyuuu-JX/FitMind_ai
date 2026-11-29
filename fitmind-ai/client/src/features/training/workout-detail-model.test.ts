@@ -6,14 +6,51 @@ import type {
 } from "../../../../shared/src/training";
 
 import {
-  formatDurationZh,
   formatKg,
   getWorkoutMinutes,
   groupWorkoutSets,
 } from "./workout-detail-model";
 
 describe("groupWorkoutSets", () => {
-  it("keeps first-appearance order, sorts sets and sums volume", () => {
+  it("puts the exercise logged first first", () => {
+    const groups = groupWorkoutSets(
+      [
+        set({
+          created_at: "2026-09-23T12:10:00.000Z",
+          exercise_id: "a-later",
+          id: "a",
+        }),
+        set({
+          created_at: "2026-09-23T12:00:00.000Z",
+          exercise_id: "b-first",
+          id: "b",
+        }),
+      ],
+      new Map(),
+    );
+
+    expect(groups.map((g) => g.exerciseId)).toEqual(["b-first", "a-later"]);
+  });
+
+  it("puts the exercise with more sets first when logged at the same moment", () => {
+    const groups = groupWorkoutSets(
+      [
+        set({ exercise_id: "a-one", id: "a" }),
+        set({ exercise_id: "b-two", id: "b" }),
+        set({ exercise_id: "b-two", id: "c", set_index: 2 }),
+        set({ exercise_id: "c-one", id: "d" }),
+      ],
+      new Map(),
+    );
+
+    expect(groups.map((g) => g.exerciseId)).toEqual([
+      "b-two",
+      "a-one",
+      "c-one",
+    ]);
+  });
+
+  it("sorts sets by index and sums volume", () => {
     const groups = groupWorkoutSets(
       [
         set({
@@ -67,12 +104,6 @@ describe("getWorkoutMinutes", () => {
 });
 
 describe("formatters", () => {
-  it("formats durations in Chinese", () => {
-    expect(formatDurationZh(71)).toBe("1小时11分钟");
-    expect(formatDurationZh(45)).toBe("45分钟");
-    expect(formatDurationZh(120)).toBe("2小时");
-  });
-
   it("formats kilograms without trailing zeros", () => {
     expect(formatKg(87.5)).toBe("87.5");
     expect(formatKg(90)).toBe("90");

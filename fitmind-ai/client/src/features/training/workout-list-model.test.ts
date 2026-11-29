@@ -63,21 +63,22 @@ describe("formatExerciseSummary", () => {
 });
 
 describe("listExerciseNames", () => {
-  it("keeps first-appearance order and drops repeats", () => {
-    const names = listExerciseNames(
-      [
-        { exercise_id: "a" },
-        { exercise_id: "b" },
-        { exercise_id: "a" },
-        { exercise_id: "zzz" },
-      ],
-      new Map([
-        ["a", "杠铃深蹲"],
-        ["b", "腿举"],
-      ]),
-    );
+  const dictionary = new Map([
+    ["a", "杠铃深蹲"],
+    ["b", "腿举"],
+  ]);
 
-    expect(names).toEqual(["杠铃深蹲", "腿举", "未知动作"]);
+  it("names the list's exercises in the list's order", () => {
+    expect(listExerciseNames(["b", "a"], dictionary)).toEqual([
+      "腿举",
+      "杠铃深蹲",
+    ]);
+  });
+
+  it("names none while any name is unknown, never 未知动作", () => {
+    expect(listExerciseNames(["a", "zzz"], dictionary)).toEqual([]);
+    expect(listExerciseNames(["a"], new Map())).toEqual([]);
+    expect(listExerciseNames(undefined, dictionary)).toEqual([]);
   });
 });
 

@@ -1594,10 +1594,9 @@ Rejected:
 - Sending the reason as well. The client has no use for it, and it would put
   the classifier's view of a health question on the wire.
 
-
 ## [D62] A week runs Monday to Sunday everywhere
 
-- **Date**: 2026-11-28
+- **Date**: 2026-11-29
 - **Status**: Accepted / implemented
 
 The coach (本周 / 上周), the 进展 page weekly buckets, the 记录 calendar and the

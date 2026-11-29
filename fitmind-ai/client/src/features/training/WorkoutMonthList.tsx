@@ -8,7 +8,6 @@ import { Skeleton } from "../../components/Skeleton";
 import { useTheme } from "../../theme/ThemeContext";
 import { TYPE } from "../../theme/tokens";
 import { getWorkoutTrainingType } from "./body-part";
-import { useWorkoutExerciseIds } from "./use-workout-exercise-ids";
 import {
   formatWorkoutRowDate,
   formatWorkoutRowSubtitle,
@@ -40,7 +39,6 @@ export interface WorkoutMonthListProps {
 export function WorkoutMonthList(props: WorkoutMonthListProps) {
   const { theme } = useTheme();
   const monthWorkouts = getWorkoutsInMonth(props.workouts, props.viewMonth);
-  const idsByWorkout = useWorkoutExerciseIds(props.token, monthWorkouts);
 
   if (props.listError && props.workouts.length === 0) {
     return <ErrorState onRetry={props.onRetry} />;
@@ -78,9 +76,7 @@ export function WorkoutMonthList(props: WorkoutMonthListProps) {
       {monthWorkouts.map((workout) => {
         const type = getWorkoutTrainingType(workout);
         const names = listExerciseNames(
-          (idsByWorkout.get(workout.id) ?? []).map((id) => ({
-            exercise_id: id,
-          })),
+          workout.exercise_ids,
           props.exerciseNames,
         );
 

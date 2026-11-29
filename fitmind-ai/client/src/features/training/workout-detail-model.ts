@@ -12,8 +12,11 @@ export interface WorkoutExerciseGroup {
 }
 
 /**
- * Groups a workout's sets by exercise, in the order each exercise first
- * appears, with sets sorted by their per-exercise index.
+ * Groups a workout's sets by exercise, earliest-logged exercise first; when
+ * several were logged at the same moment (a workout saved in one go), the one
+ * with more sets comes first, then by id. Same order as the list's
+ * `exercise_ids`, so a list row names the detail's first exercise. Sets are
+ * sorted by their per-exercise index.
  *
  * @param sets - Flat set list from the workout detail
  * @param exerciseNames - Display names by exercise id
@@ -32,17 +35,35 @@ export function groupWorkoutSets(
     ]);
   }
 
-  return [...grouped].map(([exerciseId, groupSets]) => ({
-    exerciseId,
-    exerciseName: exerciseNames.get(exerciseId) ?? "未知动作",
-    sets: [...groupSets].sort(
-      (left, right) => left.set_index - right.set_index,
-    ),
-    totalVolume: groupSets.reduce(
-      (sum, set) => sum + set.weight_kg * set.reps,
-      0,
-    ),
-  }));
+  return [...grouped]
+    .sort(([leftId, leftSets], [rightId, rightSets]) => {
+      const byFirstLogged = firstLoggedAt(leftSets) - firstLoggedAt(rightSets);
+
+      if (byFirstLogged !== 0) {
+        return byFirstLogged;
+      }
+
+      if (leftSets.length !== rightSets.length) {
+        return rightSets.length - leftSets.length;
+      }
+
+      return leftId < rightId ? -1 : leftId > rightId ? 1 : 0;
+    })
+    .map(([exerciseId, groupSets]) => ({
+      exerciseId,
+      exerciseName: exerciseNames.get(exerciseId) ?? "未知动作",
+      sets: [...groupSets].sort(
+        (left, right) => left.set_index - right.set_index,
+      ),
+      totalVolume: groupSets.reduce(
+        (sum, set) => sum + set.weight_kg * set.reps,
+        0,
+      ),
+    }));
+}
+
+function firstLoggedAt(sets: readonly WorkoutSetDto[]): number {
+  return Math.min(...sets.map((set) => Date.parse(set.created_at)));
 }
 
 /**
@@ -73,20 +94,9 @@ export function getWorkoutMinutes(
   return workout.duration_minutes;
 }
 
-/** 71 → "1小时11分钟", 45 → "45分钟", 120 → "2小时". */
-export function formatDurationZh(minutes: number): string {
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-
-  if (hours === 0) {
-    return `${rest}分钟`;
-  }
-
-  return rest === 0 ? `${hours}小时` : `${hours}小时${rest}分钟`;
-}
-
 /**
- * The one duration wording for 记录 rows, the workout detail and 今天's 最近训练:
+ * The one duration wording for 记录 rows, the workout detail, 今天's 最近训练
+ * and the finish summary:
  * rounded to whole minutes, an hour or more as 「1 小时 12 分」. A duration that
  * rounds to nothing (no end time, or start and end the same minute) has no
  * wording, so callers leave the duration out instead of printing 「0 分钟」.

@@ -15,7 +15,7 @@ import {
 import { isDraftSetValid, type DraftExercise } from "./training-session-draft";
 import { toWorkoutLocalDateKey } from "./workout-calendar-model";
 import {
-  formatDurationZh,
+  formatWorkoutDuration,
   formatKg,
   getWorkoutMinutes,
 } from "./workout-detail-model";
@@ -252,18 +252,20 @@ export function formatFinishVolume(volumeKg: number): string {
   return Math.round(volumeKg).toLocaleString();
 }
 
-/** 52 → 52 分钟; an hour or more reads as a whole (1小时11分钟). */
+/** 52 → 52 分钟; an hour or more reads as a whole (1 小时 11 分). */
 export function formatFinishDuration(minutes: number | null): {
   unit: string;
   value: string;
 } {
-  if (minutes === null) {
+  const wording = formatWorkoutDuration(minutes);
+
+  if (minutes === null || wording === null) {
     return { unit: "", value: "—" };
   }
 
   return minutes < 60
-    ? { unit: "分钟", value: `${minutes}` }
-    : { unit: "", value: formatDurationZh(minutes) };
+    ? { unit: "分钟", value: `${Math.round(minutes)}` }
+    : { unit: "", value: wording };
 }
 
 export function buildUntickedNote(untickedSets: number): string | null {

@@ -45,6 +45,8 @@ export interface WorkoutSummaryRow {
   sets_count: number;
   total_volume: number;
   muscle_groups: string[];
+  /** Distinct exercises, earliest-logged first; same-moment ties put the one with more sets first. */
+  exercise_ids: string[];
 }
 
 export interface WorkoutDetailRow {
@@ -189,7 +191,28 @@ export async function listWorkoutsByUser(
           COALESCE(
             ARRAY_AGG(DISTINCT mg.code) FILTER (WHERE mg.code IS NOT NULL),
             ARRAY[]::text[]
-          ) AS muscle_groups
+          ) AS muscle_groups,
+          COALESCE(
+            (
+              SELECT ARRAY_AGG(
+                workout_exercise.exercise_id::text
+                ORDER BY
+                  workout_exercise.first_logged_at ASC,
+                  workout_exercise.set_count DESC,
+                  workout_exercise.exercise_id ASC
+              )
+              FROM (
+                SELECT
+                  exercise_set.exercise_id,
+                  MIN(exercise_set.created_at) AS first_logged_at,
+                  COUNT(*) AS set_count
+                FROM sets exercise_set
+                WHERE exercise_set.workout_id = w.id
+                GROUP BY exercise_set.exercise_id
+              ) workout_exercise
+            ),
+            ARRAY[]::text[]
+          ) AS exercise_ids
         FROM workouts w
         LEFT JOIN sets s ON s.workout_id = w.id
         LEFT JOIN exercise_muscles em ON em.exercise_id = s.exercise_id

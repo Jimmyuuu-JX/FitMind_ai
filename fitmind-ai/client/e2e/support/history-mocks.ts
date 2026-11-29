@@ -151,7 +151,10 @@ function build(spec: Spec, index: number): HistoryWorkout {
       const isWarmup = Boolean(spec.rich) && exIndex === 0 && setIndex === 0;
 
       return {
-        created_at: performed.toISOString(),
+        // Logged one by one, in the spec's exercise order.
+        created_at: new Date(
+          performed.getTime() + (exIndex * 10 + setIndex) * 60_000,
+        ).toISOString(),
         exercise_id: exerciseId,
         id: `${id.slice(0, -4)}${String(exIndex * 10 + setIndex).padStart(4, "0")}`,
         is_warmup: isWarmup,
@@ -187,6 +190,8 @@ function build(spec: Spec, index: number): HistoryWorkout {
     summary: {
       duration_minutes: detail.duration_minutes,
       ended_at: detail.ended_at,
+      // Server order: earliest-logged exercise first.
+      exercise_ids: [...new Set(spec.exercises)],
       id,
       muscle_groups: MUSCLES[spec.kind],
       notes: detail.notes,

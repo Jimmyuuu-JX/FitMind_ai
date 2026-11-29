@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { jsonData } from "./support/core-ui-state-mocks";
 import {
   HISTORY_NOW,
   historyMonthVolume,
@@ -326,4 +327,55 @@ test("a failed delete keeps the detail open and says so", async ({ page }) => {
   await expect(detail).toBeVisible();
   await expect(listRow(page, "11月22日")).toBeVisible();
   expect(mocks.workouts.has(historyWorkout("nov22").detail.id)).toBe(true);
+});
+
+test("period days are marked only when 经期记录 shows them in history", async ({
+  page,
+}) => {
+  await installHistoryApp(page);
+
+  let showInHistory = true;
+  const requestedMonths: string[] = [];
+
+  await page.route("**/api/menstrual-records?**", (route) => {
+    requestedMonths.push(
+      new URL(route.request().url()).searchParams.get("month") ?? "",
+    );
+
+    return route.fulfill(
+      jsonData({
+        dates: showInHistory ? ["2026-11-05", "2026-11-20"] : [],
+        healthConsentOnFile: true,
+        showInHistory,
+        withdrawableHealthConsent: true,
+      }),
+    );
+  });
+  await openHistory(page);
+
+  const grid = page.getByTestId("workout-calendar-grid");
+
+  // A trained period day says so in its name; an untrained one in its text.
+  await expect(
+    grid.getByRole("button", { name: "11月20日，5 次训练，经期" }),
+  ).toBeVisible();
+  await expect(grid.getByText("经期", { exact: true })).toHaveCount(1);
+  await expect(page.getByTestId("workout-calendar-legend")).toContainText(
+    "经期",
+  );
+  expect(requestedMonths).toContain("2026-11");
+
+  showInHistory = false;
+  await gotoPreviousMonth(page, 1);
+  await page.getByRole("button", { name: "下个月" }).click();
+
+  await expect(
+    grid.getByRole("button", { name: "11月20日，5 次训练" }),
+  ).toBeVisible();
+  await expect(page.getByTestId("workout-calendar-grid")).not.toContainText(
+    "经期",
+  );
+  await expect(page.getByTestId("workout-calendar-legend")).not.toContainText(
+    "经期",
+  );
 });

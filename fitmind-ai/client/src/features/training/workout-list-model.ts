@@ -9,29 +9,20 @@ import {
 } from "./workout-detail-model";
 
 /**
- * Exercise names of one workout in the order each exercise first appears.
+ * Display names of a listed workout's exercises, in the list's order.
  *
- * @param sets - Sets from the workout detail
+ * @param exerciseIds - The workout's `exercise_ids` from the list
  * @param exerciseNames - Display names by exercise id
- * @returns One name per distinct exercise
+ * @returns One name per exercise, or none while any name is still unknown
+ *   (the dictionary has not loaded), so a row never reads 「未知动作」
  */
 export function listExerciseNames(
-  sets: ReadonlyArray<{ exercise_id: string }>,
+  exerciseIds: readonly string[] | undefined,
   exerciseNames: ReadonlyMap<string, string>,
 ): string[] {
-  const seen = new Set<string>();
-  const names: string[] = [];
+  const names = (exerciseIds ?? []).map((id) => exerciseNames.get(id));
 
-  for (const set of sets) {
-    if (seen.has(set.exercise_id)) {
-      continue;
-    }
-
-    seen.add(set.exercise_id);
-    names.push(exerciseNames.get(set.exercise_id) ?? "未知动作");
-  }
-
-  return names;
+  return names.every((name) => name !== undefined) ? names : [];
 }
 
 /**
@@ -60,11 +51,10 @@ export function formatExerciseSummary(names: readonly string[]): string | null {
 }
 
 /**
- * First line of a 记录 list row: training type, then the exercises once the
- * detail has told us which they are.
+ * First line of a 记录 list row: training type, then the exercises.
  *
  * @param workout - List summary
- * @param names - Exercise names, empty while the detail is not loaded
+ * @param names - Exercise names, empty while they are not known
  * @returns "腿 · 杠铃深蹲等 3 个动作", or just "腿" before the names arrive
  */
 export function formatWorkoutRowTitle(

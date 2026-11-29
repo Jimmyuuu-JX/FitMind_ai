@@ -408,7 +408,9 @@ When exceeded, both endpoints return:
         "duration_minutes": 75,
         "notes": "...",
         "sets_count": 12,
-        "muscle_groups": ["chest", "triceps"]  // 由后端聚合
+        "total_volume": 4200,
+        "muscle_groups": ["chest", "triceps"], // 由后端聚合
+        "exercise_ids": ["uuid", "uuid"]       // 去重；先记下的在前，同一时刻记下的组数多的在前
       }
     ],
     "next_cursor": null

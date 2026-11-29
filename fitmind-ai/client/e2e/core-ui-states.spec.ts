@@ -330,6 +330,7 @@ test("boundary layout: auth, long history, assistant answer/plan, and profile fi
             {
               duration_minutes: 60,
               ended_at: null,
+              exercise_ids: [LAYOUT_EXERCISE_ID],
               id: "layout-workout",
               muscle_groups: ["chest"],
               notes: LONG_TEXT,
@@ -343,8 +344,7 @@ test("boundary layout: auth, long history, assistant answer/plan, and profile fi
         }),
       ),
     );
-    // The list has no exercises, so the row's long name comes from the detail
-    // and the exercise library.
+    // The row's long name comes from the list's exercise_ids and the library.
     await page.route("**/api/exercises**", (route) =>
       route.fulfill(
         jsonData({
