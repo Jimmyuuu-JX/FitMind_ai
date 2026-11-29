@@ -4,7 +4,10 @@ import { getFeedbackSourceRoute, type AppTabKey } from "./app-navigation";
 import { AppShell } from "./components/AppShell";
 import { MOTION } from "./components/motion";
 import { PageHeader } from "./components/PageHeader";
-import { AssistantWorkspace } from "./features/assistant/AssistantWorkspace";
+import {
+  AssistantWorkspace,
+  type CoachAskRequest,
+} from "./features/assistant/AssistantWorkspace";
 import { AuthScreen } from "./features/auth/AuthScreen";
 import { ConsentCatchupScreen } from "./features/auth/ConsentCatchupScreen";
 import { clearPendingConsent } from "./features/auth/use-auth";
@@ -52,7 +55,7 @@ export function App() {
   const auth = useAuth();
   const exerciseSearch = useExerciseSearch();
   // The training tab's overview strip is labelled 近 30 天, so it keeps its own
-  // fixed range; the analysis tab owns a switchable one.
+  // fixed range; the 进展 tab asks for its own 12-week summary.
   const trainingRange = useMemo(() => createAnalysisRange("last30"), []);
   // The server refuses data while a consent is owed. These hooks load as soon
   // as they get a token and only reload when it changes, so they get the token
@@ -72,6 +75,8 @@ export function App() {
   const [selectedProgressExerciseName, setSelectedProgressExerciseName] =
     useState<string | null>(null);
   const [analysisRefreshSignal, setAnalysisRefreshSignal] = useState(0);
+  const [coachAskRequest, setCoachAskRequest] =
+    useState<CoachAskRequest | null>(null);
   // 今天 asks 记录 to open one workout's detail; the nonce lets the same
   // workout be opened again.
   const [historyOpenRequest, setHistoryOpenRequest] = useState<{
@@ -278,15 +283,33 @@ export function App() {
       <section style={tabSectionStyle(activeTab === "analysis")}>
         {pageHeader("进展")}
         <AnalysisView
+          exercisePickerProps={{
+            exercises: exerciseSearch.exercises,
+            isLoadingExercises: exerciseSearch.isLoadingExercises,
+            isLoadingMuscleGroups: exerciseSearch.isLoadingMuscleGroups,
+            muscleGroups: exerciseSearch.muscleGroups,
+            onSearch: exerciseSearch.searchExercises,
+            searchError: exerciseSearch.searchError,
+          }}
+          isAccountEmpty={
+            !workouts.isLoadingList &&
+            workouts.listError === null &&
+            workouts.workouts.length === 0
+          }
+          isActive={activeTab === "analysis"}
+          onAskCoach={askCoach}
           onExerciseSelect={handleExerciseSelect}
+          onStartTraining={() => setActiveTab("training")}
           refreshSignal={analysisRefreshSignal}
           selectedExerciseId={selectedProgressExerciseId}
+          selectedExerciseName={selectedProgressExerciseName}
           token={auth.token}
         />
       </section>
 
       <section style={tabSectionStyle(activeTab === "assistant")}>
         <AssistantWorkspace
+          askRequest={coachAskRequest}
           avatarText={avatarText}
           currentPlan={currentPlan}
           exercises={exerciseSearch.exercises}
@@ -364,6 +387,16 @@ export function App() {
   ): void {
     setSelectedProgressExerciseId(exerciseId);
     setSelectedProgressExerciseName(exerciseName);
+  }
+
+  /** 进展's 问教练: hand the question to the coach and switch there. */
+  function askCoach(question: string, exerciseId: string): void {
+    setCoachAskRequest((current) => ({
+      exerciseId,
+      id: (current?.id ?? 0) + 1,
+      question,
+    }));
+    setActiveTab("assistant");
   }
 }
 

@@ -175,7 +175,10 @@ test.describe("coach page before the first question", () => {
 
     // With an exercise picked on 进展, its question replaces the broad one.
     await page.getByRole("button", { name: "进展", exact: true }).click();
-    await page.getByRole("combobox", { name: "选择动作" }).selectOption(ROW);
+    await page
+      .getByRole("group", { name: "选择动作" })
+      .getByRole("button", { name: "杠铃划船", exact: true })
+      .click();
     await page.getByRole("button", { name: "教练", exact: true }).click();
     await expect(suggestions).toHaveText([
       "我最近练得怎么样",

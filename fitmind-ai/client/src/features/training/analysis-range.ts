@@ -1,28 +1,15 @@
 /**
- * Date-range helpers for the analysis tab.
+ * Date-range helpers for the training endpoints.
  *
- * The design's analysis tab is driven by one segmented control (近 7 天 /
- * 近 30 天 / 全部) shared by every card on the page, plus a fixed 4-week
- * bucket list for the weekly-volume chart. All ranges are inclusive
- * date-only strings in the device timezone, matching the training endpoints.
+ * All ranges are inclusive date-only strings in the device timezone, matching
+ * the training endpoints. Weeks run Monday to Sunday (docs/UI_SPEC.md 4.5.4).
  */
 
-export type AnalysisRangeKey = "last7" | "last30" | "all";
+export type AnalysisRangeKey = "last30" | "all";
 
 export interface AnalysisDateRange {
   end_date: string;
   start_date: string;
-}
-
-export interface AnalysisRangeOption {
-  key: AnalysisRangeKey;
-  label: string;
-}
-
-export interface WeeklyBucket {
-  /** Short axis label (design: W1 / W2 / W3 / 本周). */
-  label: string;
-  range: AnalysisDateRange;
 }
 
 /**
@@ -30,24 +17,17 @@ export interface WeeklyBucket {
  *
  * The endpoints require a concrete start date, so 全部 asks from a date that
  * predates any possible training log. The echoed range is therefore not
- * meaningful for display — the overview note says 累计数据 instead of
- * printing these dates.
+ * meaningful for display.
  */
 const ALL_TIME_START_DATE = "2000-01-01";
 
 /** Monday, per the project's week-start decision: every week runs Monday to Sunday. */
 const WEEK_START_DAY = 1;
 
-export const ANALYSIS_RANGE_OPTIONS: AnalysisRangeOption[] = [
-  { key: "last7", label: "近 7 天" },
-  { key: "last30", label: "近 30 天" },
-  { key: "all", label: "全部" },
-];
-
 /**
- * Builds the inclusive date range for one analysis range key.
+ * Builds the inclusive date range for one range key.
  *
- * @param key - Selected range key
+ * @param key - 近 30 天 or 全部
  * @param today - Reference day, defaults to now (injectable for tests)
  * @returns Inclusive date-only range
  */
@@ -64,47 +44,32 @@ export function createAnalysisRange(
     };
   }
 
-  const startDate = addDays(endDate, key === "last7" ? -6 : -29);
-
   return {
     end_date: formatDateOnly(endDate),
-    start_date: formatDateOnly(startDate),
+    start_date: formatDateOnly(addDays(endDate, -29)),
   };
 }
 
 /**
- * Builds the trailing week buckets for the weekly-volume chart.
+ * The 进展 page's 近 N 周: from the Monday N - 1 weeks before this week's
+ * Monday, through today. The current week is the last, still-running one.
  *
- * Weeks start on Monday. The newest bucket is the current, still-running week
- * and ends today; older buckets are complete Monday-to-Sunday weeks.
- *
- * @param weekCount - Number of buckets, oldest first
+ * @param weekCount - Number of weeks, this week included
  * @param today - Reference day, defaults to now (injectable for tests)
- * @returns Buckets ordered oldest to newest
+ * @returns Inclusive date-only range
  */
-export function createWeeklyBuckets(
+export function createTrailingWeeksRange(
   weekCount: number,
   today: Date = new Date(),
-): WeeklyBucket[] {
+): AnalysisDateRange {
   const endDate = startOfDay(today);
-  const currentWeekStart = startOfWeek(endDate);
-  const buckets: WeeklyBucket[] = [];
 
-  for (let offset = weekCount - 1; offset >= 0; offset -= 1) {
-    const weekStart = addDays(currentWeekStart, -7 * offset);
-    const isCurrentWeek = offset === 0;
-    const weekEnd = isCurrentWeek ? endDate : addDays(weekStart, 6);
-
-    buckets.push({
-      label: isCurrentWeek ? "本周" : `W${weekCount - offset}`,
-      range: {
-        end_date: formatDateOnly(weekEnd),
-        start_date: formatDateOnly(weekStart),
-      },
-    });
-  }
-
-  return buckets;
+  return {
+    end_date: formatDateOnly(endDate),
+    start_date: formatDateOnly(
+      addDays(startOfWeek(endDate), -7 * (weekCount - 1)),
+    ),
+  };
 }
 
 /**
@@ -138,7 +103,7 @@ export function formatDisplayDate(value: string): string {
 }
 
 /**
- * Formats a timestamp as the chart's compact axis label (design: 06/28).
+ * Formats a timestamp as a compact chart label (06/28).
  *
  * @param value - ISO timestamp or date-only string
  * @returns MM/DD, or the input when unparseable
@@ -161,14 +126,7 @@ function parseDateOnly(value: string): Date | null {
     return null;
   }
 
-  const [yearValue, monthValue, dayValue] = value.split("-");
-  const year = Number(yearValue);
-  const month = Number(monthValue);
-  const day = Number(dayValue);
-
-  if (Number.isNaN(year) || Number.isNaN(month) || Number.isNaN(day)) {
-    return null;
-  }
+  const [year = 0, month = 1, day = 1] = value.split("-").map(Number);
 
   return new Date(year, month - 1, day);
 }
@@ -179,8 +137,8 @@ function startOfDay(date: Date): Date {
 
 /**
  * The first day (Monday, local midnight) of the week a date falls in. The one
- * place that decides where a week starts: the analysis buckets, the 今天 week
- * card and the finish summary all call it.
+ * place that decides where a week starts: the 进展 ranges, the 今天 week card
+ * and the finish summary all call it.
  *
  * @param date - Any local date
  * @returns Monday of that date's Monday-to-Sunday week, at local midnight
@@ -188,7 +146,7 @@ function startOfDay(date: Date): Date {
 export function startOfWeek(date: Date): Date {
   const dayOffset = (date.getDay() - WEEK_START_DAY + 7) % 7;
 
-  return addDays(date, -dayOffset);
+  return addDays(startOfDay(date), -dayOffset);
 }
 
 function addDays(date: Date, days: number): Date {

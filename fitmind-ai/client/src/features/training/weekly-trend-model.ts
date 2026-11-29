@@ -1,144 +1,85 @@
-import type { AnalysisDateRange } from "./analysis-range";
-import type { MuscleLoadGroup } from "./muscle-load-api";
+import type { WeeklyVolumeWeek } from "./weekly-volume-api";
 
-import {
-  BODY_PARTS,
-  getBodyPartForMuscleName,
-  type BodyPart,
-} from "./body-part";
+import { formatAxisDate } from "./exercise-progress-model";
 
-export type BodyPartValues = Record<BodyPart, number>;
+/**
+ * 进展 → 每周训练 (docs/UI_SPEC.md 4.5.3): weekly-volume buckets as chart
+ * points and the conclusion line. The mean and the comparison use completed
+ * weeks only; the running week is only highlighted (4.5.4).
+ */
 
 export interface WeeklyTrendPoint {
   isCurrentWeek: boolean;
-  /** Axis label: 本周 for the running week, MM/DD of the week start otherwise. */
-  label: string;
-  range: AnalysisDateRange;
+  startDate: string;
+  endDate: string;
   setCount: number;
   totalVolume: number;
   workoutCount: number;
-  /** Weighted volume per body part, from the muscle-load contribution weights. */
-  partVolumes: BodyPartValues;
 }
 
-export interface BodyPartShare {
-  part: BodyPart;
-  weightedVolume: number;
-  /** Share of all mapped weighted volume, 0-1. */
-  ratio: number;
-  /** The fine-grained groups that make up this part, largest first. */
-  groups: MuscleLoadGroup[];
-}
-
-export function emptyBodyPartValues(): BodyPartValues {
-  return Object.fromEntries(BODY_PARTS.map((part) => [part, 0])) as Record<
-    BodyPart,
-    number
-  >;
-}
+/** Every nth week (counting back from 本周) gets an axis date. */
+export const AXIS_LABEL_EVERY = 3;
 
 /**
- * Sums muscle-load groups into body parts.
+ * Turns weekly-volume buckets into chart points; the bucket holding today is
+ * the running week.
  *
- * Weighted volume is additive across groups (each set is split by the
- * exercise's contribution weights), so summing it per part neither double
- * counts a set that hits two back muscles nor drops secondary work. Set counts
- * are not additive that way, which is why the part charts use volume.
- *
- * @param groups - Muscle-load groups for one range
- * @returns Weighted volume per part; unmapped groups are ignored
+ * @param weeks - Buckets oldest first
+ * @param todayKey - Today, YYYY-MM-DD
+ * @returns Points oldest first
  */
-export function sumPartVolumes(groups: MuscleLoadGroup[]): BodyPartValues {
-  const values = emptyBodyPartValues();
-
-  for (const group of groups) {
-    const part = getBodyPartForMuscleName(group.muscle_group_name);
-
-    if (part) {
-      values[part] += group.weighted_volume;
-    }
-  }
-
-  return values;
-}
-
-/**
- * Groups one range's muscle load into body-part shares, largest first.
- *
- * @param groups - Muscle-load groups for one range
- * @returns Parts with any volume, each carrying its child groups
- */
-export function buildBodyPartShares(
-  groups: MuscleLoadGroup[],
-): BodyPartShare[] {
-  const byPart = new Map<BodyPart, MuscleLoadGroup[]>();
-
-  for (const group of groups) {
-    const part = getBodyPartForMuscleName(group.muscle_group_name);
-
-    if (part) {
-      byPart.set(part, [...(byPart.get(part) ?? []), group]);
-    }
-  }
-
-  const shares = [...byPart].map(([part, partGroups]) => ({
-    groups: [...partGroups].sort(
-      (left, right) => right.weighted_volume - left.weighted_volume,
-    ),
-    part,
-    ratio: 0,
-    weightedVolume: partGroups.reduce(
-      (total, group) => total + group.weighted_volume,
-      0,
-    ),
+export function toWeeklyPoints(
+  weeks: readonly WeeklyVolumeWeek[],
+  todayKey: string,
+): WeeklyTrendPoint[] {
+  return weeks.map((week) => ({
+    endDate: week.end_date,
+    isCurrentWeek: week.start_date <= todayKey && todayKey <= week.end_date,
+    setCount: week.set_count,
+    startDate: week.start_date,
+    totalVolume: week.total_volume,
+    workoutCount: week.workout_count,
   }));
-  const total = shares.reduce((sum, share) => sum + share.weightedVolume, 0);
-
-  return shares
-    .filter((share) => share.weightedVolume > 0)
-    .map((share) => ({
-      ...share,
-      ratio: total > 0 ? share.weightedVolume / total : 0,
-    }))
-    .sort((left, right) => right.weightedVolume - left.weightedVolume);
 }
 
 export interface WeekOverWeek {
-  current: number;
-  previous: number;
-  /** Relative change, or null when the previous week was zero. */
+  current: WeeklyTrendPoint;
+  previous: WeeklyTrendPoint;
+  /** Relative change, or null when the previous week had no volume. */
   ratio: number | null;
 }
 
 /**
  * Compares the two most recent *completed* weeks.
  *
- * The running week is partial until Saturday, so comparing it with a full
+ * The running week is partial until Sunday, so comparing it with a full
  * week reports a drop every Monday. Skipping it keeps the number honest.
  *
- * @param points - Weekly points, oldest first, last one may be the running week
+ * @param points - Weekly points, oldest first, the last may be the running week
  * @param pick - Metric to compare
  * @returns Comparison, or null when fewer than two completed weeks exist
  */
 export function compareCompletedWeeks(
-  points: WeeklyTrendPoint[],
+  points: readonly WeeklyTrendPoint[],
   pick: (point: WeeklyTrendPoint) => number,
 ): WeekOverWeek | null {
   const completed = points.filter((point) => !point.isCurrentWeek);
-  const last = completed[completed.length - 1];
-  const beforeLast = completed[completed.length - 2];
+  const current = completed.at(-1);
+  const previous = completed.at(-2);
 
-  if (!last || !beforeLast) {
+  if (!current || !previous) {
     return null;
   }
 
-  const current = pick(last);
-  const previous = pick(beforeLast);
+  const previousValue = pick(previous);
 
   return {
     current,
     previous,
-    ratio: previous > 0 ? (current - previous) / previous : null,
+    ratio:
+      previousValue > 0
+        ? (pick(current) - previousValue) / previousValue
+        : null,
   };
 }
 
@@ -150,7 +91,7 @@ export function compareCompletedWeeks(
  * @returns Mean, or 0 when there is no completed week
  */
 export function averageCompletedWeeks(
-  points: WeeklyTrendPoint[],
+  points: readonly WeeklyTrendPoint[],
   pick: (point: WeeklyTrendPoint) => number,
 ): number {
   const completed = points.filter((point) => !point.isCurrentWeek);
@@ -165,27 +106,81 @@ export function averageCompletedWeeks(
   );
 }
 
-/** Signed percent for a week-over-week ratio, e.g. "+12%" / "-8%" / "持平". */
-export function formatChangeRatio(ratio: number | null): string {
-  if (ratio === null) {
-    return "—";
+/** 12400 → "12.4 吨"; under a tonne stays in kg: 820 → "820 kg". */
+export function formatTonnage(kilograms: number): string {
+  if (kilograms >= 1000) {
+    return `${(kilograms / 1000).toFixed(1)} 吨`;
   }
 
-  const percent = Math.round(ratio * 100);
-
-  if (percent === 0) {
-    return "持平";
-  }
-
-  return `${percent > 0 ? "+" : ""}${percent}%`;
+  return `${Math.round(kilograms)} kg`;
 }
 
-/** Kilograms as a compact axis/headline value: 950 → "950", 16945 → "16.9k". */
-export function formatCompactKg(kilograms: number): string {
-  if (kilograms >= 1000) {
-    const thousands = kilograms / 1000;
-    return `${thousands >= 100 ? Math.round(thousands) : thousands.toFixed(1)}k`;
+/**
+ * The 每周训练 card's title: the weekly mean, then last week against the one
+ * before. Variants: 「和前一周差不多」 at 0%, 「上周没练」, 「前一周没练」, and
+ * 「近 12 周还没有训练」 when no bucket has a workout.
+ *
+ * @param points - Weekly points, oldest first
+ * @returns Title sentence
+ */
+export function buildWeeklyConclusion(
+  points: readonly WeeklyTrendPoint[],
+): string {
+  if (points.every((point) => point.workoutCount === 0)) {
+    return `近 ${points.length} 周还没有训练`;
   }
 
-  return `${Math.round(kilograms)}`;
+  const mean = `周均 ${formatTonnage(averageCompletedWeeks(points, (point) => point.totalVolume))}`;
+  const change = compareCompletedWeeks(points, (point) => point.totalVolume);
+
+  if (!change) {
+    return mean;
+  }
+
+  if (change.current.workoutCount === 0) {
+    return `${mean}，上周没练`;
+  }
+
+  if (change.previous.workoutCount === 0) {
+    return `${mean}，前一周没练`;
+  }
+
+  if (change.ratio === null) {
+    return mean;
+  }
+
+  const percent = Math.round(change.ratio * 100);
+
+  if (percent === 0) {
+    return `${mean}，和前一周差不多`;
+  }
+
+  return `${mean}，上周比前一周${percent > 0 ? "多" : "少"} ${Math.abs(percent)}%`;
+}
+
+/**
+ * Axis label under one bar: 本周 for the running week, the week's Monday
+ * (11/24) every {@link AXIS_LABEL_EVERY} weeks back from it, blank otherwise.
+ *
+ * @param points - Weekly points, oldest first
+ * @param index - Bar index
+ * @returns Label, or undefined for a blank slot
+ */
+export function weeklyAxisLabel(
+  points: readonly WeeklyTrendPoint[],
+  index: number,
+): string | undefined {
+  const point = points[index];
+
+  if (!point) {
+    return undefined;
+  }
+
+  if (point.isCurrentWeek) {
+    return "本周";
+  }
+
+  return (points.length - 1 - index) % AXIS_LABEL_EVERY === 0
+    ? formatAxisDate(point.startDate)
+    : undefined;
 }

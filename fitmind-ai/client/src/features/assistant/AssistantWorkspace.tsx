@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { ActionSheet } from "../../components/ActionSheet";
 import { Button } from "../../components/Button";
@@ -49,6 +49,11 @@ import {
 import { WeeklyPlanSetup } from "./WeeklyPlanSetup";
 
 export interface AssistantWorkspaceProps {
+  /**
+   * A question asked from another page (进展's 问教练). Sent once per `id`;
+   * while an answer is on its way it is put into the input instead.
+   */
+  askRequest?: CoachAskRequest | null | undefined;
   /** First character of the nickname, for the page header avatar. */
   avatarText: string;
   currentPlan: UseCurrentPlanResult;
@@ -62,6 +67,13 @@ export interface AssistantWorkspaceProps {
   token: string | null;
   /** Authenticated user id; keys the remembered coach session. */
   userId?: string | null | undefined;
+}
+
+/** A question another page hands to the coach; `id` makes each ask distinct. */
+export interface CoachAskRequest {
+  exerciseId: string;
+  id: number;
+  question: string;
 }
 
 interface PlanSetupState {
@@ -129,6 +141,7 @@ export function AssistantWorkspace(props: AssistantWorkspaceProps) {
     extras: {
       exerciseId?: string | undefined;
       planPreferences?: AssistantPlanPreferencesWire | undefined;
+      subjectExerciseId?: string | undefined;
     } = {},
   ): void {
     void chat.sendMessage(
@@ -138,9 +151,33 @@ export function AssistantWorkspace(props: AssistantWorkspaceProps) {
         planPreferences: extras.planPreferences,
         selectedExerciseId: extras.exerciseId,
         sessionId: chat.sessionId,
+        subjectExerciseId: extras.subjectExerciseId,
       }),
     );
   }
+
+  // 进展's 问教练: each request id is handled exactly once.
+  const consumedAskIdRef = useRef<number | null>(null);
+  const consumeAskRequest = useEffectEvent((request: CoachAskRequest) => {
+    if (consumedAskIdRef.current === request.id) {
+      return;
+    }
+
+    consumedAskIdRef.current = request.id;
+
+    if (isBusy || !props.token) {
+      setDraft(request.question);
+      return;
+    }
+
+    send(request.question, "auto", { subjectExerciseId: request.exerciseId });
+  });
+  const askRequest = props.askRequest ?? null;
+  useEffect(() => {
+    if (askRequest) {
+      consumeAskRequest(askRequest);
+    }
+  }, [askRequest]);
 
   /**
    * 「帮我排一下下周计划」: with a training profile the plan is asked for

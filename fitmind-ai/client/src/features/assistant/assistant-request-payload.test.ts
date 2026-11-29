@@ -33,6 +33,30 @@ describe("buildAssistantRequestPayload", () => {
     expect(payload.exercise_id).toBe(STALE_EXERCISE);
   });
 
+  it("sends the exercise a 进展 question is about even in auto mode", () => {
+    const payload = buildAssistantRequestPayload({
+      message: "杠铃卧推 5 周停在 77.5 kg，怎么突破？",
+      mode: "auto",
+      selectedExerciseId: STALE_EXERCISE,
+      subjectExerciseId: CHOSEN_EXERCISE,
+    });
+
+    expect(payload).toMatchObject({
+      exercise_id: CHOSEN_EXERCISE,
+      mode: "auto",
+    });
+  });
+
+  it("still drops the selected exercise in auto mode without a subject", () => {
+    const payload = buildAssistantRequestPayload({
+      message: "我最近练得怎么样",
+      mode: "auto",
+      selectedExerciseId: STALE_EXERCISE,
+    });
+
+    expect(payload.exercise_id).toBeUndefined();
+  });
+
   it("lets a clarification choice outrank the selected exercise (ER-1D)", () => {
     const payload = buildAssistantRequestPayload({
       choice: {

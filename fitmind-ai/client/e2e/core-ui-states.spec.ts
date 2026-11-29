@@ -5,6 +5,7 @@ import {
   installEmptyAuthenticatedApp,
   jsonData,
 } from "./support/core-ui-state-mocks";
+import { installProgressApp } from "./support/progress-mocks";
 
 const LONG_TEXT = "边界动作名称".repeat(14);
 const LONG_ANSWER = "边界回答内容".repeat(14);
@@ -142,31 +143,62 @@ test("training history: slow/error/empty are exclusive and 再试一次 recovers
   expect(calls).toBe(2);
 });
 
-test("analysis: zero states are truthful; range keyboard action retries failed cards", async ({
+test("analysis: each card fails on its own, keyboard 再试一次 retries only that card, zero states are truthful", async ({
   page,
 }) => {
-  await installEmptyAuthenticatedApp(page);
+  const mocks = await installProgressApp(page, {
+    balance: { "4w": "none" },
+    weekly: "empty",
+  });
   let failing = true;
-  await page.route("**/api/training/summary?**", (route) =>
-    failing
-      ? route.fulfill(jsonData("Summary offline", 503))
-      : route.fulfill(jsonData(emptySummaryFor(route.request().url()))),
-  );
-  await page.route("**/api/training/muscle-load?**", (route) =>
-    failing
-      ? route.fulfill(jsonData("Muscle load offline", 500))
-      : route.fulfill(jsonData(emptyMuscleFor(route.request().url()))),
-  );
+  // Registered after the 进展 mocks, so these answer first while failing.
+  for (const path of ["summary", "muscle-load", "weekly-volume"]) {
+    await page.route(`**/api/training/${path}?**`, (route) =>
+      failing
+        ? route.fulfill(jsonData(`${path} offline`, 503))
+        : route.fallback(),
+    );
+  }
+  const count = (path: string) =>
+    mocks.trainingPaths.filter((item) => item === `/api/training/${path}`)
+      .length;
 
   await page.goto("/");
   await page.getByRole("button", { name: "进展", exact: true }).click();
-  await expect(page.getByText("分析数据加载失败")).toBeVisible();
-  await expect(page.getByText("暂无分析数据")).toHaveCount(0);
+  const [progress, balance, weekly] = ["动作进展", "均衡", "每周训练"].map(
+    (name) => page.getByRole("region", { name }),
+  ) as [Locator, Locator, Locator];
+  for (const card of [progress, balance, weekly]) {
+    await expect(card.getByText(/没加载出来/)).toBeVisible();
+    await expect(card.getByRole("button", { name: "再试一次" })).toBeVisible();
+    await expect(card.getByRole("heading")).toHaveCount(0);
+  }
+
   failing = false;
-  await tabTo(page, page.getByRole("tab", { name: "近 7 天" }));
+  const before = {
+    load: count("muscle-load"),
+    summary: count("summary"),
+    weekly: count("weekly-volume"),
+  };
+  await tabTo(page, balance.getByRole("button", { name: "再试一次" }));
   await page.keyboard.press("Enter");
-  await expect(page.getByText("暂无分析数据")).toBeVisible();
-  await expect(page.getByText("暂无肌群负荷数据")).toBeVisible();
+  await expect(balance.getByRole("heading")).toHaveText("这 4 周还没有训练");
+  await expect(balance.getByText(/没加载出来/)).toHaveCount(0);
+  // Only 均衡 asked again; the other two still show their failure.
+  expect(count("muscle-load")).toBe(before.load + 1);
+  expect(count("weekly-volume")).toBe(before.weekly);
+  expect(count("summary")).toBe(before.summary);
+  await expect(weekly.getByText(/没加载出来/)).toBeVisible();
+  await expect(progress.getByText(/没加载出来/)).toBeVisible();
+
+  await tabTo(page, weekly.getByRole("button", { name: "再试一次" }));
+  await page.keyboard.press("Enter");
+  await expect(weekly.getByRole("heading")).toHaveText("近 12 周还没有训练");
+  await expect(weekly.locator("[data-bar-key]")).toHaveCount(0);
+
+  await tabTo(page, progress.getByRole("button", { name: "再试一次" }));
+  await page.keyboard.press("Enter");
+  await expect(progress.getByRole("heading")).toHaveText("5 周停在 77.5 kg");
 });
 
 test("assistant: delayed plan error has keyboard Retry and long plan stays narrow", async ({
@@ -534,41 +566,6 @@ async function horizontalOverflow(page: Page): Promise<boolean> {
       document.documentElement.scrollWidth >
       document.documentElement.clientWidth,
   );
-}
-
-function rangeFrom(url: string) {
-  const query = new URL(url).searchParams;
-  return {
-    start_date: query.get("start_date"),
-    end_date: query.get("end_date"),
-  };
-}
-
-function emptySummaryFor(url: string) {
-  return {
-    range: rangeFrom(url),
-    totals: { workout_count: 0, set_count: 0, total_reps: 0, total_volume: 0 },
-    by_exercise: [],
-    evidence: { workout_ids: [], calculation_rules: [] },
-  };
-}
-
-function emptyMuscleFor(url: string) {
-  return {
-    range: rangeFrom(url),
-    totals: {
-      workout_count: 0,
-      set_count: 0,
-      total_reps: 0,
-      total_raw_volume: 0,
-      total_weighted_volume: 0,
-      muscle_group_count: 0,
-    },
-    by_muscle_group: [],
-    top_muscle_groups: [],
-    low_volume_muscle_groups: [],
-    evidence: { workout_ids: [], set_ids: [], calculation_rules: [] },
-  };
 }
 
 function longPlan() {

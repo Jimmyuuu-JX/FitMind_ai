@@ -36,10 +36,11 @@ type Theme = ReturnType<typeof useTheme>["theme"];
 export interface ExerciseLibraryScreenProps extends ExercisePickerProps {
   isOpen: boolean;
   /**
-   * `add` / `replace` pick an exercise on tap; `browse` only opens its
-   * detail. The 讲解 tag opens the detail in every mode.
+   * `add` / `replace` / `progress` pick an exercise on tap; `browse` only
+   * opens its detail. The 讲解 tag opens the detail in every mode.
+   * `progress` is 进展's 更多: the pick shows that exercise's progress.
    */
-  mode?: "add" | "replace" | "browse" | undefined;
+  mode?: "add" | "replace" | "browse" | "progress" | undefined;
   onClose: () => void;
   onSelectExercise?: ((exercise: DictionaryExercise) => void) | undefined;
   /** Rail item selected when the library opens. Defaults to 胸. */
@@ -51,7 +52,15 @@ export interface ExerciseLibraryScreenProps extends ExercisePickerProps {
 const TITLES = {
   add: "添加动作",
   browse: "动作库",
+  progress: "动作库",
   replace: "替换动作",
+} as const;
+
+const ACTION_LABELS = {
+  add: "加入本次训练",
+  browse: "加入本次训练",
+  progress: "看进展",
+  replace: "替换为这个动作",
 } as const;
 
 /**
@@ -520,7 +529,7 @@ export function ExerciseLibraryScreen(props: ExerciseLibraryScreenProps) {
       </div>
 
       <ExerciseDetailSheet
-        actionLabel={mode === "replace" ? "替换为这个动作" : "加入本次训练"}
+        actionLabel={ACTION_LABELS[mode]}
         exercise={detailExercise}
         onClose={() => setDetailExercise(null)}
         onSelectExercise={canPick ? pick : undefined}

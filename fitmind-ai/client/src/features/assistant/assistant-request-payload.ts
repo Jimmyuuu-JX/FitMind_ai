@@ -16,6 +16,11 @@ export interface BuildAssistantRequestInput {
   message: string;
   mode: AssistantMode;
   selectedExerciseId?: string | null | undefined;
+  /**
+   * The exercise a question is explicitly about (进展's 问教练). Unlike
+   * `selectedExerciseId` it is sent whatever the mode.
+   */
+  subjectExerciseId?: string | undefined;
   sessionId?: string | null | undefined;
   planPreferences?: AssistantPlanPreferencesWire | undefined;
   /** IANA zone; defaults to the device's. Injectable for tests. */
@@ -62,9 +67,11 @@ export function buildAssistantRequestPayload(
   const exerciseId =
     choice?.kind === "exercise"
       ? choice.option.exerciseId
-      : EXERCISE_MODES.includes(input.mode) || input.mode === "weekly_report"
-        ? (input.selectedExerciseId ?? undefined)
-        : undefined;
+      : input.subjectExerciseId !== undefined
+        ? input.subjectExerciseId
+        : EXERCISE_MODES.includes(input.mode) || input.mode === "weekly_report"
+          ? (input.selectedExerciseId ?? undefined)
+          : undefined;
 
   return {
     message: input.message,

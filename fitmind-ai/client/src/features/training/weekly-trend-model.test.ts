@@ -1,121 +1,158 @@
 import { describe, expect, it } from "vitest";
 
-import type { MuscleLoadGroup } from "./muscle-load-api";
-
+import type { WeeklyVolumeWeek } from "./weekly-volume-api";
 import {
   averageCompletedWeeks,
-  buildBodyPartShares,
+  buildWeeklyConclusion,
   compareCompletedWeeks,
-  emptyBodyPartValues,
-  formatChangeRatio,
-  formatCompactKg,
-  sumPartVolumes,
-  type WeeklyTrendPoint,
+  formatTonnage,
+  toWeeklyPoints,
+  weeklyAxisLabel,
 } from "./weekly-trend-model";
 
-describe("sumPartVolumes", () => {
-  it("adds child groups into their part and ignores unmapped ones", () => {
-    const values = sumPartVolumes([
-      group("背阔肌", 1000),
-      group("上背", 600),
-      group("肱二头肌", 200),
-      group("前臂", 50),
-    ]);
+/** Today is Wednesday 2026-11-25; 12 weeks from Monday 2026-09-07. */
+const TODAY = "2026-11-25";
 
-    expect(values.背).toBe(1600);
-    expect(values.二头).toBe(200);
-    expect(Object.values(values).reduce((a, b) => a + b, 0)).toBe(1800);
+/** Volumes oldest first; the 12th is this week, cut at today. */
+function weeks(volumes: number[], counts?: number[]): WeeklyVolumeWeek[] {
+  return volumes.map((volume, index) => {
+    const start = new Date(2026, 8, 7 + index * 7);
+    const end = new Date(2026, 8, 7 + index * 7 + 6);
+    const key = (date: Date) =>
+      `${date.getFullYear()}-${`${date.getMonth() + 1}`.padStart(2, "0")}-${`${date.getDate()}`.padStart(2, "0")}`;
+
+    return {
+      end_date: index === volumes.length - 1 ? TODAY : key(end),
+      set_count: volume > 0 ? 10 : 0,
+      start_date: key(start),
+      total_volume: volume,
+      workout_count: counts?.[index] ?? (volume > 0 ? 2 : 0),
+    };
   });
-});
+}
 
-describe("buildBodyPartShares", () => {
-  it("orders parts by volume with shares of the mapped total", () => {
-    const shares = buildBodyPartShares([
-      group("胸", 300),
-      group("背阔肌", 500),
-      group("上背", 200),
-      group("核心", 0),
-    ]);
+function points(volumes: number[], counts?: number[]) {
+  return toWeeklyPoints(weeks(volumes, counts), TODAY);
+}
 
-    expect(shares.map((share) => share.part)).toEqual(["背", "胸"]);
-    expect(shares[0]?.ratio).toBeCloseTo(0.7);
-    expect(shares[0]?.groups.map((g) => g.muscle_group_name)).toEqual([
-      "背阔肌",
-      "上背",
+const ELEVEN = [12000, 13000, 11000, 12500, 12000, 13500, 12400, 11800, 12600];
+
+describe("toWeeklyPoints", () => {
+  it("marks the bucket holding today as the running week", () => {
+    const result = points([...ELEVEN, 10000, 11000, 500]);
+
+    expect(result).toHaveLength(12);
+    expect(result.map((point) => point.isCurrentWeek)).toEqual([
+      ...Array<boolean>(11).fill(false),
+      true,
     ]);
+    expect(result[11]).toMatchObject({
+      endDate: "2026-11-25",
+      startDate: "2026-11-23",
+    });
   });
 });
 
 describe("completed-week metrics", () => {
-  const points = [
-    point({ totalVolume: 1000 }),
-    point({ totalVolume: 3000 }),
-    point({ totalVolume: 4500 }),
-    point({ isCurrentWeek: true, totalVolume: 100 }),
-  ];
+  it("averages and compares completed weeks, never the running one", () => {
+    const result = points([...ELEVEN, 10000, 11000, 99999]);
 
-  it("compares the last two completed weeks, not the running one", () => {
-    expect(compareCompletedWeeks(points, (p) => p.totalVolume)).toEqual({
-      current: 4500,
-      previous: 3000,
-      ratio: 0.5,
-    });
+    expect(averageCompletedWeeks(result, (p) => p.totalVolume)).toBeCloseTo(
+      (ELEVEN.reduce((a, b) => a + b, 0) + 21000) / 11,
+    );
+    const change = compareCompletedWeeks(result, (p) => p.totalVolume);
+    expect(change?.current.totalVolume).toBe(11000);
+    expect(change?.previous.totalVolume).toBe(10000);
+    expect(change?.ratio).toBeCloseTo(0.1);
   });
+});
 
-  it("averages completed weeks only", () => {
-    expect(averageCompletedWeeks(points, (p) => p.totalVolume)).toBeCloseTo(
-      2833.33,
-      1,
+describe("buildWeeklyConclusion", () => {
+  it("gives the weekly mean and last week against the week before", () => {
+    // Mean of 11 completed weeks is 12400; 10800 → 11664 is +8%.
+    const volumes = [
+      12000, 13000, 12600, 12500, 12800, 13100, 12400, 12300, 12136, 10800,
+      11664,
+    ];
+    const mean = volumes.reduce((a, b) => a + b, 0) / 11;
+
+    expect(formatTonnage(mean)).toBe("12.3 吨");
+    expect(buildWeeklyConclusion(points([...volumes, 3000]))).toBe(
+      "周均 12.3 吨，上周比前一周多 8%",
     );
   });
 
-  it("has no ratio against an empty week", () => {
+  it("says less when last week dropped", () => {
+    expect(buildWeeklyConclusion(points([...ELEVEN, 10000, 9000, 0]))).toMatch(
+      /，上周比前一周少 10%$/,
+    );
+  });
+
+  it("calls an unchanged week 和前一周差不多", () => {
+    expect(buildWeeklyConclusion(points([...ELEVEN, 10000, 10040, 0]))).toMatch(
+      /，和前一周差不多$/,
+    );
+  });
+
+  it("says last week was skipped", () => {
+    expect(buildWeeklyConclusion(points([...ELEVEN, 10000, 0, 500]))).toMatch(
+      /^周均 [\d.]+ 吨，上周没练$/,
+    );
+  });
+
+  it("says the week before last was skipped", () => {
+    expect(buildWeeklyConclusion(points([...ELEVEN, 0, 10000, 500]))).toMatch(
+      /^周均 [\d.]+ 吨，前一周没练$/,
+    );
+  });
+
+  it("writes kg under a tonne", () => {
     expect(
-      compareCompletedWeeks(
-        [point({ totalVolume: 0 }), point({ totalVolume: 10 })],
-        (p) => p.totalVolume,
-      )?.ratio,
-    ).toBeNull();
+      buildWeeklyConclusion(points([0, 0, 0, 0, 0, 0, 0, 0, 0, 4400, 4400, 0])),
+    ).toBe("周均 800 kg，和前一周差不多");
+  });
+
+  it("says there was no training in 12 weeks", () => {
+    expect(buildWeeklyConclusion(points(Array<number>(12).fill(0)))).toBe(
+      "近 12 周还没有训练",
+    );
+  });
+
+  it("counts a session without weights as training, not a skipped week", () => {
+    const counts = [...Array<number>(10).fill(0), 1, 0];
+
+    expect(
+      buildWeeklyConclusion(points(Array<number>(12).fill(0), counts)),
+    ).toBe("周均 0 kg，前一周没练");
+  });
+
+  it("does not let this week's partial volume into the mean", () => {
+    const quiet = buildWeeklyConclusion(points([...ELEVEN, 10000, 10000, 0]));
+    const busy = buildWeeklyConclusion(
+      points([...ELEVEN, 10000, 10000, 90000]),
+    );
+
+    expect(busy).toBe(quiet);
   });
 });
 
-describe("formatters", () => {
-  it("formats change ratios", () => {
-    expect(formatChangeRatio(0.123)).toBe("+12%");
-    expect(formatChangeRatio(-0.08)).toBe("-8%");
-    expect(formatChangeRatio(0.001)).toBe("持平");
-    expect(formatChangeRatio(null)).toBe("—");
-  });
+describe("weeklyAxisLabel", () => {
+  it("labels 本周 and every third week back with its Monday", () => {
+    const result = points(Array<number>(12).fill(1000));
 
-  it("formats compact kilograms", () => {
-    expect(formatCompactKg(950)).toBe("950");
-    expect(formatCompactKg(16945)).toBe("16.9k");
-    expect(formatCompactKg(134000)).toBe("134k");
+    expect(result.map((_, index) => weeklyAxisLabel(result, index))).toEqual([
+      undefined,
+      undefined,
+      "9/21",
+      undefined,
+      undefined,
+      "10/12",
+      undefined,
+      undefined,
+      "11/2",
+      undefined,
+      undefined,
+      "本周",
+    ]);
   });
 });
-
-function group(name: string, weightedVolume: number): MuscleLoadGroup {
-  return {
-    contribution_ratio: 0,
-    muscle_group_id: name,
-    muscle_group_name: name,
-    raw_volume: weightedVolume,
-    set_count: 1,
-    top_exercises: [],
-    total_reps: 1,
-    weighted_volume: weightedVolume,
-  };
-}
-
-function point(overrides: Partial<WeeklyTrendPoint>): WeeklyTrendPoint {
-  return {
-    isCurrentWeek: false,
-    label: "09/01",
-    partVolumes: emptyBodyPartValues(),
-    range: { end_date: "2026-09-07", start_date: "2026-09-01" },
-    setCount: 0,
-    totalVolume: 0,
-    workoutCount: 0,
-    ...overrides,
-  };
-}

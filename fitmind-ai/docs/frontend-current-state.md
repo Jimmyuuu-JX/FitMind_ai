@@ -36,8 +36,8 @@
 
 **联动**
 
-- 创建 / 删除训练后必须刷新：训练列表、训练汇总、分析页（`analysisRefreshSignal`）；创建训练后还要刷新本周计划（`currentPlan.refresh()`），教练页与今天页的本周计划卡读的是同一份。教练页没有其他随训练变动的数据，回答的依据在展开时按需读取。
-- 分析页选中的动作必须继续驱动教练页的动作相关建议问题（`selectedProgressExerciseId`）。
+- 创建 / 删除训练后必须刷新：训练列表、训练汇总、进展页（`analysisRefreshSignal`，三张卡各自重新取）；创建训练后还要刷新本周计划（`currentPlan.refresh()`），教练页与今天页的本周计划卡读的是同一份。教练页没有其他随训练变动的数据，回答的依据在展开时按需读取。
+- 进展页选中的动作（动作胶囊或「更多」→「看进展」）必须继续驱动教练页的动作相关建议问题（`selectedProgressExerciseId`）。
 
 **诚实性**（与 `ai-decisions.md` 的 D 系列同源，违反即为缺陷）
 
@@ -48,6 +48,13 @@
 > ⚠️ 已废止的旧约束：上一版本节要求"token 只存内存、不得写 cookie"，与 D19 的 cookie 会话直接冲突；另有三条在保护已删除的东西（`TrainingSummaryPanel`、分析页的 `RecommendationContextPanel`、点选动作驱动 quick prompt 的旧跨页联动）。均已随本次重写移除。
 
 ## 3. 增量记录
+
+### 进展页：三张先写结论的卡（2026-11-29）
+
+- 进展页只有动作进展、均衡、每周训练三张卡，没有页面级范围切换；规则与文案以 `UI_SPEC.md` 4.5 为准。`AnalysisView` 第一次显示时才开始取数，每张卡用 `use-progress-resource.ts` 各管自己的加载、失败和重试；换范围或换动作时旧数据留在原处，新数据到了再淡入。
+- 每周训练用一次 `GET /api/training/weekly-volume` 拿 12 周，不再按周逐个请求 summary / muscle-load。进入页面固定 4 个请求（weekly-volume、muscle-load、12 周 summary、exercise-progress），由 `client/e2e/progress-page.spec.ts` 守住。
+- 结论都由纯函数算：`exercise-progress-model.ts`（断档 / 平台期 / 上升 / 其他）、`balance-model.ts`（推拉腿归类与均衡结论）、`weekly-trend-model.ts`（周均与环比只用已结束的整周）。
+- 「问教练」经 `App.tsx` 的 `coachAskRequest`（带递增 `id`）交给 `AssistantWorkspace`，同一个 `id` 只消费一次；教练忙时只填输入框。请求体用 `subjectExerciseId`，在 `auto` 模式下也带上这个动作的 `exercise_id`。
 
 ### 认证表单状态隔离（2026-08-07，fitmind-drl）
 

@@ -1,12 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { installEmptyAuthenticatedApp } from "./support/core-ui-state-mocks";
+import { installProgressApp } from "./support/progress-mocks";
 
 /**
- * 进展 weekly buckets (docs/UI_SPEC.md 4.5.4): a week runs Monday to Sunday in
- * local dates, and the newest bucket (本周) runs from this Monday to today.
- * The page clock is pinned, and the ranges are read off the requests the page
- * actually sends.
+ * 进展 weeks (docs/UI_SPEC.md 4.5.4): a week runs Monday to Sunday in local
+ * dates. 每周训练 asks once for 12 weekly buckets starting on the Monday 11
+ * weeks before this week's Monday, through today, so 本周 runs from this
+ * Monday to today; 均衡's 近 4 周 starts 3 Mondays back. The page clock is
+ * pinned, and the ranges are read off the requests the page actually sends.
  */
 
 interface Range {
@@ -14,14 +15,14 @@ interface Range {
   start: string;
 }
 
-/** Records every summary request's date range as the page sends it. */
-function recordSummaryRanges(page: Page): Range[] {
+/** Records the date range of every request to one training endpoint. */
+function recordRanges(page: Page, path: string): Range[] {
   const ranges: Range[] = [];
 
   page.on("request", (request) => {
     const url = new URL(request.url());
 
-    if (url.pathname !== "/api/training/summary") {
+    if (url.pathname !== `/api/training/${path}`) {
       return;
     }
 
@@ -34,47 +35,60 @@ function recordSummaryRanges(page: Page): Range[] {
   return ranges;
 }
 
-async function openAnalysis(page: Page): Promise<void> {
+async function openAnalysis(page: Page, now: Date) {
+  await installProgressApp(page);
+  // Pin "today" to the day under test (installProgressApp pins its own).
+  await page.clock.setFixedTime(now);
+  const weekly = recordRanges(page, "weekly-volume");
+  const balance = recordRanges(page, "muscle-load");
+
   await page.goto("/");
   await page.getByRole("button", { name: "进展", exact: true }).click();
-  await expect(page.getByText("按周统计 · 周一起算")).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "每周训练" }).getByText("本周", {
+      exact: true,
+    }),
+  ).toBeVisible();
+
+  return { balance, weekly };
 }
 
-function has(ranges: Range[], start: string, end: string): boolean {
-  return ranges.some((range) => range.start === start && range.end === end);
-}
-
-test("on a Sunday the current week bucket is Monday to that Sunday, not a single day", async ({
+test("on a Sunday 本周 is Monday to that Sunday, not a single day", async ({
   page,
 }) => {
-  // 2026-11-29 is a Sunday: its week started Monday 2026-11-23.
-  await page.clock.setFixedTime(new Date(2026, 10, 29, 12, 0));
-  await installEmptyAuthenticatedApp(page);
-  const ranges = recordSummaryRanges(page);
+  // 2026-11-29 is a Sunday: its week started Monday 2026-11-23, and 11 weeks
+  // before that is Monday 2026-09-07.
+  const { balance, weekly } = await openAnalysis(
+    page,
+    new Date(2026, 10, 29, 12, 0),
+  );
 
-  await openAnalysis(page);
-
-  await expect.poll(() => has(ranges, "2026-11-23", "2026-11-29")).toBe(true);
-  // The complete weeks before it are Monday to Sunday too.
-  expect(has(ranges, "2026-11-16", "2026-11-22")).toBe(true);
-  expect(has(ranges, "2026-11-09", "2026-11-15")).toBe(true);
-  // A Sunday-first week would have made today a one-day bucket.
-  expect(has(ranges, "2026-11-29", "2026-11-29")).toBe(false);
-  expect(has(ranges, "2026-11-22", "2026-11-28")).toBe(false);
+  expect(weekly).toEqual([{ end: "2026-11-29", start: "2026-09-07" }]);
+  expect(balance).toEqual([{ end: "2026-11-29", start: "2026-11-02" }]);
+  // The last bar is the bucket 11/23–11/29: a Sunday-first week would have
+  // started the series on Sunday 9/13 and made today a one-day bucket.
+  await expect(
+    page.locator('[data-bar-key="2026-11-23"][data-highlight="true"]'),
+  ).toHaveCount(1);
 });
 
-test("on a Wednesday the current week bucket runs from Monday to today", async ({
-  page,
-}) => {
+test("on a Wednesday 本周 runs from Monday to today", async ({ page }) => {
   // 2026-11-25 is a Wednesday: this week started Monday 2026-11-23.
-  await page.clock.setFixedTime(new Date(2026, 10, 25, 12, 0));
-  await installEmptyAuthenticatedApp(page);
-  const ranges = recordSummaryRanges(page);
+  const { balance, weekly } = await openAnalysis(
+    page,
+    new Date(2026, 10, 25, 12, 0),
+  );
 
-  await openAnalysis(page);
+  expect(weekly).toEqual([{ end: "2026-11-25", start: "2026-09-07" }]);
+  expect(balance).toEqual([{ end: "2026-11-25", start: "2026-11-02" }]);
+  await expect(
+    page.locator('[data-bar-key="2026-11-23"][data-highlight="true"]'),
+  ).toHaveCount(1);
+});
 
-  await expect.poll(() => has(ranges, "2026-11-23", "2026-11-25")).toBe(true);
-  expect(has(ranges, "2026-11-16", "2026-11-22")).toBe(true);
-  // The old Sunday-first bucket for this day.
-  expect(has(ranges, "2026-11-22", "2026-11-25")).toBe(false);
+test("on a Monday 本周 is that one day", async ({ page }) => {
+  // 2026-11-23 is a Monday: the series still starts on Monday 2026-09-07.
+  const { weekly } = await openAnalysis(page, new Date(2026, 10, 23, 12, 0));
+
+  expect(weekly).toEqual([{ end: "2026-11-23", start: "2026-09-07" }]);
 });

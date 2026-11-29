@@ -205,8 +205,32 @@ export function fulfillStream(route: Route, body: string) {
   });
 }
 
-/** A training summary on 进展 with two exercises to pick from. */
+/**
+ * An account with one workout and a 12-week training summary on 进展 with two
+ * exercises to pick from (the 进展 pills).
+ */
 export async function installAnalysisExercises(page: Page): Promise<void> {
+  await page.unroute("**/api/workouts?**");
+  await page.route("**/api/workouts?**", (route) =>
+    route.fulfill(
+      jsonData({
+        items: [
+          {
+            duration_minutes: 60,
+            ended_at: null,
+            exercise_ids: [BENCH, ROW],
+            id: W_NOV22,
+            muscle_groups: ["chest", "lats"],
+            notes: null,
+            performed_at: "2026-11-22T12:00:00.000Z",
+            sets_count: 5,
+            started_at: null,
+          },
+        ],
+        next_cursor: null,
+      }),
+    ),
+  );
   await page.unroute("**/api/training/summary?**");
   await page.route("**/api/training/summary?**", (route) => {
     const query = new URL(route.request().url()).searchParams;

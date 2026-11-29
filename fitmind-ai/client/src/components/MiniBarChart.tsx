@@ -124,6 +124,8 @@ export function MiniBarChart(props: MiniBarChartProps) {
                 </span>
               ) : null}
               <span
+                data-bar-key={bar.key}
+                data-highlight={bar.highlight ? "true" : "false"}
                 style={{
                   background: fill,
                   borderRadius: "4px 4px 2px 2px",

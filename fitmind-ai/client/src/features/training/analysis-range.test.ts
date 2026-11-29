@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   createAnalysisRange,
-  createWeeklyBuckets,
+  createTrailingWeeksRange,
   formatMonthDay,
   startOfWeek,
 } from "./analysis-range";
@@ -15,13 +15,6 @@ const MONDAY = new Date(2026, 6, 27);
 const WEDNESDAY = new Date(2026, 6, 29);
 
 describe("createAnalysisRange", () => {
-  it("makes 近 7 天 an inclusive 7-day window ending today", () => {
-    expect(createAnalysisRange("last7", WEDNESDAY)).toEqual({
-      end_date: "2026-07-29",
-      start_date: "2026-07-23",
-    });
-  });
-
   it("makes 近 30 天 an inclusive 30-day window ending today", () => {
     expect(createAnalysisRange("last30", WEDNESDAY)).toEqual({
       end_date: "2026-07-29",
@@ -37,64 +30,39 @@ describe("createAnalysisRange", () => {
   });
 });
 
-describe("createWeeklyBuckets", () => {
-  it("ends the current bucket today and keeps older weeks Monday to Sunday", () => {
-    expect(createWeeklyBuckets(4, WEDNESDAY)).toEqual([
-      {
-        label: "W1",
-        range: { end_date: "2026-07-12", start_date: "2026-07-06" },
-      },
-      {
-        label: "W2",
-        range: { end_date: "2026-07-19", start_date: "2026-07-13" },
-      },
-      {
-        label: "W3",
-        range: { end_date: "2026-07-26", start_date: "2026-07-20" },
-      },
-      {
-        label: "本周",
-        range: { end_date: "2026-07-29", start_date: "2026-07-27" },
-      },
-    ]);
+describe("createTrailingWeeksRange", () => {
+  it("starts 近 12 周 on the Monday 11 weeks before this week's Monday", () => {
+    // This week started Monday 2026-07-27; 11 weeks earlier is 2026-05-11.
+    expect(createTrailingWeeksRange(12, WEDNESDAY)).toEqual({
+      end_date: "2026-07-29",
+      start_date: "2026-05-11",
+    });
+  });
+
+  it("starts 近 4 周 on the Monday 3 weeks before this week's Monday", () => {
+    expect(createTrailingWeeksRange(4, WEDNESDAY)).toEqual({
+      end_date: "2026-07-29",
+      start_date: "2026-07-06",
+    });
   });
 
   it("treats Sunday as the last day of the current week, not the first", () => {
-    const buckets = createWeeklyBuckets(4, SUNDAY);
-
-    expect(buckets[3]).toEqual({
-      label: "本周",
-      range: { end_date: "2026-07-26", start_date: "2026-07-20" },
-    });
-    expect(buckets[2]?.range).toEqual({
-      end_date: "2026-07-19",
-      start_date: "2026-07-13",
-    });
-  });
-
-  it("makes the current bucket a single day when today is Monday", () => {
-    const buckets = createWeeklyBuckets(4, MONDAY);
-
-    expect(buckets[3]).toEqual({
-      label: "本周",
-      range: { end_date: "2026-07-27", start_date: "2026-07-27" },
-    });
-    expect(buckets[2]?.range).toEqual({
+    expect(createTrailingWeeksRange(4, SUNDAY)).toEqual({
       end_date: "2026-07-26",
-      start_date: "2026-07-20",
+      start_date: "2026-06-29",
     });
   });
 
-  it("keeps a week that spans a month boundary whole", () => {
-    // 2026-08-02 is a Sunday; its week started Monday 2026-07-27.
-    const buckets = createWeeklyBuckets(2, new Date(2026, 7, 2));
-
-    expect(buckets[1]?.range).toEqual({
-      end_date: "2026-08-02",
+  it("makes today the first day of the current week when today is Monday", () => {
+    expect(createTrailingWeeksRange(1, MONDAY)).toEqual({
+      end_date: "2026-07-27",
       start_date: "2026-07-27",
     });
-    expect(buckets[0]?.range).toEqual({
-      end_date: "2026-07-26",
+  });
+
+  it("ignores the time of day", () => {
+    expect(createTrailingWeeksRange(2, new Date(2026, 6, 29, 23, 59))).toEqual({
+      end_date: "2026-07-29",
       start_date: "2026-07-20",
     });
   });
