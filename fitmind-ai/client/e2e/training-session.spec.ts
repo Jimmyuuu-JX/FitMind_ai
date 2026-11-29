@@ -78,6 +78,43 @@ async function openSessionMenu(page: Page): Promise<Locator> {
   return page.getByRole("dialog", { name: "这次训练" });
 }
 
+/** Opens 看历史 for an exercise on the page and returns its sheet. */
+async function openHistory(page: Page, name: string): Promise<Locator> {
+  await card(page, name)
+    .getByRole("button", { name: `${name}的操作` })
+    .click();
+  await page
+    .getByRole("dialog", { name })
+    .getByRole("button", { name: "看历史" })
+    .click();
+
+  // The menu shares the exercise's name while it slides away.
+  return page.getByRole("dialog", { name }).filter({ hasText: "最近记录" });
+}
+
+/** The 看历史 chart's scrolling bar row. */
+function barRow(sheet: Locator): Locator {
+  return sheet.locator("[data-workout-id]").first().locator("..");
+}
+
+/** Each bar's gap to the row's visible left and right edges (negative: cut off). */
+async function barInsets(
+  sheet: Locator,
+): Promise<Array<{ left: number; right: number }>> {
+  return barRow(sheet).evaluate((row) => {
+    const box = row.getBoundingClientRect();
+
+    return [...row.children].map((bar) => {
+      const rect = bar.getBoundingClientRect();
+
+      return {
+        left: Math.round(rect.left - box.left),
+        right: Math.round(box.right - rect.right),
+      };
+    });
+  });
+}
+
 /** Drags a row to the left by the given distance, as a finger would. */
 async function swipeLeft(target: Locator, distance: number): Promise<void> {
   const box = await target.boundingBox();
@@ -659,23 +696,60 @@ test("看历史 draws a bar per session, even two on one day at the same weight"
   await startBlankSession(page);
   await addExercise(page, "杠铃深蹲");
 
-  await card(page, "杠铃深蹲")
-    .getByRole("button", { name: "杠铃深蹲的操作" })
-    .click();
-  await page
-    .getByRole("dialog", { name: "杠铃深蹲" })
-    .getByRole("button", { name: "看历史" })
-    .click();
-
-  // The menu shares the exercise's name while it slides away.
-  const sheet = page
-    .getByRole("dialog", { name: "杠铃深蹲" })
-    .filter({ hasText: "最近记录" });
+  const sheet = await openHistory(page, "杠铃深蹲");
   await expect(sheet).toContainText(
     "范围内 3 次带重量的记录 · 最大重量 100 → 100 公斤（持平）。",
   );
   await expect(sheet.locator("[data-workout-id]")).toHaveCount(3);
   expect(errors.filter((text) => /same key/i.test(text))).toEqual([]);
+
+  // Three bars fit, so they sit centred.
+  const insets = await barInsets(sheet);
+  expect(
+    Math.abs((insets[0]?.left ?? 0) - (insets.at(-1)?.right ?? 0)),
+  ).toBeLessThanOrEqual(1);
+});
+
+test("看历史 bars that overflow a phone open on the latest one and scroll back to the oldest", async ({
+  page,
+}) => {
+  await page.setViewportSize({ height: 812, width: 375 });
+  // Eight sessions, a week apart, ending with the latest workout.
+  await installTrainingApp(page, {
+    progressSessions: {
+      [SQUAT_ID]: [
+        ...Array.from({ length: 7 }, (_, index) =>
+          progressSession(
+            `1111111${index}-1111-4111-8111-111111111111`,
+            56 - index * 7,
+            2,
+          ),
+        ),
+        progressSession(LATEST_WORKOUT_ID, 7, 3),
+      ],
+    },
+    workouts: [summary(LATEST_WORKOUT_ID, 7, ["quads", "lats"])],
+  });
+  await startBlankSession(page);
+  await addExercise(page, "杠铃深蹲");
+
+  const sheet = await openHistory(page, "杠铃深蹲");
+  await expect(sheet.locator("[data-workout-id]")).toHaveCount(8);
+  const row = barRow(sheet);
+  expect(
+    await row.evaluate((element) => element.scrollWidth > element.clientWidth),
+  ).toBe(true);
+
+  // Opens on the latest bar, whole.
+  const latest = (await barInsets(sheet)).at(-1);
+  expect(latest?.left).toBeGreaterThanOrEqual(0);
+  expect(latest?.right).toBeGreaterThanOrEqual(0);
+
+  // Scrolled all the way back, the oldest bar is whole too.
+  await row.evaluate((element) => element.scrollTo({ left: 0 }));
+  const oldest = (await barInsets(sheet))[0];
+  expect(oldest?.left).toBeGreaterThanOrEqual(0);
+  expect(oldest?.right).toBeGreaterThanOrEqual(0);
 });
 
 test("closing the page takes its 撤销 with it", async ({ page }) => {

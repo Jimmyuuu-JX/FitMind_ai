@@ -1,3 +1,5 @@
+import { useLayoutEffect, useRef } from "react";
+
 import { StateNotice } from "../../components/StateNotice";
 import { MOTION } from "../../components/motion";
 import { useTheme } from "../../theme/ThemeContext";
@@ -82,24 +84,59 @@ export function ExerciseProgressChart(props: ExerciseProgressChartProps) {
 
   return (
     <div style={insetStyle(theme)}>
-      <div style={barRowStyle}>
-        {bars.map((bar) => (
-          <div
-            data-workout-id={bar.workoutId}
-            key={bar.workoutId}
-            style={barColumnStyle}
-          >
-            <span style={barValueStyle(theme, bar.isLatest)}>
-              {formatWeight(bar.weightKg)}kg
-            </span>
-            <div style={barStyle(theme, bar)} />
-            <span style={barDateStyle(theme)}>{bar.dateLabel}</span>
-          </div>
-        ))}
-      </div>
+      <BarRow bars={bars} />
       <p style={summaryStyle(theme)}>
         {buildSummary(weighedSessions.length, bars)}
       </p>
+    </div>
+  );
+}
+
+/**
+ * The scrollable bar row. Bars that fit sit centred; bars that do not fit
+ * scroll, open on the latest bar, and every older bar stays reachable.
+ *
+ * @remarks
+ * Auto margins on the end columns centre the row only while there is free
+ * space and drop to zero once it overflows, so no bar ends up past the start
+ * edge, where scrolling cannot reach it.
+ *
+ * @param props - Bars to plot, oldest first
+ * @returns Bar row element
+ */
+function BarRow(props: { bars: ChartBar[] }) {
+  const { theme } = useTheme();
+  const rowRef = useRef<HTMLDivElement | null>(null);
+  const { bars } = props;
+  const barKey = bars.map((bar) => bar.workoutId).join(",");
+
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+
+    if (row) {
+      row.scrollLeft = row.scrollWidth;
+    }
+  }, [barKey]);
+
+  return (
+    <div ref={rowRef} style={barRowStyle}>
+      {bars.map((bar, index) => (
+        <div
+          data-workout-id={bar.workoutId}
+          key={bar.workoutId}
+          style={{
+            ...barColumnStyle,
+            marginInlineEnd: index === bars.length - 1 ? "auto" : undefined,
+            marginInlineStart: index === 0 ? "auto" : undefined,
+          }}
+        >
+          <span style={barValueStyle(theme, bar.isLatest)}>
+            {formatWeight(bar.weightKg)}kg
+          </span>
+          <div style={barStyle(theme, bar)} />
+          <span style={barDateStyle(theme)}>{bar.dateLabel}</span>
+        </div>
+      ))}
     </div>
   );
 }
@@ -184,7 +221,6 @@ const barRowStyle: React.CSSProperties = {
   display: "flex",
   gap: 14,
   height: 110,
-  justifyContent: "center",
   overflowX: "auto",
 };
 
