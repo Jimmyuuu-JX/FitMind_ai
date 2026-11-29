@@ -76,13 +76,13 @@ export const ragEvalCases: RagEvalCase[] = [
     id: "deload-cn",
     topic: "deload",
     question: "什么时候需要 deload？",
-    expectedSourceIncludes: "deload",
+    expectedSourceIncludes: "减量周",
   },
   {
     id: "deload-en",
     topic: "deload",
     question: "What is a deload week for?",
-    expectedSourceIncludes: "deload",
+    expectedSourceIncludes: "减量周",
   },
   {
     id: "recovery-cn",
