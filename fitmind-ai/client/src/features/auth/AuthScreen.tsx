@@ -7,6 +7,7 @@ import type {
 import type { RegistrationPolicyData } from "../../../../shared/src/consent";
 
 import { fetchRegistrationPolicy } from "./auth-api";
+import { Checkbox } from "../../components/Checkbox";
 import { Icon } from "../../components/Icon";
 import { MOTION } from "../../components/motion";
 import { SiteFooter } from "../../components/SiteFooter";
@@ -18,7 +19,7 @@ import {
 } from "./remembered-login-email";
 import { deriveRegistrationConsentState } from "./registration-consent-state";
 import type { AuthStatus } from "./use-auth";
-import { withAlpha } from "../../theme/tokens";
+import { TYPE, withAlpha } from "../../theme/tokens";
 
 type AuthMode = "login" | "register";
 
@@ -327,11 +328,10 @@ export function AuthScreen(props: AuthScreenProps) {
 
           {mode === "login" ? (
             <label style={rememberEmailStyle(theme)}>
-              <input
+              <Checkbox
                 checked={rememberEmail}
                 disabled={isSubmitting}
-                onChange={(event) => setRememberEmail(event.target.checked)}
-                type="checkbox"
+                onChange={setRememberEmail}
               />
               记住邮箱，不保存密码
             </label>
@@ -372,14 +372,10 @@ export function AuthScreen(props: AuthScreenProps) {
               page and can be kept correct. */}
           {mode === "register" && requiresCrossBorderConsent ? (
             <label style={consentStyle(theme)}>
-              <input
+              <Checkbox
                 checked={acceptedCrossBorder}
                 disabled={isSubmitting}
-                onChange={(event) =>
-                  setAcceptedCrossBorder(event.target.checked)
-                }
-                style={consentCheckboxStyle(theme)}
-                type="checkbox"
+                onChange={setAcceptedCrossBorder}
               />
               <span>
                 我已阅读
@@ -685,24 +681,10 @@ function consentStyle(
   return {
     alignItems: "flex-start",
     color: theme.colors.ink2,
-    display: "flex",
-    fontSize: 12,
-    gap: 8,
-    lineHeight: 1.6,
-  };
-}
-
-/** A comfortably tappable native checkbox with a quiet grey check state. */
-function consentCheckboxStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    accentColor: theme.colors.ink2,
     cursor: "pointer",
-    flex: "0 0 auto",
-    height: 18,
-    margin: "2px 0 0",
-    width: 18,
+    display: "flex",
+    ...TYPE.caption,
+    gap: 10,
   };
 }
 
@@ -721,9 +703,11 @@ function rememberEmailStyle(
   return {
     alignItems: "center",
     color: theme.colors.ink2,
+    cursor: "pointer",
     display: "flex",
-    fontSize: 12,
-    gap: 8,
+    ...TYPE.caption,
+    gap: 10,
+    minHeight: 44,
   };
 }
 

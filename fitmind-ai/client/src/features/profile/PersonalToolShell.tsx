@@ -1,8 +1,9 @@
 import { CURRENT_PRIVACY_POLICY_VERSION } from "../../../../shared/src/consent";
 
+import { Checkbox } from "../../components/Checkbox";
 import { Icon } from "../../components/Icon";
 import { useTheme } from "../../theme/ThemeContext";
-import { withAlpha } from "../../theme/tokens";
+import { TYPE, withAlpha } from "../../theme/tokens";
 
 export function PersonalToolShell(props: {
   children: React.ReactNode;
@@ -79,19 +80,14 @@ export function HealthConsentNotice(props: {
         border: `1px solid ${withAlpha(theme.colors.primary, 0.28)}`,
         borderRadius: 12,
         color: theme.colors.ink2,
+        cursor: "pointer",
         display: "flex",
-        fontSize: 11,
-        gap: 9,
-        lineHeight: 1.6,
-        padding: "11px 12px",
+        ...TYPE.caption,
+        gap: 10,
+        padding: "12px",
       }}
     >
-      <input
-        checked={props.accepted}
-        onChange={(event) => props.onChange(event.target.checked)}
-        style={{ accentColor: theme.colors.primary, marginTop: 2 }}
-        type="checkbox"
-      />
+      <Checkbox checked={props.accepted} onChange={props.onChange} />
       <span>
         我同意 FitMind
         处理我主动填写的健康数据，仅用于本功能的记录、展示与同步。

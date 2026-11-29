@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CURRENT_PRIVACY_POLICY_VERSION } from "../../../../shared/src/consent";
 
+import { Checkbox } from "../../components/Checkbox";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
 import { useTheme } from "../../theme/ThemeContext";
@@ -224,10 +225,9 @@ export function MenstrualTrackerView(props: {
               仅显示日期标记，不展示预测信息
             </span>
           </span>
-          <input
+          <Checkbox
             checked={showInHistory}
-            onChange={(event) => {
-              const next = event.target.checked;
+            onChange={(next) => {
               setShowInHistory(next);
               void updateMenstrualSettings(props.token, {
                 showInHistory: next,
@@ -236,8 +236,6 @@ export function MenstrualTrackerView(props: {
                 setStatus("显示设置没有保存成功。");
               });
             }}
-            style={{ accentColor: theme.colors.primary }}
-            type="checkbox"
           />
         </label>
       </Card>

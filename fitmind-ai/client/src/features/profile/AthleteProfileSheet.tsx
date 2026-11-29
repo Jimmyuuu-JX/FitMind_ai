@@ -2,11 +2,12 @@ import { useEffect, useState } from "react";
 
 import { CURRENT_PRIVACY_POLICY_VERSION } from "../../../../shared/src/consent";
 
+import { Checkbox } from "../../components/Checkbox";
 import { ActionSheet } from "../../components/ActionSheet";
 import { Button } from "../../components/Button";
 import { Input } from "../../components/Input";
 import { useTheme } from "../../theme/ThemeContext";
-import { withAlpha } from "../../theme/tokens";
+import { TYPE, withAlpha } from "../../theme/tokens";
 import {
   EQUIPMENT_OPTIONS,
   TRAINING_GOALS,
@@ -355,11 +356,9 @@ export function AthleteProfileSheet(props: AthleteProfileSheetProps) {
           tick past. */}
       {needsHealthConsent ? (
         <label style={healthConsentStyle(theme)}>
-          <input
+          <Checkbox
             checked={acceptedHealthConsent}
-            onChange={(event) => setAcceptedHealthConsent(event.target.checked)}
-            style={{ marginTop: 3 }}
-            type="checkbox"
+            onChange={setAcceptedHealthConsent}
           />
           <span>
             伤病信息属于<strong>敏感个人信息</strong>
@@ -475,11 +474,11 @@ function healthConsentStyle(
     border: `1px solid ${theme.colors.line}`,
     borderRadius: 12,
     color: theme.colors.ink2,
+    cursor: "pointer",
     display: "flex",
-    fontSize: 12,
-    gap: 8,
-    lineHeight: 1.6,
-    padding: "10px 12px",
+    ...TYPE.caption,
+    gap: 10,
+    padding: "12px",
   };
 }
 

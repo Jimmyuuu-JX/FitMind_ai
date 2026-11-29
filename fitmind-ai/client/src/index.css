@@ -326,6 +326,17 @@ textarea::placeholder {
   outline-offset: 2px;
 }
 
+/* Checkbox (components/Checkbox.tsx): the real input is transparent, so the
+   keyboard focus ring goes on the box under it. */
+.fm-checkbox-input:focus-visible {
+  outline: none;
+}
+
+.fm-checkbox-input:focus-visible + .fm-checkbox-box {
+  outline: 2px solid var(--fm-primary);
+  outline-offset: 2px;
+}
+
 summary {
   cursor: pointer;
   list-style: none;
