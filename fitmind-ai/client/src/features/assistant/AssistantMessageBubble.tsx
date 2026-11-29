@@ -33,6 +33,8 @@ export interface AssistantMessageBubbleProps {
   /** Present only when the failed question can be sent again. */
   onRetry?: (() => void) | undefined;
   onSave?: ((message: AssistantChatMessage) => void) | undefined;
+  /** Opens 今天 from an accepted plan draft. */
+  onViewPlan?: (() => void) | undefined;
   /** What the dots say while this answer has no text yet. */
   waitingLabel?: string | null | undefined;
 }
@@ -238,6 +240,7 @@ export function AssistantMessageBubble(props: AssistantMessageBubbleProps) {
               ? (editedPlan) => props.onAcceptPlan?.(message, editedPlan)
               : undefined
           }
+          onViewPlan={props.onViewPlan}
           plan={message.plan}
         />
       ) : null}

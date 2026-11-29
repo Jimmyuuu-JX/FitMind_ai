@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 
+import { installEmptyAuthenticatedApp } from "./support/core-ui-state-mocks";
 import { installApiMocks, MOCK_USER } from "./support/mock-api";
 
 function jsonRoute(body: unknown) {
@@ -156,10 +157,11 @@ test("the avatar opens 我的 and 返回 goes back to the tab it came from", asy
   ).toHaveAttribute("aria-current", "page");
 });
 
-test("plan abandon reports the settled outcome without a false success", async ({
+test("plan abandon on 今天 asks first, then reports the settled outcome without a false success", async ({
   page,
 }) => {
-  await installApiMocks(page, { authenticated: true });
+  // 今天 needs the training list too; the plan routes below take over.
+  await installEmptyAuthenticatedApp(page);
 
   const currentPlan = {
     id: "22222222-2222-4222-8222-222222222222",
@@ -218,13 +220,23 @@ test("plan abandon reports the settled outcome without a false success", async (
   );
 
   await page.goto("/");
-  await page.getByRole("button", { name: "教练", exact: true }).click();
 
-  const abandon = page.getByRole("button", { name: "放弃计划" });
+  // The plan's own button; the confirmation repeats the label.
+  const abandon = page.getByRole("button", { name: "放弃计划" }).first();
   const toggle = page.getByRole("button", { name: "展开" });
+  const confirm = page.getByRole("dialog", { name: "放弃这份计划？" });
   await expect(abandon).toBeVisible();
 
+  // Nothing is sent until the second step, and 取消 sends nothing.
   await abandon.click();
+  await expect(confirm).toBeVisible();
+  expect(patchCount).toBe(0);
+  await confirm.getByRole("button", { name: "取消" }).click();
+  await expect(confirm).toHaveCount(0);
+  expect(patchCount).toBe(0);
+
+  await abandon.click();
+  await confirm.getByRole("button", { name: "放弃计划" }).click();
 
   await expect(page.getByRole("status")).toHaveText(
     "放弃计划失败，请查看卡片中的错误信息。",
@@ -237,10 +249,12 @@ test("plan abandon reports the settled outcome without a false success", async (
       )
       .last(),
   ).toBeVisible();
+  await expect(confirm).toHaveCount(0);
   await expect(abandon).toBeEnabled();
   await expect(toggle).toBeEnabled();
 
   await abandon.click();
+  await confirm.getByRole("button", { name: "放弃计划" }).click();
 
   await expect(page.getByRole("status")).toHaveText("计划已放弃");
   await expect(page.getByRole("status")).toHaveCount(1);
@@ -252,7 +266,8 @@ test("plan abandon reports the settled outcome without a false success", async (
 test("expired plan reads as expired and archives as completed", async ({
   page,
 }) => {
-  await installApiMocks(page, { authenticated: true });
+  // 今天 needs the training list too; the plan routes below take over.
+  await installEmptyAuthenticatedApp(page);
 
   const expiredPlan = {
     id: "33333333-3333-4333-8333-333333333333",
@@ -302,7 +317,6 @@ test("expired plan reads as expired and archives as completed", async ({
   );
 
   await page.goto("/");
-  await page.getByRole("button", { name: "教练", exact: true }).click();
 
   await expect(page.getByRole("heading", { name: "计划回顾" })).toBeVisible();
   await expect(page.getByText("已过期", { exact: true })).toBeVisible();
@@ -321,7 +335,8 @@ test("expired plan reads as expired and archives as completed", async ({
 test("archive failure keeps the expired card and surfaces the server error", async ({
   page,
 }) => {
-  await installApiMocks(page, { authenticated: true });
+  // 今天 needs the training list too; the plan routes below take over.
+  await installEmptyAuthenticatedApp(page);
 
   const expiredPlan = {
     id: "44444444-4444-4444-8444-444444444444",
@@ -362,7 +377,6 @@ test("archive failure keeps the expired card and surfaces the server error", asy
   );
 
   await page.goto("/");
-  await page.getByRole("button", { name: "教练", exact: true }).click();
   await page.getByRole("button", { name: "归档", exact: true }).click();
 
   await expect(page.getByRole("status")).toHaveText(
@@ -378,7 +392,8 @@ test("archive failure keeps the expired card and surfaces the server error", asy
 test("archive does not toast success when the follow-up refresh fails", async ({
   page,
 }) => {
-  await installApiMocks(page, { authenticated: true });
+  // 今天 needs the training list too; the plan routes below take over.
+  await installEmptyAuthenticatedApp(page);
 
   const expiredPlan = {
     id: "55555555-5555-4555-8555-555555555555",
@@ -425,7 +440,6 @@ test("archive does not toast success when the follow-up refresh fails", async ({
   );
 
   await page.goto("/");
-  await page.getByRole("button", { name: "教练", exact: true }).click();
   await page.getByRole("button", { name: "归档", exact: true }).click();
 
   await expect(page.getByRole("status")).toHaveText(

@@ -27,6 +27,8 @@ export interface AssistantMessageListProps {
   /** The unfinished answer 再试一次 sends again: the last one, if any. */
   retryMessageId?: string | null | undefined;
   onSave?: ((message: AssistantChatMessage) => void) | undefined;
+  /** Opens 今天 from an accepted plan draft. */
+  onViewPlan?: (() => void) | undefined;
   /** What the waiting dots say, from the live stream state. */
   waitingLabel: string | null;
 }
@@ -61,6 +63,7 @@ export function AssistantMessageList(props: AssistantMessageListProps) {
               props.retryMessageId === message.id ? props.onRetry : undefined
             }
             onSave={props.onSave}
+            onViewPlan={props.onViewPlan}
             waitingLabel={props.waitingLabel}
           />
         );

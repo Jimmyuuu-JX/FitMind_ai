@@ -9,8 +9,8 @@ import { useTheme } from "../../theme/ThemeContext";
 import { TYPE } from "../../theme/tokens";
 import { getAthleteProfile } from "../profile/athlete-profile-api";
 import type { DictionaryExercise } from "../training/dictionary-api";
+import { MOTION } from "../../components/motion";
 import { AssistantComposer } from "./AssistantComposer";
-import { AssistantCurrentPlanCard } from "./AssistantCurrentPlanCard";
 import { AssistantMessageList } from "./AssistantMessageList";
 import { AssistantSavedAnswersPage } from "./AssistantSavedAnswersPage";
 import { AssistantWeeklyReportDigest } from "./AssistantWeeklyReportDigest";
@@ -42,6 +42,7 @@ import {
 import type { UseCurrentPlanResult } from "./use-current-plan";
 import { useEvidenceDetails } from "./use-evidence-details";
 import { useSavedAnswers } from "./use-saved-answers";
+import { useWeeklyReportDigest } from "./use-weekly-report-digest";
 import {
   DEFAULT_PLAN_PREFERENCES,
   preferencesFromProfile,
@@ -62,6 +63,8 @@ export interface AssistantWorkspaceProps {
   /** Whether the 教练 tab is the one on screen. */
   isActive: boolean;
   onOpenProfile: () => void;
+  /** Switches to 今天, where the weekly plan lives. */
+  onOpenToday: () => void;
   selectedExerciseId?: string | null | undefined;
   selectedExerciseName?: string | null | undefined;
   token: string | null;
@@ -86,11 +89,11 @@ interface PlanSetupState {
 /**
  * The 教练 tab (docs/UI_SPEC.md 4.6), chat first.
  *
- * Before the first question: the page header, the weekly report, the weekly
- * plan card, the coach's greeting, suggested questions and the saved answers
- * entry. Once a conversation is under way: a compact header with 新对话, the
- * plan folded into one line, and the thread. The input bar stays at the
- * bottom throughout.
+ * Before the first question the page fills one screen and does not scroll:
+ * the page header, the coach's greeting (or this week's report in its place)
+ * and the suggested questions right above the input bar. Once a conversation
+ * is under way: a compact header that stays on top, and the thread. 收藏 sits
+ * in the header in both, and the input bar stays at the bottom throughout.
  *
  * @param props - Auth, plan state, the focused exercise, and header wiring
  * @returns Assistant tab element
@@ -101,6 +104,7 @@ export function AssistantWorkspace(props: AssistantWorkspaceProps) {
   const chat = useAssistantChat(props.token, props.userId ?? null);
   const evidence = useEvidenceDetails(props.token, props.exercises);
   const saved = useSavedAnswers(props.token);
+  const weeklyReport = useWeeklyReportDigest(props.token);
   const currentPlan = props.currentPlan;
   const [draft, setDraft] = useState("");
   const [savingIds, setSavingIds] = useState<Set<string>>(() => new Set());
@@ -350,26 +354,33 @@ export function AssistantWorkspace(props: AssistantWorkspaceProps) {
     );
   }
 
-  const planCard = (
-    <AssistantCurrentPlanCard
-      actionError={currentPlan.actionError}
-      isCompact={inConversation}
-      isMutating={currentPlan.isMutating}
-      onAbandon={currentPlan.abandon}
-      onArchive={currentPlan.archive}
-      onRefresh={currentPlan.refresh}
-      plan={currentPlan.plan}
-      status={currentPlan.status}
-    />
-  );
+  // Shown when there are saves, and when they could not be read: the list
+  // page says so and offers 再试一次.
+  const savedEntry =
+    saved.items.length > 0 || saved.status === "error" ? (
+      <Button
+        aria-label="收藏的回答"
+        onClick={() => setIsSavedPageOpen(true)}
+        variant="text"
+      >
+        收藏
+      </Button>
+    ) : null;
 
   return (
-    <section style={{ display: "grid", gap: 16, paddingBottom: 80 }}>
+    <section
+      style={
+        inConversation
+          ? { display: "grid", gap: 16, paddingBottom: 80 }
+          : firstScreenStyle
+      }
+    >
       {inConversation ? (
         <header
           style={{
             alignItems: "center",
             backgroundColor: theme.colors.bg,
+            borderBottom: `1px solid ${theme.colors.line}`,
             display: "flex",
             justifyContent: "space-between",
             margin: "0 -20px",
@@ -382,16 +393,20 @@ export function AssistantWorkspace(props: AssistantWorkspaceProps) {
           <h1 style={{ color: theme.colors.ink, ...TYPE.heading, margin: 0 }}>
             教练
           </h1>
-          <Button
-            disabled={isBusy}
-            onClick={startNewConversation}
-            variant="text"
-          >
-            新对话
-          </Button>
+          <div style={{ alignItems: "center", display: "flex" }}>
+            {savedEntry}
+            <Button
+              disabled={isBusy}
+              onClick={startNewConversation}
+              variant="text"
+            >
+              新对话
+            </Button>
+          </div>
         </header>
       ) : (
         <PageHeader
+          action={savedEntry}
           avatarText={props.avatarText}
           onOpenProfile={props.onOpenProfile}
           title="教练"
@@ -400,7 +415,6 @@ export function AssistantWorkspace(props: AssistantWorkspaceProps) {
 
       {inConversation ? (
         <>
-          {planCard}
           <AssistantMessageList
             evidence={evidence}
             failures={failures.texts}
@@ -424,6 +438,7 @@ export function AssistantWorkspace(props: AssistantWorkspaceProps) {
             onRetry={() => void chat.retryLast()}
             retryMessageId={failures.retryId}
             onSave={(message) => void handleSave(message)}
+            onViewPlan={props.onOpenToday}
             waitingLabel={waitingLabel}
           />
           {/* Scrolled to with room for the input bar and the tab bar. */}
@@ -437,31 +452,51 @@ export function AssistantWorkspace(props: AssistantWorkspaceProps) {
         </>
       ) : (
         <>
-          <AssistantWeeklyReportDigest token={props.token} />
-          {planCard}
-          <div
-            style={{
-              display: "grid",
-              gap: 8,
-              justifyItems: "center",
-              padding: "16px 0 4px",
-              textAlign: "center",
-            }}
-          >
-            <img
-              alt=""
-              height={56}
-              src="/icons/icon-192.png"
-              style={{ borderRadius: "28%" }}
-              width={56}
-            />
-            <strong style={{ color: theme.colors.ink, ...TYPE.conclusion }}>
-              想问什么都可以
-            </strong>
-            <span style={{ color: theme.colors.ink3, ...TYPE.body }}>
-              我会先看你的训练记录再回答
-            </span>
-          </div>
+          {/* The free height sits above: the report settles onto the
+              questions, the greeting floats in the middle of it. */}
+          {weeklyReport.digest ? (
+            <div
+              style={{
+                animation: `fmViewIn ${MOTION.quickMs}ms ${MOTION.standard} both`,
+                display: "flex",
+                flex: 1,
+                flexDirection: "column",
+                justifyContent: "flex-end",
+              }}
+            >
+              <AssistantWeeklyReportDigest
+                digest={weeklyReport.digest}
+                isDismissing={weeklyReport.isDismissing}
+                onDismiss={() => void weeklyReport.dismiss()}
+              />
+            </div>
+          ) : (
+            <div
+              style={{
+                alignItems: "center",
+                display: "flex",
+                flex: 1,
+                flexDirection: "column",
+                gap: 8,
+                justifyContent: "center",
+                textAlign: "center",
+              }}
+            >
+              <img
+                alt=""
+                height={56}
+                src="/icons/icon-192.png"
+                style={{ borderRadius: "28%" }}
+                width={56}
+              />
+              <strong style={{ color: theme.colors.ink, ...TYPE.conclusion }}>
+                想问什么都可以
+              </strong>
+              <span style={{ color: theme.colors.ink3, ...TYPE.body }}>
+                我会先看你的训练记录再回答
+              </span>
+            </div>
+          )}
           <div aria-label="建议问题" role="group">
             <ListGroup>
               {suggestions.map((suggestion) => (
@@ -473,21 +508,6 @@ export function AssistantWorkspace(props: AssistantWorkspaceProps) {
               ))}
             </ListGroup>
           </div>
-          {/* Shown when there are saves, and when they could not be read:
-              the list page says so and offers 再试一次. */}
-          {saved.items.length > 0 || saved.status === "error" ? (
-            <ListGroup>
-              <ListRow
-                onClick={() => setIsSavedPageOpen(true)}
-                title="收藏的回答"
-                trailing={
-                  saved.items.length > 0
-                    ? `${saved.items.length}`
-                    : "没加载出来"
-                }
-              />
-            </ListGroup>
-          ) : null}
         </>
       )}
 
@@ -546,6 +566,19 @@ export function AssistantWorkspace(props: AssistantWorkspaceProps) {
     </section>
   );
 }
+
+/**
+ * The first screen fills the window above the tab bar and leaves room at the
+ * bottom for the fixed input bar, so the questions sit right above it.
+ */
+const firstScreenStyle: React.CSSProperties = {
+  display: "flex",
+  flexDirection: "column",
+  gap: 16,
+  // The tab section adds 16px under it, and the shell the tab bar's height.
+  minHeight: "calc(100dvh - 100px - env(safe-area-inset-bottom, 0px))",
+  paddingBottom: 80,
+};
 
 /**
  * Answers that stopped before they finished: a failed stream, or one stopped

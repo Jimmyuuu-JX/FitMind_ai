@@ -36,7 +36,7 @@
 
 **联动**
 
-- 创建 / 删除训练后必须刷新：训练列表、训练汇总、进展页（`analysisRefreshSignal`，三张卡各自重新取）；创建训练后还要刷新本周计划（`currentPlan.refresh()`），教练页与今天页的本周计划卡读的是同一份。教练页没有其他随训练变动的数据，回答的依据在展开时按需读取。
+- 创建 / 删除训练后必须刷新：训练列表、训练汇总、进展页（`analysisRefreshSignal`，三张卡各自重新取）；创建训练后还要刷新本周计划（`currentPlan.refresh()`），它只显示在今天页「本周」卡底部。教练页没有其他随训练变动的数据，回答的依据在展开时按需读取。
 - 进展页选中的动作（动作胶囊或「更多」→「看进展」）必须继续驱动教练页的动作相关建议问题（`selectedProgressExerciseId`）。
 
 **诚实性**（与 `ai-decisions.md` 的 D 系列同源，违反即为缺陷）
@@ -48,6 +48,12 @@
 > ⚠️ 已废止的旧约束：上一版本节要求"token 只存内存、不得写 cookie"，与 D19 的 cookie 会话直接冲突；另有三条在保护已删除的东西（`TrainingSummaryPanel`、分析页的 `RecommendationContextPanel`、点选动作驱动 quick prompt 的旧跨页联动）。均已随本次重写移除。
 
 ## 3. 增量记录
+
+### 教练页首屏只留提问（2026-11-29）
+
+- 还没开聊时 `AssistantWorkspace` 用 `firstScreenStyle` 占满导航以上的一屏：头部、问候（有周报时换成周报卡）、贴着输入条的建议问题。周报由 `use-weekly-report-digest.ts` 读，`AssistantWeeklyReportDigest` 只负责画。规则见 `UI_SPEC.md` 4.6.1。
+- 教练页不再有本周计划卡，计划只在今天页 `TrainingPlanCard`（上一节）。收藏入口是头部的「收藏」：还没开聊时经 `PageHeader` 的 `action` 放在头像左边，对话中放在「新对话」左边。
+- 对话中的头部靠 `position: sticky` 吸顶。`index.css` 给 `html, body, #root` 的横向裁切用 `overflow-x: clip`（不支持时退回 `hidden`）：`hidden` 会让它们变成不滚动的滚动容器，sticky 就跟着页面滚走。
 
 ### 进展页：三张先写结论的卡（2026-11-29）
 
@@ -83,8 +89,8 @@
 - `planned-workout-api.ts`：`getCurrentPlannedWorkout` / `acceptPlannedWorkout`（周期=接受当天起 7 天）/ `abandonPlannedWorkout` / `archivePlannedWorkout`。**归档写 `completed`，放弃写 `abandoned`，两者语义不合并** —— `getLatestAcceptedPlannedWorkoutForUser` 只认 `active`/`completed`，把归档并进放弃会把训练历史从 D42 学习闭环的输入里删掉。
 - `assistant-plan-lifecycle.ts`：纯 date-only 分类器，注入 `today` 后字典序比较；`endDate < today` 为 expired，结束当天仍 active。today 复用 `assistant-date-range.ts` 的设备本地日期，不做 `Date` 毫秒运算，因此无时区 / DST 漂移。
 - `use-current-plan.ts`：暴露 `accept` / `abandon` / `archive` / `refresh`，四者均返回 `Promise<boolean>`。**mutation 的成功信号包含后续 refresh**，刷新失败不会发成功 toast；缺 token/plan 的早退也会写 `actionError`。所有路径保留 `HttpClientError` 的 HTTP 状态与服务端 message，非 HTTP 错误才用中文 fallback。
-- `AssistantCurrentPlanCard.tsx`：常驻助手页顶部。active 显示「本周计划」；expired 显示「计划回顾」+「已过期」，保留真实周期、依从度与展开明细，主操作为「归档」且仍可放弃。结算后才弹 toast，失败不报成功；mutation 期间所有操作与展开/收起同时禁用。
-- 接受入口在 `AssistantPlanCard` 底部「设为本周计划」，handler 在 `AssistantWorkspace`（workspace → list → bubble → plan card）。本周计划的 `sourceMessageId` 等于某条草案的消息 id 时，那张草案（包括恢复的会话里）显示「已设为本周计划」。
+- `TrainingPlanCard.tsx`：今天页「本周」卡底部的本周计划区，计划唯一的显示处（`UI_SPEC.md` 4.6.4）。加载、读取失败（就地重试）、空态各自显示；active 展开逐动作明细与完成状态；expired 显示「计划回顾」+「已过期」，主操作为「归档」且仍可放弃。「放弃计划」先在 `ActionSheet` 里确认。结算后才弹 toast，失败不报成功；mutation 期间所有操作与展开/收起同时禁用。
+- 接受入口在 `AssistantPlanCard` 底部「设为本周计划」，handler 在 `AssistantWorkspace`（workspace → list → bubble → plan card）。本周计划的 `sourceMessageId` 等于某条草案的消息 id 时，那张草案（包括恢复的会话里）显示「已设为本周计划」，下面「在今天页查看」经 `onOpenToday` 切到今天页。
 
 ### 训练档案编辑（2026-06-14，roadmap §8 FE-3）
 

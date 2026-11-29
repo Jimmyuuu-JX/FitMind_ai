@@ -201,7 +201,7 @@ test("analysis: each card fails on its own, keyboard 再试一次 retries only t
   await expect(progress.getByRole("heading")).toHaveText("5 周停在 77.5 kg");
 });
 
-test("assistant: delayed plan error has keyboard Retry and long plan stays narrow", async ({
+test("today: delayed plan error has keyboard Retry and long plan stays narrow", async ({
   page,
 }) => {
   await installEmptyAuthenticatedApp(page);
@@ -221,8 +221,6 @@ test("assistant: delayed plan error has keyboard Retry and long plan stays narro
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  await tabTo(page, page.getByRole("button", { name: "教练", exact: true }));
-  await page.keyboard.press("Enter");
   await expect(page.getByText("正在加载本周计划…")).toBeVisible();
   expect(calls).toBe(1);
   release();
@@ -233,7 +231,6 @@ test("assistant: delayed plan error has keyboard Retry and long plan stays narro
   await page.getByRole("button", { name: "展开" }).click();
   await expect(page.getByText(LONG_TEXT)).toBeVisible();
   expect(await horizontalOverflow(page)).toBe(false);
-  await expect(page.getByRole("textbox").last()).toBeEnabled();
 });
 
 test("profile tools: loading/error never masquerades as empty and every Retry recovers", async ({

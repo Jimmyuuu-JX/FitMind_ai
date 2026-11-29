@@ -132,12 +132,10 @@ export function TrainingView(props: TrainingViewProps) {
             status={status}
           />
           <TodayWeekCard week={week}>
-            {week.plan ? (
-              <TrainingPlanCard
-                currentPlan={props.currentPlan}
-                onOpenAssistant={props.onOpenAssistant}
-              />
-            ) : null}
+            <TrainingPlanCard
+              currentPlan={props.currentPlan}
+              onOpenAssistant={props.onOpenAssistant}
+            />
           </TodayWeekCard>
           <TodayRecentList
             onAll={props.onOpenHistory}

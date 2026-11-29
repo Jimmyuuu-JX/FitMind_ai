@@ -40,34 +40,38 @@ function bodyOf(request: Request): Record<string, unknown> {
   return request.postDataJSON() as Record<string, unknown>;
 }
 
+/** This week's report, as the digest endpoint sends it. */
+const WEEKLY_DIGEST = {
+  created_at: "2026-11-24T00:00:00.000Z",
+  dismissed_at: null,
+  generated_at: "2026-11-24T00:00:00.000Z",
+  id: "digest-1",
+  iso_week: 47,
+  iso_year: 2026,
+  report_snapshot: {},
+  status: "ready",
+  summary: "练了 3 次，卧推又涨了 2.5 公斤。",
+  title: "这周练得很稳",
+  updated_at: "2026-11-24T00:00:00.000Z",
+  week_end_date: "2026-11-23",
+  week_start_date: "2026-11-17",
+};
+
 test.describe("coach page before the first question", () => {
-  test("shows the empty page, sends a suggestion straight away, then folds into a conversation", async ({
+  test("shows the first screen, sends a suggestion straight away, then turns into a conversation", async ({
     page,
   }) => {
     await installEmptyAuthenticatedApp(page);
     await installAnalysisExercises(page);
     await page.unroute("**/api/training/weekly-report-digest");
     await page.route("**/api/training/weekly-report-digest", (route) =>
-      route.fulfill(
-        jsonData({
-          digest: {
-            created_at: "2026-11-24T00:00:00.000Z",
-            dismissed_at: null,
-            generated_at: "2026-11-24T00:00:00.000Z",
-            id: "digest-1",
-            iso_week: 47,
-            iso_year: 2026,
-            report_snapshot: {},
-            status: "ready",
-            summary: "练了 3 次，卧推又涨了 2.5 公斤。",
-            title: "这周练得很稳",
-            updated_at: "2026-11-24T00:00:00.000Z",
-            week_end_date: "2026-11-23",
-            week_start_date: "2026-11-17",
-          },
-        }),
-      ),
+      route.fulfill(jsonData({ digest: WEEKLY_DIGEST })),
     );
+    const dismissed: string[] = [];
+    await page.route("**/api/training/weekly-report-digests/*", (route) => {
+      dismissed.push(route.request().method());
+      return route.fulfill(jsonData({ dismissed: true, id: "digest-1" }));
+    });
     const requests: Record<string, unknown>[] = [];
     let release!: () => void;
     const held = new Promise<void>((resolve) => {
@@ -94,11 +98,25 @@ test.describe("coach page before the first question", () => {
     await expect(
       page.getByRole("button", { name: "我的", exact: true }),
     ).toBeVisible();
-    await expect(page.getByText("这周练得很稳")).toBeVisible();
+    // The report takes the greeting's place; its title only restates dates.
     await expect(
       page.getByText("本周周报 · 第 47 周 · 11月17日–11月23日"),
     ).toBeVisible();
-    await expect(page.getByText("还没有本周计划。")).toBeVisible();
+    await expect(
+      page.getByText("练了 3 次，卧推又涨了 2.5 公斤。"),
+    ).toBeVisible();
+    await expect(page.getByText("这周练得很稳")).toHaveCount(0);
+    await expect(page.getByText("想问什么都可以")).toHaveCount(0);
+    // The weekly plan lives on 今天, not here.
+    await expect(
+      page.getByText(/本周计划/).filter({ visible: true }),
+    ).toHaveCount(0);
+
+    await page.getByRole("button", { name: "关闭本周周报" }).click();
+    expect(dismissed).toEqual(["PATCH"]);
+    await expect(
+      page.getByText("练了 3 次，卧推又涨了 2.5 公斤。"),
+    ).toHaveCount(0);
     await expect(page.getByText("想问什么都可以")).toBeVisible();
     await expect(page.getByText("我会先看你的训练记录再回答")).toBeVisible();
     const suggestions = page
@@ -110,10 +128,10 @@ test.describe("coach page before the first question", () => {
       "我是不是偏科",
       "帮我排一下下周计划",
     ]);
-    // No saved answers yet, so no entry row.
-    await expect(page.getByRole("button", { name: /收藏的回答/ })).toHaveCount(
-      0,
-    );
+    // No saved answers yet, so no 收藏 in the header.
+    await expect(
+      page.getByRole("button", { exact: true, name: "收藏的回答" }),
+    ).toHaveCount(0);
     for (const gone of [
       "主动训练洞察",
       "已保存洞察",
@@ -150,7 +168,6 @@ test.describe("coach page before the first question", () => {
     await expect(
       page.getByRole("button", { name: "我的", exact: true }),
     ).toHaveCount(0);
-    await expect(page.getByText("这周练得很稳")).toHaveCount(0);
     await expect(page.getByText("想问什么都可以")).toHaveCount(0);
 
     release();
@@ -160,15 +177,10 @@ test.describe("coach page before the first question", () => {
     await expect(page.getByText("正在整理回答")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "新对话" })).toBeEnabled();
 
-    // The weekly plan folds into one line and opens in place.
-    const folded = page.getByRole("button", { name: "本周计划 · 还没有" });
-    await expect(folded).toBeVisible();
-    await folded.click();
-    await expect(page.getByText("还没有本周计划。")).toBeVisible();
-    await page.getByRole("button", { name: "收起本周计划" }).click();
+    // No plan line in the conversation either.
     await expect(
-      page.getByRole("button", { name: "本周计划 · 还没有" }),
-    ).toBeVisible();
+      page.getByText(/本周计划/).filter({ visible: true }),
+    ).toHaveCount(0);
 
     await page.getByRole("button", { name: "新对话" }).click();
     await expect(page.getByText("想问什么都可以")).toBeVisible();
@@ -202,6 +214,105 @@ test.describe("coach page before the first question", () => {
       mode: "next_training_focus",
       message: "今天练什么",
     });
+  });
+
+  test("the first screen fits a short phone: nothing scrolls and the questions sit right above the input", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ height: 667, width: 375 });
+    await installEmptyAuthenticatedApp(page);
+    // The busiest first screen: a weekly report and saved answers.
+    await page.unroute("**/api/training/weekly-report-digest");
+    await page.route("**/api/training/weekly-report-digest", (route) =>
+      route.fulfill(jsonData({ digest: WEEKLY_DIGEST })),
+    );
+    await page.unroute("**/api/assistant/insights");
+    await page.route("**/api/assistant/insights", (route) =>
+      route.fulfill(
+        jsonData({ items: [savedInsight("ins-1", "m-1", "上周训练报告")] }),
+      ),
+    );
+
+    await openCoach(page);
+    await expect(page.getByText(WEEKLY_DIGEST.summary)).toBeVisible();
+    await expect(
+      page.getByRole("button", { exact: true, name: "收藏的回答" }),
+    ).toBeVisible();
+
+    const input = page.getByRole("textbox", { name: "想问教练什么" });
+    const layout = await input.evaluate((field) => {
+      const bar = field.closest("form")?.getBoundingClientRect();
+      const rows = document.querySelectorAll('[aria-label="建议问题"] button');
+      const lastRow = rows[rows.length - 1]?.getBoundingClientRect();
+
+      return {
+        gap: bar && lastRow ? bar.top - lastRow.bottom : Number.NaN,
+        overflow: document.documentElement.scrollHeight - window.innerHeight,
+      };
+    });
+    expect(layout.overflow).toBeLessThanOrEqual(0);
+    expect(layout.gap).toBeGreaterThanOrEqual(0);
+    expect(layout.gap).toBeLessThanOrEqual(40);
+  });
+
+  test("in a long conversation the header with 收藏 and 新对话 stays on top", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ height: 667, width: 375 });
+    await installEmptyAuthenticatedApp(page);
+    await page.addInitScript(
+      ([key]) => window.localStorage.setItem(key ?? "", "session-coach"),
+      [SESSION_KEY],
+    );
+    await page.unroute("**/api/assistant/insights");
+    await page.route("**/api/assistant/insights", (route) =>
+      route.fulfill(
+        jsonData({ items: [savedInsight("ins-1", "m-1", "上周训练报告")] }),
+      ),
+    );
+    await page.route("**/api/assistant/sessions/*/messages", (route) =>
+      route.fulfill(
+        jsonData({
+          messages: Array.from({ length: 6 }, (_, index) => [
+            {
+              created_at: "2026-11-22T12:00:00.000Z",
+              id: `u${index}`,
+              role: "user",
+              text: `第 ${index + 1} 个问题`,
+            },
+            {
+              created_at: "2026-11-22T12:00:05.000Z",
+              id: `a${index}`,
+              role: "assistant",
+              structured_output: structuredOutput({
+                intent: "knowledge",
+                messageId: `a${index}`,
+              }),
+              text: "组间休息两到三分钟就行。\n大重量的复合动作休息久一点，三到五分钟。\n小肌群的孤立动作一分钟左右。",
+            },
+          ]).flat(),
+        }),
+      ),
+    );
+
+    await openCoach(page);
+    const header = page
+      .locator("header")
+      .filter({ has: page.getByRole("button", { name: "新对话" }) });
+    await expect(
+      header.getByRole("button", { exact: true, name: "收藏的回答" }),
+    ).toBeVisible();
+
+    const scrolled = await page.evaluate(() => {
+      const room = document.documentElement.scrollHeight - window.innerHeight;
+      window.scrollTo(0, Math.floor(room / 2));
+      return room;
+    });
+    expect(scrolled).toBeGreaterThan(300);
+    await expect.poll(async () => (await header.boundingBox())?.y).toBe(0);
+    await expect(
+      header.getByRole("button", { name: "新对话" }),
+    ).toBeInViewport();
   });
 });
 
@@ -582,7 +693,7 @@ test.describe("an answer that does not finish", () => {
 });
 
 test.describe("saved answers", () => {
-  test("收藏 turns into 已收藏, the entry counts them, and deleting asks first and waits for the server", async ({
+  test("收藏 turns into 已收藏, the header opens the list mid-conversation, and deleting asks first and waits for the server", async ({
     context,
     page,
   }) => {
@@ -633,8 +744,8 @@ test.describe("saved answers", () => {
     );
 
     await openCoach(page);
-    const entry = page.getByRole("button", { name: "收藏的回答 1" });
-    await expect(entry).toBeVisible();
+    const entry = page.getByRole("button", { exact: true, name: "收藏的回答" });
+    await expect(entry).toHaveText("收藏");
 
     await ask(page, "这周练得怎么样");
     const save = page.getByRole("button", { name: "收藏", exact: true });
@@ -653,10 +764,11 @@ test.describe("saved answers", () => {
       "这周练了 3 次",
     );
 
-    await page.getByRole("button", { name: "新对话" }).click();
-    await page.getByRole("button", { name: "收藏的回答 2" }).click();
+    // Still in the conversation: the header's 收藏 opens the list.
+    await expect(page.getByRole("button", { name: "新对话" })).toBeVisible();
+    await entry.click();
 
-    const list = page.getByRole("dialog", { name: "收藏的回答" });
+    const list = page.getByRole("dialog", { exact: true, name: "收藏的回答" });
     await expect(list.getByText("本周训练报告", { exact: true })).toBeVisible();
     await expect(list.getByText("上周训练报告", { exact: true })).toBeVisible();
     await list.getByText("上周训练报告", { exact: true }).click();
@@ -691,8 +803,9 @@ test.describe("saved answers", () => {
     expect(deleted).toEqual(["DELETE ins-old", "DELETE ins-old"]);
 
     await list.getByRole("button", { name: "关闭收藏的回答" }).click();
+    await expect(entry).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "收藏的回答 1" }),
+      page.getByText("这周练了 3 次，卧推稳定在 77.5 公斤。"),
     ).toBeVisible();
   });
 
@@ -1001,10 +1114,10 @@ test("no English, AI or developer words anywhere on the coach page", async ({
   expect(await findBannedCopy(page), "opened evidence").toEqual([]);
 
   await page.getByRole("button", { name: "新对话" }).click();
-  await page.getByRole("button", { name: "收藏的回答 1" }).click();
+  await page.getByRole("button", { exact: true, name: "收藏的回答" }).click();
   await expect(
     page
-      .getByRole("dialog", { name: "收藏的回答" })
+      .getByRole("dialog", { exact: true, name: "收藏的回答" })
       .getByText("本周训练报告", { exact: true }),
   ).toBeVisible();
   expect(await findBannedCopy(page), "saved answers").toEqual([]);
@@ -1076,11 +1189,12 @@ test.describe("after review", () => {
     });
 
     await openCoach(page);
-    const entry = page.getByRole("button", { name: /^收藏的回答/ });
-    await expect(entry).toContainText("没加载出来");
+    // Saves that could not be read still get the entry.
+    const entry = page.getByRole("button", { exact: true, name: "收藏的回答" });
+    await expect(entry).toHaveText("收藏");
     await entry.click();
 
-    const list = page.getByRole("dialog", { name: "收藏的回答" });
+    const list = page.getByRole("dialog", { exact: true, name: "收藏的回答" });
     await expect(
       list.getByText("收藏没加载出来。你收藏的回答都还在，再试一次就好。"),
     ).toBeVisible();
@@ -1232,11 +1346,14 @@ test.describe("after review", () => {
       page.getByRole("button", { name: "调整", exact: true }),
     ).toHaveCount(0);
 
-    // The folded plan line opens in place and its title line folds it back.
-    await page.getByRole("button", { name: /^本周计划 · 已练 0\/1/ }).click();
-    await page.getByRole("button", { name: "收起本周计划" }).click();
+    // The plan lives on 今天, and the draft links there.
     await expect(
-      page.getByRole("button", { name: /^本周计划 · 已练 0\/1/ }),
-    ).toBeVisible();
+      page.getByText(/^本周计划/).filter({ visible: true }),
+    ).toHaveCount(0);
+    await page.getByRole("button", { name: "在今天页查看" }).click();
+    await expect(page.getByText("计划 1 个动作，已练 0 个")).toBeVisible();
+    await page.getByRole("button", { name: "展开查看本周计划" }).click();
+    await expect(page.getByText("3 组 × 5-8 次 · 休息 120 秒")).toBeVisible();
+    await expect(page.getByText("0/3 组")).toBeVisible();
   });
 });

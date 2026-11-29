@@ -315,6 +315,7 @@ export function App() {
           exercises={exerciseSearch.exercises}
           isActive={activeTab === "assistant"}
           onOpenProfile={openProfile}
+          onOpenToday={() => setActiveTab("training")}
           selectedExerciseId={selectedProgressExerciseId}
           selectedExerciseName={selectedProgressExerciseName}
           token={auth.token}

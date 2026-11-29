@@ -1,91 +1,45 @@
-import { useEffect, useState } from "react";
-
 import { Card } from "../../components/Card";
 import { IconButton } from "../../components/IconButton";
 import { useTheme } from "../../theme/ThemeContext";
 import { TYPE } from "../../theme/tokens";
-import {
-  dismissWeeklyReportDigest,
-  getWeeklyReportDigest,
-  type WeeklyReportDigest,
-} from "./weekly-report-digest-api";
+import type { WeeklyReportDigest } from "./weekly-report-digest-api";
 
 export interface AssistantWeeklyReportDigestProps {
-  token: string | null;
+  digest: WeeklyReportDigest;
+  isDismissing: boolean;
+  onDismiss: () => void;
 }
 
+/**
+ * The weekly report card (docs/UI_SPEC.md 4.6.1): one caption line naming the
+ * week, the summary, and a close button. The server's title only restates the
+ * dates, so it is not shown.
+ *
+ * @param props - The report and its close handler
+ * @returns Weekly report card
+ */
 export function AssistantWeeklyReportDigest(
   props: AssistantWeeklyReportDigestProps,
 ) {
   const { theme } = useTheme();
-  const [digest, setDigest] = useState<WeeklyReportDigest | null>(null);
-  const [isDismissing, setIsDismissing] = useState(false);
-
-  useEffect(() => {
-    if (!props.token) {
-      setDigest(null);
-      return;
-    }
-
-    let isActive = true;
-
-    getWeeklyReportDigest(props.token)
-      .then((nextDigest) => {
-        if (isActive) {
-          setDigest(nextDigest);
-        }
-      })
-      .catch(() => {
-        if (isActive) {
-          setDigest(null);
-        }
-      });
-
-    return () => {
-      isActive = false;
-    };
-  }, [props.token]);
-
-  async function dismissDigest(): Promise<void> {
-    if (!props.token || digest === null) {
-      return;
-    }
-
-    setIsDismissing(true);
-
-    try {
-      await dismissWeeklyReportDigest(props.token, digest.id);
-      setDigest(null);
-    } finally {
-      setIsDismissing(false);
-    }
-  }
-
-  if (digest === null) {
-    return null;
-  }
+  const { digest } = props;
 
   return (
     <Card>
-      <section style={containerStyle}>
+      <section aria-label="本周周报" style={containerStyle}>
         <div style={contentStyle}>
           <span style={{ color: theme.colors.ink3, ...TYPE.caption }}>
             本周周报 · {formatDigestMeta(digest)}
           </span>
-          <h3
-            style={{ color: theme.colors.ink, ...TYPE.conclusion, margin: 0 }}
-          >
-            {digest.title}
-          </h3>
-          <p style={{ color: theme.colors.ink2, ...TYPE.body, margin: 0 }}>
+          <p style={{ color: theme.colors.ink, ...TYPE.body, margin: 0 }}>
             {digest.summary}
           </p>
         </div>
         <IconButton
-          disabled={isDismissing}
+          disabled={props.isDismissing}
           icon="x"
           label="关闭本周周报"
-          onClick={() => void dismissDigest()}
+          onClick={props.onDismiss}
         />
       </section>
     </Card>

@@ -24,6 +24,8 @@ export interface AssistantPlanCardProps {
   onAccept?: ((plan: AssistantPlanDraft) => void) | undefined;
   isAccepting?: boolean | undefined;
   isAccepted?: boolean | undefined;
+  /** Opens 今天, where the accepted plan now lives. */
+  onViewPlan?: (() => void) | undefined;
 }
 
 const STRATEGY_LABEL: Record<AssistantPlanStrategy, string> = {
@@ -182,6 +184,11 @@ export function AssistantPlanCard(props: AssistantPlanCardProps) {
               : props.isAccepting
                 ? "设置中…"
                 : "设为本周计划"}
+          </Button>
+        ) : null}
+        {props.isAccepted && props.onViewPlan ? (
+          <Button onClick={props.onViewPlan} variant="text">
+            在今天页查看
           </Button>
         ) : null}
       </div>
