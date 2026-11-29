@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   getBodyPartForMuscleCode,
-  getBodyPartForMuscleName,
   getWorkoutBodyPart,
   getWorkoutTrainingType,
 } from "./body-part";
@@ -18,20 +17,6 @@ describe("getBodyPartForMuscleCode", () => {
 
   it("returns null for unknown codes instead of guessing", () => {
     expect(getBodyPartForMuscleCode("forearms")).toBeNull();
-  });
-});
-
-describe("getBodyPartForMuscleName", () => {
-  it("keeps arm heads apart from the shoulder rule", () => {
-    expect(getBodyPartForMuscleName("肱二头肌")).toBe("二头");
-    expect(getBodyPartForMuscleName("肱三头肌")).toBe("三头");
-    expect(getBodyPartForMuscleName("三角肌中束")).toBe("肩");
-  });
-
-  it("maps leg and back children", () => {
-    expect(getBodyPartForMuscleName("腘绳肌")).toBe("腿");
-    expect(getBodyPartForMuscleName("背阔肌")).toBe("背");
-    expect(getBodyPartForMuscleName("上胸")).toBe("胸");
   });
 });
 

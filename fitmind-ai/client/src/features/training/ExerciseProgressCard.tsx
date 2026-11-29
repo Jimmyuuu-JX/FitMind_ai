@@ -1,3 +1,5 @@
+import { useEffect, useRef } from "react";
+
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
 import { Skeleton } from "../../components/Skeleton";
@@ -115,6 +117,9 @@ export function ExerciseProgressCard(props: ExerciseProgressCardProps) {
   );
 }
 
+/** The pill row bleeds into the card padding by this much on each side. */
+const STRIP_PADDING = 16;
+
 function PillRow(props: {
   activeId: string | null;
   onMore: () => void;
@@ -123,6 +128,35 @@ function PillRow(props: {
 }) {
   const { theme } = useTheme();
   const reducedMotion = usePrefersReducedMotion();
+  const stripRef = useRef<HTMLDivElement>(null);
+
+  // Keep the selected pill on screen: a pick from 更多 lands first in the row
+  // while the row may still be scrolled to its end.
+  useEffect(() => {
+    const strip = stripRef.current;
+    const active = strip?.querySelector<HTMLElement>('[aria-pressed="true"]');
+
+    if (!strip || !active) {
+      return;
+    }
+
+    const left = active.offsetLeft - STRIP_PADDING;
+    const right =
+      active.offsetLeft +
+      active.offsetWidth +
+      STRIP_PADDING -
+      strip.clientWidth;
+    const target =
+      strip.scrollLeft > left ? left : strip.scrollLeft < right ? right : null;
+
+    if (target !== null) {
+      strip.scrollTo({
+        behavior: reducedMotion ? "auto" : "smooth",
+        left: target,
+      });
+    }
+  }, [props.activeId, reducedMotion]);
+
   const pillStyle = (isActive: boolean): React.CSSProperties => ({
     ...TYPE.caption,
     backgroundColor: isActive ? theme.colors.primary : theme.colors.sunk,
@@ -143,13 +177,15 @@ function PillRow(props: {
   return (
     <div
       aria-label="选择动作"
+      ref={stripRef}
       role="group"
       style={{
         display: "flex",
         gap: 8,
-        margin: "0 -16px",
+        margin: `0 -${STRIP_PADDING}px`,
         overflowX: "auto",
-        padding: "0 16px",
+        padding: `0 ${STRIP_PADDING}px`,
+        position: "relative",
         scrollbarWidth: "none",
       }}
     >

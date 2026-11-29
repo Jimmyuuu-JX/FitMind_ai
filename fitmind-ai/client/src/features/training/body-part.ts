@@ -39,20 +39,6 @@ const CODE_TO_PART: Record<string, BodyPart> = {
   upper_chest: "胸",
 };
 
-/**
- * Chinese-name rules, checked in order, for payloads that only carry the
- * muscle group's display name (the muscle-load endpoint).
- */
-const NAME_RULES: ReadonlyArray<[RegExp, BodyPart]> = [
-  [/二头/u, "二头"],
-  [/三头/u, "三头"],
-  [/三角|肩/u, "肩"],
-  [/胸/u, "胸"],
-  [/背|斜方/u, "背"],
-  [/腿|股|腘|臀|小腿/u, "腿"],
-  [/核心|腹/u, "核心"],
-];
-
 /** Keywords users write in session notes, e.g. "胸肩训练 1" or "练背". */
 const NOTE_RULES: ReadonlyArray<[RegExp, BodyPart]> = [
   [/胸/u, "胸"],
@@ -80,16 +66,6 @@ const DOMINANCE_ORDER: BodyPart[] = [
 
 export function getBodyPartForMuscleCode(code: string): BodyPart | null {
   return CODE_TO_PART[code.trim().toLowerCase()] ?? null;
-}
-
-export function getBodyPartForMuscleName(name: string): BodyPart | null {
-  for (const [pattern, part] of NAME_RULES) {
-    if (pattern.test(name)) {
-      return part;
-    }
-  }
-
-  return null;
 }
 
 /**
@@ -212,6 +188,27 @@ const CODE_TO_SIDE: Record<string, "push" | "pull"> = {
   upper_back: "pull",
   upper_chest: "push",
 };
+
+/**
+ * Training type of one muscle for the 进展 均衡 card (docs/UI_SPEC.md 4.5.2):
+ * upper-body muscles by their push / pull side (so rear delts are pull, front
+ * and side delts push), leg muscles are leg, core and unknown codes other.
+ *
+ * @param code - Muscle dictionary code
+ * @returns push, pull, leg or other
+ */
+export function getTrainingTypeForMuscleCode(
+  code: string,
+): "push" | "pull" | "leg" | "other" {
+  const key = code.trim().toLowerCase();
+  const side = CODE_TO_SIDE[key];
+
+  if (side) {
+    return side;
+  }
+
+  return CODE_TO_PART[key] === "腿" ? "leg" : "other";
+}
 
 /**
  * Classifies a whole session into a training type (docs/UI_SPEC.md 1.1).

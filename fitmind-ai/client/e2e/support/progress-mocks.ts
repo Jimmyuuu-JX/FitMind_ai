@@ -209,10 +209,30 @@ export const PROGRESS_LIBRARY = [
   ),
 ];
 
+/** Seeded dictionary codes by name_zh. */
+const CODE_BY_NAME: Record<string, string> = {
+  三角肌前束: "front_delts",
+  三角肌后束: "rear_delts",
+  核心: "core",
+  肱三头肌: "triceps",
+  肱二头肌: "biceps",
+  股四头肌: "quads",
+  胸: "chest",
+  背阔肌: "lats",
+  臀部: "glutes",
+};
+
 /** One muscle group row of a muscle-load response. */
 function group(id: number, name: string, weightedVolume: number, sets: number) {
+  const code = CODE_BY_NAME[name];
+
+  if (!code) {
+    throw new Error(`No seeded code for ${name}`);
+  }
+
   return {
     contribution_ratio: 0,
+    muscle_group_code: code,
     muscle_group_id: `c3c3c3c3-0000-4000-8000-${`${id}`.padStart(12, "0")}`,
     muscle_group_name: name,
     raw_volume: weightedVolume,

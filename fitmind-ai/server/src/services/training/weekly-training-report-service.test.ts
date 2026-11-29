@@ -156,6 +156,7 @@ describe("getUserWeeklyTrainingReport", () => {
       top_muscle_groups: [
         {
           muscle_group_id: "44444444-4444-4444-8444-444444444444",
+          muscle_group_code: "chest",
           muscle_group_name: "Chest",
           set_count: 9,
           total_reps: 45,
@@ -168,6 +169,7 @@ describe("getUserWeeklyTrainingReport", () => {
       low_volume_muscle_groups: [
         {
           muscle_group_id: "55555555-5555-4555-8555-555555555555",
+          muscle_group_code: "legs",
           muscle_group_name: "Legs",
           set_count: 3,
           total_reps: 24,

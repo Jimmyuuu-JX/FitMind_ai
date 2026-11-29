@@ -35,6 +35,8 @@ export interface MuscleLoadTopExerciseDto {
 
 export interface MuscleLoadGroupDto {
   muscle_group_id: string;
+  /** Dictionary code (chest, rear_delts …); clients classify by it, not by the name. */
+  muscle_group_code: string;
   muscle_group_name: string;
   set_count: number;
   total_reps: number;
@@ -81,6 +83,7 @@ const totalsSchema = z.object({
 
 const muscleGroupSchema = z.object({
   muscle_group_id: z.string().uuid(),
+  muscle_group_code: z.string().min(1),
   muscle_group_name: z.string().min(1),
   set_count: z.number().int().nonnegative(),
   total_reps: z.number().int().nonnegative(),
@@ -150,6 +153,7 @@ export async function getUserMuscleLoad(
 
   const byMuscleGroup = muscleGroups.map((row) => ({
     muscle_group_id: row.muscle_group_id,
+    muscle_group_code: row.muscle_group_code,
     muscle_group_name: row.muscle_group_name,
     set_count: row.set_count,
     total_reps: row.total_reps,

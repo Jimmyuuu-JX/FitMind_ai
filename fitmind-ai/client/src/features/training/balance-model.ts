@@ -1,7 +1,4 @@
-import {
-  getBodyPartForMuscleName,
-  getTrainingTypeForBodyPart,
-} from "./body-part";
+import { getTrainingTypeForMuscleCode } from "./body-part";
 import type { MuscleLoadGroup, MuscleLoadResponse } from "./muscle-load-api";
 
 /**
@@ -68,16 +65,12 @@ export interface BalanceTypeShare {
 }
 
 /**
- * Which training type a muscle group belongs to (docs/UI_SPEC.md 1.1), via the
- * body-part map: chest, shoulders, triceps push; back, biceps pull; legs and
- * glutes are legs; core and anything unmapped is other.
+ * Which training type a muscle group belongs to, by its dictionary code (see
+ * {@link getTrainingTypeForMuscleCode}): rear delts count as pull, front and
+ * side delts as push; core and unknown codes are other.
  */
-export function getBalanceType(muscleGroupName: string): BalanceType {
-  const type = getTrainingTypeForBodyPart(
-    getBodyPartForMuscleName(muscleGroupName),
-  );
-
-  return type === "upper" ? "other" : type;
+export function getBalanceType(muscleGroupCode: string): BalanceType {
+  return getTrainingTypeForMuscleCode(muscleGroupCode);
 }
 
 /**
@@ -109,7 +102,7 @@ export function buildBalanceShares(
       continue;
     }
 
-    const type = getBalanceType(group.muscle_group_name);
+    const type = getBalanceType(group.muscle_group_code);
     byType.set(type, [...(byType.get(type) ?? []), group]);
   }
 

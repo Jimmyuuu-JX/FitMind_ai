@@ -21,6 +21,7 @@ interface MuscleLoadTotalsRow {
 
 interface MuscleLoadGroupRow {
   muscle_group_id: string;
+  muscle_group_code: string;
   muscle_group_name: string;
   set_count: number;
   total_reps: number;
@@ -182,6 +183,7 @@ export async function getMuscleLoad(
                 / NULLIF(exercise_weight_totals.total_weight, 0)
               ) AS weighted_volume,
             mg.id AS muscle_group_id,
+            mg.code AS muscle_group_code,
             COALESCE(NULLIF(mg.name_zh, ''), mg.name_en) AS muscle_group_name
           FROM included_sets
           JOIN exercise_muscles em ON em.exercise_id = included_sets.exercise_id
@@ -192,13 +194,14 @@ export async function getMuscleLoad(
         )
         SELECT
           muscle_group_id,
+          muscle_group_code,
           muscle_group_name,
           COUNT(DISTINCT set_id)::int AS set_count,
           COALESCE(SUM(reps), 0)::int AS total_reps,
           COALESCE(SUM(raw_volume), 0)::numeric AS raw_volume,
           COALESCE(SUM(weighted_volume), 0)::numeric AS weighted_volume
         FROM weighted_set_muscles
-        GROUP BY muscle_group_id, muscle_group_name
+        GROUP BY muscle_group_id, muscle_group_code, muscle_group_name
         ORDER BY weighted_volume DESC, set_count DESC, muscle_group_name ASC
       `,
       params,

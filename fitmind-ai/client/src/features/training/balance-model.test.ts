@@ -10,6 +10,19 @@ import type { MuscleLoadGroup } from "./muscle-load-api";
 
 let counter = 0;
 
+/** Seeded dictionary codes by name_zh. */
+const CODE_BY_NAME: Record<string, string> = {
+  三角肌前束: "front_delts",
+  三角肌后束: "rear_delts",
+  小腿: "calves",
+  核心: "core",
+  肱三头肌: "triceps",
+  肱二头肌: "biceps",
+  股四头肌: "quads",
+  胸: "chest",
+  背阔肌: "lats",
+};
+
 function group(
   name: string,
   weightedVolume: number,
@@ -19,6 +32,7 @@ function group(
 
   return {
     contribution_ratio: 0,
+    muscle_group_code: CODE_BY_NAME[name] ?? "unknown",
     muscle_group_id: `mg-${counter}`,
     muscle_group_name: name,
     raw_volume: weightedVolume,
@@ -44,19 +58,23 @@ function load(groups: MuscleLoadGroup[], workoutCount = 3) {
 }
 
 describe("getBalanceType", () => {
-  it("maps the dictionary's muscle names through the body-part map", () => {
-    expect(getBalanceType("胸")).toBe("push");
-    expect(getBalanceType("上胸")).toBe("push");
-    expect(getBalanceType("三角肌前束")).toBe("push");
-    expect(getBalanceType("肱三头肌")).toBe("push");
-    expect(getBalanceType("背阔肌")).toBe("pull");
-    expect(getBalanceType("上背")).toBe("pull");
-    expect(getBalanceType("肱二头肌")).toBe("pull");
-    expect(getBalanceType("股四头肌")).toBe("leg");
-    expect(getBalanceType("腘绳肌")).toBe("leg");
-    expect(getBalanceType("臀大肌")).toBe("leg");
-    expect(getBalanceType("核心")).toBe("other");
-    expect(getBalanceType("前臂")).toBe("other");
+  it("classifies muscles by code, rear delts on the pull side", () => {
+    expect(getBalanceType("chest")).toBe("push");
+    expect(getBalanceType("upper_chest")).toBe("push");
+    expect(getBalanceType("front_delts")).toBe("push");
+    expect(getBalanceType("side_delts")).toBe("push");
+    expect(getBalanceType("shoulders")).toBe("push");
+    expect(getBalanceType("triceps")).toBe("push");
+    expect(getBalanceType("rear_delts")).toBe("pull");
+    expect(getBalanceType("lats")).toBe("pull");
+    expect(getBalanceType("upper_back")).toBe("pull");
+    expect(getBalanceType("biceps")).toBe("pull");
+    expect(getBalanceType("quads")).toBe("leg");
+    expect(getBalanceType("hamstrings")).toBe("leg");
+    expect(getBalanceType("glutes")).toBe("leg");
+    expect(getBalanceType("calves")).toBe("leg");
+    expect(getBalanceType("core")).toBe("other");
+    expect(getBalanceType("forearms")).toBe("other");
   });
 });
 
@@ -179,5 +197,19 @@ describe("formatShare", () => {
     expect(formatShare(0.623)).toBe("62%");
     expect(formatShare(0.004)).toBe("<1%");
     expect(formatShare(0)).toBe("0%");
+  });
+});
+
+describe("rear delts", () => {
+  it("count toward 拉, not 推", () => {
+    const shares = buildBalanceShares([
+      group("胸", 5000),
+      group("三角肌后束", 3000),
+      group("背阔肌", 2000),
+    ]);
+
+    expect(
+      Object.fromEntries(shares.map((share) => [share.type, share.ratio])),
+    ).toEqual({ pull: 0.5, push: 0.5 });
   });
 });

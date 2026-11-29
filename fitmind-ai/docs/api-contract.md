@@ -663,7 +663,7 @@ Response data:
 
 - `range`: requested date-only range.
 - `totals`: workout count, set count, total reps, raw volume, weighted volume, and represented muscle-group count.
-- `by_muscle_group`: grouped muscle rows with raw volume, weighted volume, contribution ratio, and top contributing exercises.
+- `by_muscle_group`: grouped muscle rows with `muscle_group_id`, `muscle_group_code` (dictionary code such as `chest` or `rear_delts`; classify by this, not by the display name), `muscle_group_name`, raw volume, weighted volume, contribution ratio, and top contributing exercises.
 - `top_muscle_groups`: highest weighted-volume groups.
 - `low_volume_muscle_groups`: lowest nonzero recorded-volume groups; this is not an `undertrained` judgment.
 - `evidence`: workout ids, set ids, and calculation rules.

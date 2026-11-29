@@ -257,6 +257,8 @@ test("an exercise without weights uses 次; same-day sessions draw two dots with
 test("更多 opens the library; 看进展 selects that exercise, puts it first and loads it", async ({
   page,
 }) => {
+  // Phone width, so the pill row overflows and tapping 更多 scrolls it.
+  await page.setViewportSize({ height: 812, width: 375 });
   const mocks = await installProgressApp(page);
   await openProgress(page);
   await expect(conclusion(progressCard(page))).toHaveText("5 周停在 77.5 kg");
@@ -276,6 +278,8 @@ test("更多 opens the library; 看进展 selects that exercise, puts it first a
       .getByRole("button"),
   ).toHaveText(["哑铃弯举", ...PILL_ORDER, "更多"]);
   await expect(pill(page, "哑铃弯举")).toHaveAttribute("aria-pressed", "true");
+  // The row scrolls back from 更多 so the pick, now first, is on screen.
+  await expect(pill(page, "哑铃弯举")).toBeInViewport({ ratio: 1 });
   // Recorded once: no chart, the 4th button.
   await expect(conclusion(progressCard(page))).toHaveText(
     "再记一次就能画出走势",

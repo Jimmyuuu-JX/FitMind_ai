@@ -23,6 +23,8 @@ export interface MuscleLoadTopExercise {
 
 export interface MuscleLoadGroup {
   muscle_group_id: string;
+  /** Dictionary code (chest, rear_delts …); classify by this, not by the name. */
+  muscle_group_code: string;
   muscle_group_name: string;
   set_count: number;
   total_reps: number;

@@ -156,7 +156,8 @@ function BalanceRow(props: {
           cursor: "pointer",
           display: "grid",
           gap: 12,
-          gridTemplateColumns: "28px 1fr 44px 16px",
+          // Two-character labels (其他, 上肢) at body size need 30px.
+          gridTemplateColumns: "32px 1fr 44px 16px",
           minHeight: 44,
           padding: 0,
           textAlign: "left",
@@ -164,7 +165,9 @@ function BalanceRow(props: {
         }}
         type="button"
       >
-        <span style={{ ...TYPE.body, fontWeight: 600 }}>{label}</span>
+        <span style={{ ...TYPE.body, fontWeight: 600, whiteSpace: "nowrap" }}>
+          {label}
+        </span>
         <span
           style={{
             backgroundColor: theme.colors.sunk,
