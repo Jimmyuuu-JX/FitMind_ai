@@ -12,6 +12,7 @@ import {
   getWorkoutController,
   getTrainingSummaryController,
   getWeeklyTrainingReportController,
+  getWeeklyVolumeController,
   listWorkoutsController,
   parseWorkoutIntakeController,
   updateSetController,
@@ -46,6 +47,7 @@ workoutsRouter.post(
   parseWorkoutIntakeController,
 );
 workoutsRouter.get("/training/summary", getTrainingSummaryController);
+workoutsRouter.get("/training/weekly-volume", getWeeklyVolumeController);
 workoutsRouter.get("/workouts/:id", getWorkoutController);
 workoutsRouter.post("/workouts", createWorkoutController);
 workoutsRouter.patch("/workouts/:id", updateWorkoutController);

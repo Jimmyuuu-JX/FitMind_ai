@@ -455,6 +455,7 @@ When exceeded, both endpoints return:
 | 端点 | 用途 | 关键返回 |
 | --- | --- | --- |
 | `GET /api/training/summary` | 区间训练汇总 | `range` / `totals`（次数·组数·次数·容量）/ `by_exercise`（按容量降序）/ `evidence` |
+| `GET /api/training/weekly-volume` | 按 7 天分桶的训练汇总 | 见「Progress Page Addition」一节 |
 | `GET /api/training/exercise-progress` | 单动作进展，额外需 `exercise_id`(uuid) | `exercise` / `totals`（含 `max_weight_kg`、`estimated_1rm_kg`）/ `sessions`（按时间升序）/ `evidence` |
 | `GET /api/training/muscle-load` | 肌群加权容量分布 | 见「Phase 4.3 Addition」一节 |
 | `GET /api/training/recommendation-context` | 给助手用的确定性上下文预览 | `summary` / `focus_exercises` / `recent_workouts` |
@@ -666,6 +667,45 @@ Response data:
 - `top_muscle_groups`: highest weighted-volume groups.
 - `low_volume_muscle_groups`: lowest nonzero recorded-volume groups; this is not an `undertrained` judgment.
 - `evidence`: workout ids, set ids, and calculation rules.
+
+------
+
+## Progress Page Addition - Weekly Volume
+
+### GET /api/training/weekly-volume
+
+按 7 天一桶返回一段日期内每桶的训练次数、组数和总重量，供进展页的「每周训练」一次拿到 12 周的数据，不按周逐个请求 summary。
+
+鉴权、同意门禁、用户隔离与错误信封同 `/api/training/summary`：`user_id` 只取自登录态，查询参数里的 `user_id` 不起作用。
+
+Query：
+
+- `start_date`：`YYYY-MM-DD`，第一桶的第一天。服务端不判断一周从哪天开始，起点由调用方给出（进展页传本周一往前推 11 周的周一）。
+- `end_date`：`YYYY-MM-DD`，最后一桶截到这一天，可以不满 7 天。
+
+校验（均为 `400 VALIDATION_ERROR`）：缺参数、不是合法日期、`start_date` 晚于 `end_date`、超过 53 桶（区间超过 371 天）。
+
+计算：
+
+- 从 `start_date` 起每 7 天一桶，第 N 桶为 `start_date + 7(N-1)` 到 `min(start_date + 7N - 1, end_date)`。
+- 每桶算进哪些训练、重量怎么算与 summary 完全一致：`performed_at >= 桶起::date` 且 `performed_at < (桶止::date + INTERVAL '1 day')`，`weight_kg`、`reps` 为空按 0，`total_volume = Σ weight_kg × reps`。因此任何一桶的三个数都等于用同一段日期请求 summary 得到的 `totals.workout_count` / `set_count` / `total_volume`。
+- 一次请求只发一条 SQL，桶数不影响查询次数。
+
+Response data：
+
+```json
+{
+  "range": { "start_date": "2026-09-07", "end_date": "2026-11-25" },
+  "weeks": [
+    { "start_date": "2026-09-07", "end_date": "2026-09-13", "workout_count": 3, "set_count": 42, "total_volume": 12400 },
+    { "start_date": "2026-11-23", "end_date": "2026-11-25", "workout_count": 0, "set_count": 0, "total_volume": 0 }
+  ]
+}
+```
+
+`weeks` 按时间从早到晚，覆盖区间内每一桶；没有训练的那一桶也在，数值为 0。
+
+真实数据库对照：`CONSENT_SQL_TEST_DATABASE_URL=<allowlisted-local-url> pnpm --filter @fitmind/server run verify:weekly-volume-sql` 在一个迁移过的本地测试库里逐桶比较本接口与 summary 的 `totals`，并检查用户隔离和桶边界。
 
 ------
 

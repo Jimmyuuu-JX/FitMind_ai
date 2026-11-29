@@ -24,6 +24,11 @@ import { getUserExerciseProgress } from "../services/training/exercise-progress-
 import { getUserMuscleLoad } from "../services/training/muscle-load-service.js";
 import { getUserRecommendationContext } from "../services/training/recommendation-context-service.js";
 import { getUserTrainingSummary } from "../services/training/training-summary-service.js";
+import {
+  countWeeklyBuckets,
+  getUserWeeklyVolume,
+  MAX_WEEKLY_VOLUME_BUCKETS,
+} from "../services/training/weekly-volume-service.js";
 import { getUserWeeklyTrainingReport } from "../services/training/weekly-training-report-service.js";
 import { parseUserWorkoutIntakeDraft } from "../services/training/workout-intake-service.js";
 import { createSuccessResponse } from "../utils/api-response.js";
@@ -85,6 +90,21 @@ const weeklyReportQuerySchema = trainingDateRangeSchema.extend({
   exercise_id: z.string().uuid().optional(),
 });
 
+const weeklyVolumeQuerySchema = trainingDateRangeSchema.superRefine(
+  (value, ctx) => {
+    if (
+      value.start_date <= value.end_date &&
+      countWeeklyBuckets(value) > MAX_WEEKLY_VOLUME_BUCKETS
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["end_date"],
+        message: `The range may span at most ${MAX_WEEKLY_VOLUME_BUCKETS} weeks (${MAX_WEEKLY_VOLUME_BUCKETS * 7} days).`,
+      });
+    }
+  },
+);
+
 function parseIdParams(params: Request["params"]): { id: string } {
   return idParamsSchema.parse(params);
 }
@@ -129,6 +149,28 @@ export async function getTrainingSummaryController(
     end_date: typeof req.query.end_date === "string" ? req.query.end_date : "",
   });
   const result = await getUserTrainingSummary(res.locals.userId, query);
+
+  return res.status(200).json(createSuccessResponse(result));
+}
+
+/**
+ * Return per-week training totals for the authenticated user.
+ *
+ * @param req - Express request with date range query params; buckets start at
+ *   `start_date` and run 7 days each, the last one ending at `end_date`.
+ * @param res - Express response with authenticated locals.
+ * @returns JSON weekly-volume response.
+ */
+export async function getWeeklyVolumeController(
+  req: Request,
+  res: Response<unknown, AuthLocals>,
+) {
+  const query = weeklyVolumeQuerySchema.parse({
+    start_date:
+      typeof req.query.start_date === "string" ? req.query.start_date : "",
+    end_date: typeof req.query.end_date === "string" ? req.query.end_date : "",
+  });
+  const result = await getUserWeeklyVolume(res.locals.userId, query);
 
   return res.status(200).json(createSuccessResponse(result));
 }

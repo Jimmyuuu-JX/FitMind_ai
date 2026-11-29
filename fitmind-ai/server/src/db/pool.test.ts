@@ -219,6 +219,7 @@ describe("database pool source inventory", () => {
       "user-consent-repository.ts",
       "user-health-data-repository.ts",
       "weekly-report-digest-repository.ts",
+      "weekly-volume-repository.ts",
     ]);
     expect(
       sources.some(({ source }) => source.includes("createRepositoryPool")),
