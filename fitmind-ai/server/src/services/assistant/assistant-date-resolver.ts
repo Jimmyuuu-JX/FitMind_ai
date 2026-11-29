@@ -55,8 +55,8 @@ const SHADOWING_EXPRESSIONS: readonly string[] = [
   "下个星期",
 ];
 
-/** Sunday, per the project's week-start decision. */
-const WEEK_START_DAY = 0;
+/** Monday, per the project's week-start decision: every week runs Monday to Sunday. */
+const WEEK_START_DAY = 1;
 
 /**
  * Resolves at most one supported time term from a complete assistant message.

@@ -14,7 +14,7 @@ export interface UseWeeklyTrendResult {
 /**
  * Loads per-week totals for the trailing weeks, oldest first.
  *
- * The training endpoints have no weekly bucket, so each Sunday-to-Saturday
+ * The training endpoints have no weekly bucket, so each Monday-to-Sunday
  * week asks the summary (sessions, sets, volume) and muscle-load (per-part
  * weighted volume) endpoints once. Every number is still the server's
  * deterministic calculation for that exact week, not a client estimate.

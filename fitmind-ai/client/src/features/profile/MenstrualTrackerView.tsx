@@ -25,7 +25,7 @@ import {
   PersonalToolShell,
 } from "./PersonalToolShell";
 
-const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
+const WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"];
 
 export function MenstrualTrackerView(props: {
   onBack: () => void;
@@ -314,7 +314,7 @@ function buildMonthCells(month: Date) {
   const start = new Date(
     month.getFullYear(),
     month.getMonth(),
-    1 - first.getDay(),
+    1 - ((first.getDay() + 6) % 7),
   );
   return Array.from({ length: 42 }, (_, index) => {
     const date = new Date(

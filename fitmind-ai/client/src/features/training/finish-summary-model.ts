@@ -2,6 +2,7 @@ import type {
   WorkoutDetailDto,
   WorkoutSummaryDto,
 } from "../../../../shared/src/training";
+import { startOfWeek } from "./analysis-range";
 import type { ExerciseProgressSession } from "./exercise-progress-api";
 import {
   daysBetweenKeys,
@@ -352,9 +353,5 @@ export function buildHeadline(input: HeadlineInput): string {
 
 /** The Monday (local YYYY-MM-DD) of the week a date falls in. */
 function mondayKey(date: Date): string {
-  const sinceMonday = (date.getDay() + 6) % 7;
-
-  return toWorkoutLocalDateKey(
-    new Date(date.getFullYear(), date.getMonth(), date.getDate() - sinceMonday),
-  );
+  return toWorkoutLocalDateKey(startOfWeek(date));
 }

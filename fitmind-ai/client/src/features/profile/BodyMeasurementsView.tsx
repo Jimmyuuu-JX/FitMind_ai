@@ -581,7 +581,7 @@ function BodyCalendar(props: {
             gridTemplateColumns: "repeat(7, minmax(0, 1fr))",
           }}
         >
-          {["日", "一", "二", "三", "四", "五", "六"].map((day) => (
+          {["一", "二", "三", "四", "五", "六", "日"].map((day) => (
             <span
               key={day}
               style={{
@@ -735,7 +735,7 @@ function buildCalendar(month: Date) {
   const start = new Date(
     month.getFullYear(),
     month.getMonth(),
-    1 - first.getDay(),
+    1 - ((first.getDay() + 6) % 7),
   );
   return Array.from({ length: 42 }, (_, index) => {
     const date = new Date(

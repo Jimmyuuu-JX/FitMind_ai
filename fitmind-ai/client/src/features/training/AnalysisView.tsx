@@ -111,7 +111,7 @@ export function AnalysisView(props: AnalysisViewProps) {
         token={token}
       />
 
-      <SectionHeading note="按周统计 · 周日起算" title="周趋势" />
+      <SectionHeading note="按周统计 · 周一起算" title="周趋势" />
       <WeeklyVolumeCard
         errorMessage={weeklyTrend.errorMessage}
         isLoading={weeklyTrend.isLoading}

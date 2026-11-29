@@ -7,6 +7,7 @@ import type {
   PlannedWorkoutExercise,
   PlannedWorkoutWithAdherence,
 } from "../assistant/planned-workout-api";
+import { startOfWeek } from "./analysis-range";
 import { getWorkoutTrainingType } from "./body-part";
 import { toWorkoutLocalDateKey } from "./workout-calendar-model";
 import { groupWorkoutSets } from "./workout-detail-model";
@@ -415,13 +416,13 @@ export function buildWeek(input: TodayInput): WeekSummary {
   const { now } = input;
   const todayKey = toWorkoutLocalDateKey(now);
   const trainedKeys = new Set(input.workouts.map(getWorkoutDateKey));
-  const sinceMonday = (now.getDay() + 6) % 7;
+  const monday = startOfWeek(now);
   const days = WEEK_LABELS.map((label, index): WeekDay => {
     const dateKey = toWorkoutLocalDateKey(
       new Date(
-        now.getFullYear(),
-        now.getMonth(),
-        now.getDate() - sinceMonday + index,
+        monday.getFullYear(),
+        monday.getMonth(),
+        monday.getDate() + index,
       ),
     );
 

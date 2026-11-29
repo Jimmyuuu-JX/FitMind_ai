@@ -4,7 +4,7 @@ import { resolveAssistantDateRange } from "./assistant-date-resolver.js";
 
 const SHANGHAI = "Asia/Shanghai";
 
-/** 2026-07-29 is a Wednesday; that week starts Sunday 2026-07-26. */
+/** 2026-07-29 is a Wednesday; that week starts Monday 2026-07-27. */
 const WEDNESDAY = new Date("2026-07-29T04:00:00.000Z");
 
 function resolve(message: string, now: Date = WEDNESDAY, timeZone = SHANGHAI) {
@@ -12,12 +12,12 @@ function resolve(message: string, now: Date = WEDNESDAY, timeZone = SHANGHAI) {
 }
 
 describe("supported vocabulary", () => {
-  it("resolves 本周 as Sunday through today", () => {
+  it("resolves 本周 as Monday through today", () => {
     expect(resolve("本周练得怎么样")).toEqual({
       option: {
         end_date: "2026-07-29",
         label: "本周",
-        start_date: "2026-07-26",
+        start_date: "2026-07-27",
         term: "this_week",
       },
       status: "resolved",
@@ -27,18 +27,18 @@ describe("supported vocabulary", () => {
   it("treats 这周 and 这个星期 as the same term", () => {
     for (const message of ["这周练得怎么样", "这个星期练得怎么样"]) {
       expect(resolve(message)).toMatchObject({
-        option: { start_date: "2026-07-26", term: "this_week" },
+        option: { start_date: "2026-07-27", term: "this_week" },
         status: "resolved",
       });
     }
   });
 
-  it("resolves 上周 as the previous complete Sunday-to-Saturday week", () => {
+  it("resolves 上周 as the previous complete Monday-to-Sunday week", () => {
     expect(resolve("上周练了多少")).toEqual({
       option: {
-        end_date: "2026-07-25",
+        end_date: "2026-07-26",
         label: "上周",
-        start_date: "2026-07-19",
+        start_date: "2026-07-20",
         term: "last_week",
       },
       status: "resolved",
@@ -48,7 +48,7 @@ describe("supported vocabulary", () => {
   it("treats 上一周 and 上个星期 as the same term", () => {
     for (const message of ["上一周练了多少", "上个星期练了多少"]) {
       expect(resolve(message)).toMatchObject({
-        option: { end_date: "2026-07-25", start_date: "2026-07-19" },
+        option: { end_date: "2026-07-26", start_date: "2026-07-20" },
         status: "resolved",
       });
     }
@@ -68,10 +68,26 @@ describe("supported vocabulary", () => {
 });
 
 describe("boundaries", () => {
-  it("makes 本周 a single day when today is Sunday", () => {
+  it("makes 本周 the whole Monday-to-Sunday week when today is Sunday", () => {
     expect(resolve("本周", new Date("2026-07-26T04:00:00.000Z"))).toMatchObject(
       {
-        option: { end_date: "2026-07-26", start_date: "2026-07-26" },
+        option: { end_date: "2026-07-26", start_date: "2026-07-20" },
+      },
+    );
+  });
+
+  it("makes 本周 a single day when today is Monday", () => {
+    expect(resolve("本周", new Date("2026-07-27T04:00:00.000Z"))).toMatchObject(
+      {
+        option: { end_date: "2026-07-27", start_date: "2026-07-27" },
+      },
+    );
+  });
+
+  it("makes 上周 the week that ended yesterday when today is Monday", () => {
+    expect(resolve("上周", new Date("2026-07-27T04:00:00.000Z"))).toMatchObject(
+      {
+        option: { end_date: "2026-07-26", start_date: "2026-07-20" },
       },
     );
   });
@@ -79,25 +95,34 @@ describe("boundaries", () => {
   it("keeps Saturday inside the current week, not the next one", () => {
     expect(resolve("本周", new Date("2026-08-01T04:00:00.000Z"))).toMatchObject(
       {
-        option: { end_date: "2026-08-01", start_date: "2026-07-26" },
+        option: { end_date: "2026-08-01", start_date: "2026-07-27" },
+      },
+    );
+  });
+
+  it("crosses a month boundary for 本周", () => {
+    // Wednesday 2026-09-02; this week started Monday 2026-08-31.
+    expect(resolve("本周", new Date("2026-09-02T04:00:00.000Z"))).toMatchObject(
+      {
+        option: { end_date: "2026-09-02", start_date: "2026-08-31" },
       },
     );
   });
 
   it("crosses a month boundary for 上周", () => {
-    // Wednesday 2026-08-05; previous week is 2026-07-26 .. 2026-08-01.
+    // Wednesday 2026-08-05; previous week is 2026-07-27 .. 2026-08-02.
     expect(resolve("上周", new Date("2026-08-05T04:00:00.000Z"))).toMatchObject(
       {
-        option: { end_date: "2026-08-01", start_date: "2026-07-26" },
+        option: { end_date: "2026-08-02", start_date: "2026-07-27" },
       },
     );
   });
 
   it("crosses a year boundary for 上周", () => {
-    // Friday 2027-01-01; previous week is 2026-12-20 .. 2026-12-26.
+    // Friday 2027-01-01; previous week is 2026-12-21 .. 2026-12-27.
     expect(resolve("上周", new Date("2027-01-01T04:00:00.000Z"))).toMatchObject(
       {
-        option: { end_date: "2026-12-26", start_date: "2026-12-20" },
+        option: { end_date: "2026-12-27", start_date: "2026-12-21" },
       },
     );
   });
@@ -113,26 +138,33 @@ describe("boundaries", () => {
 
 describe("time zones", () => {
   it("reads the calendar day of the requested zone, not of UTC", () => {
-    // 2026-07-26T20:00Z is already Monday 2026-07-27 in Shanghai (UTC+8),
-    // so the week that started Sunday 2026-07-26 now spans two days.
+    // 2026-07-26T20:00Z is already Monday 2026-07-27 in Shanghai (UTC+8), so a
+    // new week has just started there, while UTC is still on Sunday
+    // 2026-07-26, the last day of the previous week.
     const instant = new Date("2026-07-26T20:00:00.000Z");
 
     expect(resolve("本周", instant, SHANGHAI)).toMatchObject({
-      option: { end_date: "2026-07-27", start_date: "2026-07-26" },
+      option: { end_date: "2026-07-27", start_date: "2026-07-27" },
     });
     expect(resolve("本周", instant, "UTC")).toMatchObject({
-      option: { end_date: "2026-07-26", start_date: "2026-07-26" },
+      option: { end_date: "2026-07-26", start_date: "2026-07-20" },
     });
   });
 
   it("survives a DST transition inside the resolved week", () => {
-    // US DST ended Sunday 2026-11-01. A week containing it must still be
-    // exactly Sunday 2026-11-01 through Wednesday 2026-11-04 — day arithmetic,
-    // not 7 * 24h of milliseconds.
+    // US DST ended Sunday 2026-11-01, the last day of the week that started
+    // Monday 2026-10-26. A week containing it must still be exactly
+    // 2026-10-26 through 2026-11-01 — day arithmetic, not 7 * 24h of
+    // milliseconds.
     expect(
-      resolve("本周", new Date("2026-11-04T17:00:00.000Z"), "America/New_York"),
+      resolve("本周", new Date("2026-11-01T17:00:00.000Z"), "America/New_York"),
     ).toMatchObject({
-      option: { end_date: "2026-11-04", start_date: "2026-11-01" },
+      option: { end_date: "2026-11-01", start_date: "2026-10-26" },
+    });
+    expect(
+      resolve("上周", new Date("2026-11-04T17:00:00.000Z"), "America/New_York"),
+    ).toMatchObject({
+      option: { end_date: "2026-11-01", start_date: "2026-10-26" },
     });
   });
 
@@ -185,13 +217,13 @@ describe("conflicting terms", () => {
       {
         end_date: "2026-07-29",
         label: "本周",
-        start_date: "2026-07-26",
+        start_date: "2026-07-27",
         term: "this_week",
       },
       {
-        end_date: "2026-07-25",
+        end_date: "2026-07-26",
         label: "上周",
-        start_date: "2026-07-19",
+        start_date: "2026-07-20",
         term: "last_week",
       },
     ]);

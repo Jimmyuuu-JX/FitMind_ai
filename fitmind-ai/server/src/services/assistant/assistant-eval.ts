@@ -439,7 +439,7 @@ export const assistantEntityEvalCases: AssistantEntityEvalCase[] = [
     expected: {
       kind: "tool",
       toolName: "get_training_summary",
-      args: { start_date: "2026-07-26", end_date: "2026-08-01" },
+      args: { start_date: "2026-07-27", end_date: "2026-08-01" },
     },
   },
   {
@@ -450,7 +450,7 @@ export const assistantEntityEvalCases: AssistantEntityEvalCase[] = [
     expected: {
       kind: "tool",
       toolName: "get_training_summary",
-      args: { start_date: "2026-07-19", end_date: "2026-07-25" },
+      args: { start_date: "2026-07-20", end_date: "2026-07-26" },
     },
   },
   {
@@ -511,7 +511,7 @@ export const assistantEntityEvalCases: AssistantEntityEvalCase[] = [
       kind: "tool",
       toolName: "get_exercise_progress",
       args: {
-        start_date: "2026-07-26",
+        start_date: "2026-07-27",
         end_date: "2026-08-01",
         exercise_id: "33333333-3333-4333-8333-333333333333",
       },

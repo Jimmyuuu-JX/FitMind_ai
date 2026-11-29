@@ -1593,3 +1593,24 @@ Rejected:
   change would silently drop the banner.
 - Sending the reason as well. The client has no use for it, and it would put
   the classifier's view of a health question on the wire.
+
+
+## [D62] A week runs Monday to Sunday everywhere
+
+- **Date**: 2026-11-28
+- **Status**: Accepted / implemented
+
+The coach (本周 / 上周), the 进展 page weekly buckets, the 记录 calendar and the
+今天 page all count a week as Monday to Sunday in local dates. 本周 is this
+Monday through today; 上周 is the previous complete Monday-to-Sunday week.
+The client has one function for where a week starts (`startOfWeek` in
+`analysis-range.ts`), and the coach resolver has one constant
+(`WEEK_START_DAY` in `assistant-date-resolver.ts`). The weekly report digest
+was already Monday to Sunday. The reason is to match the calendar people in
+China use, the 今天 page and the weekly summary, so no two pages give
+different counts for the same week.
+
+Rejected:
+
+- Keeping Sunday as the start for the coach and the 进展 page. The 今天 page
+  would say 「本周已练 2 天」 while 进展 said 「本周 0 次」 for the same days.

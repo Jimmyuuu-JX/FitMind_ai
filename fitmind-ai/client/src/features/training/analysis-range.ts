@@ -35,8 +35,8 @@ export interface WeeklyBucket {
  */
 const ALL_TIME_START_DATE = "2000-01-01";
 
-/** Sunday, per the project's week-start decision. */
-const WEEK_START_DAY = 0;
+/** Monday, per the project's week-start decision: every week runs Monday to Sunday. */
+const WEEK_START_DAY = 1;
 
 export const ANALYSIS_RANGE_OPTIONS: AnalysisRangeOption[] = [
   { key: "last7", label: "近 7 天" },
@@ -75,8 +75,8 @@ export function createAnalysisRange(
 /**
  * Builds the trailing week buckets for the weekly-volume chart.
  *
- * Weeks start on Sunday. The newest bucket is the current, still-running week
- * and ends today; older buckets are complete Sunday-to-Saturday weeks.
+ * Weeks start on Monday. The newest bucket is the current, still-running week
+ * and ends today; older buckets are complete Monday-to-Sunday weeks.
  *
  * @param weekCount - Number of buckets, oldest first
  * @param today - Reference day, defaults to now (injectable for tests)
@@ -177,7 +177,15 @@ function startOfDay(date: Date): Date {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate());
 }
 
-function startOfWeek(date: Date): Date {
+/**
+ * The first day (Monday, local midnight) of the week a date falls in. The one
+ * place that decides where a week starts: the analysis buckets, the 今天 week
+ * card and the finish summary all call it.
+ *
+ * @param date - Any local date
+ * @returns Monday of that date's Monday-to-Sunday week, at local midnight
+ */
+export function startOfWeek(date: Date): Date {
   const dayOffset = (date.getDay() - WEEK_START_DAY + 7) % 7;
 
   return addDays(date, -dayOffset);

@@ -36,7 +36,7 @@ export function TrainingOverviewCard(props: TrainingOverviewCardProps) {
       <div style={{ display: "grid", gap: 12 }}>
         <div style={headerRowStyle}>
           <h3 style={titleStyle}>训练概况</h3>
-          <span style={eyebrowStyle(theme)}>周起始为周日</span>
+          <span style={eyebrowStyle(theme)}>周起始为周一</span>
         </div>
 
         {props.errorMessage ? (

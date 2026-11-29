@@ -168,8 +168,8 @@ an optional shortcut.
 
 The v1 vocabulary and inclusive range semantics are:
 
-- `本周` / `这周` / `这个星期`: Sunday through today in the device timezone;
-- `上周` / `上一周` / `上个星期`: the previous complete Sunday-through-Saturday
+- `本周` / `这周` / `这个星期`: Monday through today in the device timezone;
+- `上周` / `上一周` / `上个星期`: the previous complete Monday-through-Sunday
   week;
 - `本月` / `这个月`: the first day of the current month through today;
 - `下周`: not a historical evidence range; `next_week_plan` retains its existing
@@ -309,7 +309,7 @@ would be unreachable UI. It belongs to ER-2C.
 
 ### 5. ER-2A: pure date resolver — 2 code files — implemented, awaiting review
 
-Add the timezone-aware resolver and tests for Sunday boundaries, month starts,
+Add the timezone-aware resolver and tests for Monday boundaries, month starts,
 cross-month/year behavior, DST, invalid zones, and conflicting supported terms.
 
 Implemented 2026-07-27 as `assistant-date-resolver.ts` plus its test. The module
@@ -484,7 +484,7 @@ Browser acceptance scenarios:
    question's result.
 3. Repeat scenario 2 but type “杠铃卧推” instead of clicking.
 4. Type “上周杠铃卧推有没有进步” and verify the tool receives the previous
-   Sunday-through-Saturday range in the device timezone.
+   Monday-through-Sunday range in the device timezone.
 
 Run targeted tests for every batch. Run `pnpm verify` and `pnpm eval` at the ER-1,
 ER-2, and ER-3 checkpoints. No test may call a real provider.

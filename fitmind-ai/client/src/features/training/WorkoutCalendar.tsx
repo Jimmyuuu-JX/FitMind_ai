@@ -38,7 +38,7 @@ export interface WorkoutCalendarProps {
   onLoadMoreWorkouts?: (() => Promise<void>) | undefined;
 }
 
-const WEEKDAY_LABELS = ["日", "一", "二", "三", "四", "五", "六"];
+const WEEKDAY_LABELS = ["一", "二", "三", "四", "五", "六", "日"];
 const MONTH_LABELS = [
   "1 月",
   "2 月",
@@ -57,7 +57,7 @@ const MONTH_LABELS = [
 /**
  * Month calendar that previews each training day's volume and workout notes.
  *
- * Weeks start on Sunday, matching the assistant's "本周" convention. Tapping a
+ * Weeks start on Monday, matching the assistant's "本周" convention. Tapping a
  * day that has records selects it; tapping it again clears the selection. Days
  * without records are inert.
  *
@@ -453,7 +453,7 @@ interface DayCell {
 function buildMonthCells(monthStart: Date): DayCell[] {
   const year = monthStart.getFullYear();
   const month = monthStart.getMonth();
-  const leadingBlanks = monthStart.getDay();
+  const leadingBlanks = (monthStart.getDay() + 6) % 7;
   const gridStart = new Date(year, month, 1 - leadingBlanks);
   const cells: DayCell[] = [];
 
