@@ -26,6 +26,8 @@ export interface WeeklyVolumeWeekDto {
 
 export interface WeeklyVolumeResponseData {
   range: WeeklyVolumeRangeDto;
+  /** Day of the user's earliest workout of all time; null before any. */
+  first_workout_date: string | null;
   weeks: WeeklyVolumeWeekDto[];
 }
 
@@ -40,11 +42,14 @@ const numericSchema = z
   ])
   .pipe(z.number().nonnegative());
 
+const dateOnlySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
 const rowSchema = z.object({
-  start_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  start_date: dateOnlySchema,
   workout_count: z.number().int().nonnegative(),
   set_count: z.number().int().nonnegative(),
   total_volume: numericSchema,
+  first_workout_date: dateOnlySchema.nullable(),
 });
 
 function toUtcMs(dateOnly: string): number {
@@ -106,7 +111,8 @@ export function buildWeeklyBuckets(
  *
  * Every bucket in the range is returned, oldest first; a week without
  * training reports zeros. Each bucket's numbers equal `/api/training/summary`
- * `totals` for the same dates.
+ * `totals` for the same dates. `first_workout_date` lets the client tell the
+ * weeks before the user ever trained from weeks they skipped.
  *
  * @param userId - Authenticated user id
  * @param range - Validated inclusive date-only range
@@ -119,6 +125,7 @@ export async function getUserWeeklyVolume(
   const buckets = buildWeeklyBuckets(range);
   const rows = await getWeeklyVolume({ userId, buckets });
   const byStart = new Map<string, z.infer<typeof rowSchema>>();
+  let firstWorkoutDate: string | null = null;
 
   for (const row of rows) {
     const parsed = rowSchema.parse(row);
@@ -130,10 +137,12 @@ export async function getUserWeeklyVolume(
     }
 
     byStart.set(parsed.start_date, parsed);
+    firstWorkoutDate = parsed.first_workout_date;
   }
 
   return {
     range,
+    first_workout_date: firstWorkoutDate,
     weeks: buckets.map((bucket) => {
       const row = byStart.get(bucket.start_date);
 

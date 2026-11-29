@@ -8,12 +8,14 @@ interface DbPoolLike {
   end?: () => Promise<void>;
 }
 
-/** One bucket that had at least one workout; empty buckets have no row. */
+/** One bucket; a bucket without workouts reports zeros. */
 export interface WeeklyVolumeRow {
   start_date: string;
   workout_count: number;
   set_count: number;
   total_volume: string | number;
+  /** The user's earliest workout day of all time, the same on every row. */
+  first_workout_date: string | null;
 }
 
 export interface WeeklyVolumeBucket {
@@ -31,7 +33,7 @@ export interface WeeklyVolumeFilters {
  *
  * @param filters - Authenticated user id and inclusive date-only buckets
  * @param pool - Optional shared database pool
- * @returns One row per bucket that contains a workout, keyed by its start date
+ * @returns One row per bucket, oldest first, keyed by its start date
  *
  * @remarks
  * Each bucket uses exactly the boundaries of `getTrainingSummary`:
@@ -64,7 +66,7 @@ export async function getWeeklyVolume(
             b.start_date,
             w.id AS workout_id
           FROM buckets b
-          JOIN workouts w
+          LEFT JOIN workouts w
             ON w.user_id = $1
            AND w.performed_at >= b.start_date
            AND w.performed_at < (b.end_date + INTERVAL '1 day')
@@ -76,7 +78,12 @@ export async function getWeeklyVolume(
           COALESCE(
             SUM(COALESCE(s.weight_kg, 0) * COALESCE(s.reps, 0)),
             0
-          )::numeric AS total_volume
+          )::numeric AS total_volume,
+          (
+            SELECT to_char(MIN(earliest.performed_at)::date, 'YYYY-MM-DD')
+            FROM workouts earliest
+            WHERE earliest.user_id = $1
+          ) AS first_workout_date
         FROM bucket_workouts bw
         LEFT JOIN sets s ON s.workout_id = bw.workout_id
         GROUP BY bw.start_date

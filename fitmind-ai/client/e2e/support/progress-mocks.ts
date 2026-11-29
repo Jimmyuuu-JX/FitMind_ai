@@ -10,7 +10,7 @@ import { installEmptyAuthenticatedApp, jsonData } from "./core-ui-state-mocks";
  * starts Monday 2026-09-07 and 近 4 周 starts Monday 2026-11-02. Every
  * exercise is one 动作进展 state, every muscle-load data set lands on one 均衡
  * rule, and the weekly-volume variants cover an empty week, a skipped last
- * week and a skipped week before it. The shapes follow the server DTOs of
+ * week, a skipped week before it and an account that started mid-window. The shapes follow the server DTOs of
  * `/api/training/summary`, `/api/training/exercise-progress`,
  * `/api/training/muscle-load` and `/api/training/weekly-volume`.
  */
@@ -299,7 +299,13 @@ export type BalanceSet = keyof typeof BALANCE_SETS;
  *   be 9.8 吨).
  * - lastWeekOff: 上周 0 → 上周没练.
  * - weekBeforeOff: the week before 上周 is 0 → 前一周没练.
+ * - startedMidWindow: first workout ever on 10/20, in the 7th bar; the mean
+ *   counts weeks 7–11 only, the skipped 9th included: 8.4 吨 (over all 11 it
+ *   would be 3.8 吨). 上周 12.1 吨 against 11 吨 (+10%).
  * - empty: nothing in 12 weeks.
+ *
+ * The first three started long before the 12 weeks, so every ended week
+ * counts (`WEEKLY_FIRST_WORKOUT`).
  */
 export const WEEKLY_SETS = {
   empty: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
@@ -309,12 +315,22 @@ export const WEEKLY_SETS = {
   normal: [
     0, 10000, 14000, 0, 11000, 13000, 12500, 12000, 14000, 12500, 13500, 5000,
   ],
+  startedMidWindow: [0, 0, 0, 0, 0, 0, 9000, 10000, 0, 11000, 12100, 3000],
   weekBeforeOff: [
     0, 10000, 14000, 0, 11000, 13000, 12500, 12000, 14000, 0, 13500, 5000,
   ],
 } as const;
 
 export type WeeklySet = keyof typeof WEEKLY_SETS;
+
+/** `first_workout_date` the server reports with each weekly set. */
+export const WEEKLY_FIRST_WORKOUT: Record<WeeklySet, string | null> = {
+  empty: null,
+  lastWeekOff: "2026-06-01",
+  normal: "2026-06-01",
+  startedMidWindow: "2026-10-20",
+  weekBeforeOff: "2026-06-01",
+};
 
 export interface ProgressMockOptions {
   /** muscle-load data per range start; defaults to even for both. */
@@ -542,6 +558,7 @@ export async function installProgressApp(
 
     return route.fulfill(
       jsonData({
+        first_workout_date: WEEKLY_FIRST_WORKOUT[options.weekly ?? "normal"],
         range: { end_date: end, start_date: start },
         weeks: weeklyBuckets(
           start,

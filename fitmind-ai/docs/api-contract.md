@@ -689,6 +689,7 @@ Query：
 
 - 从 `start_date` 起每 7 天一桶，第 N 桶为 `start_date + 7(N-1)` 到 `min(start_date + 7N - 1, end_date)`。
 - 每桶算进哪些训练、重量怎么算与 summary 完全一致：`performed_at >= 桶起::date` 且 `performed_at < (桶止::date + INTERVAL '1 day')`，`weight_kg`、`reps` 为空按 0，`total_volume = Σ weight_kg × reps`。因此任何一桶的三个数都等于用同一段日期请求 summary 得到的 `totals.workout_count` / `set_count` / `total_volume`。
+- `first_workout_date`：这个用户所有训练里最早一次 `performed_at` 的日期，和分桶用同一时区切日，不受 `start_date` / `end_date` 限制；从没训练过为 `null`。客户端用它区分「还没开始练」和「中途没练」的周。
 - 一次请求只发一条 SQL，桶数不影响查询次数。
 
 Response data：
@@ -696,6 +697,7 @@ Response data：
 ```json
 {
   "range": { "start_date": "2026-09-07", "end_date": "2026-11-25" },
+  "first_workout_date": "2026-03-14",
   "weeks": [
     { "start_date": "2026-09-07", "end_date": "2026-09-13", "workout_count": 3, "set_count": 42, "total_volume": 12400 },
     { "start_date": "2026-11-23", "end_date": "2026-11-25", "workout_count": 0, "set_count": 0, "total_volume": 0 }
@@ -705,7 +707,7 @@ Response data：
 
 `weeks` 按时间从早到晚，覆盖区间内每一桶；没有训练的那一桶也在，数值为 0。
 
-真实数据库对照：`CONSENT_SQL_TEST_DATABASE_URL=<allowlisted-local-url> pnpm --filter @fitmind/server run verify:weekly-volume-sql` 在一个迁移过的本地测试库里逐桶比较本接口与 summary 的 `totals`，并检查用户隔离和桶边界。
+真实数据库对照：`CONSENT_SQL_TEST_DATABASE_URL=<allowlisted-local-url> pnpm --filter @fitmind/server run verify:weekly-volume-sql` 在一个迁移过的本地测试库里逐桶比较本接口与 summary 的 `totals`，并检查用户隔离、桶边界和 `first_workout_date`。
 
 ------
 

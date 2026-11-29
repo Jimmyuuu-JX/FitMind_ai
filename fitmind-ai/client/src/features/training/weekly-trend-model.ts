@@ -4,12 +4,15 @@ import { formatAxisDate } from "./exercise-progress-model";
 
 /**
  * 进展 → 每周训练 (docs/UI_SPEC.md 4.5.3): weekly-volume buckets as chart
- * points and the conclusion line. The mean and the comparison use completed
- * weeks only; the running week is only highlighted (4.5.4).
+ * points and the conclusion line. The mean and the comparison count completed
+ * weeks from the week of the user's first workout on; the running week is
+ * only highlighted (4.5.4).
  */
 
 export interface WeeklyTrendPoint {
   isCurrentWeek: boolean;
+  /** The week ended before the user's first workout ever. */
+  isBeforeFirstWorkout: boolean;
   startDate: string;
   endDate: string;
   setCount: number;
@@ -26,20 +29,37 @@ export const AXIS_LABEL_EVERY = 3;
  *
  * @param weeks - Buckets oldest first
  * @param todayKey - Today, YYYY-MM-DD
+ * @param firstWorkoutDate - Day of the user's first workout ever, null before any
  * @returns Points oldest first
  */
 export function toWeeklyPoints(
   weeks: readonly WeeklyVolumeWeek[],
   todayKey: string,
+  firstWorkoutDate: string | null,
 ): WeeklyTrendPoint[] {
   return weeks.map((week) => ({
     endDate: week.end_date,
+    isBeforeFirstWorkout:
+      firstWorkoutDate === null || week.end_date < firstWorkoutDate,
     isCurrentWeek: week.start_date <= todayKey && todayKey <= week.end_date,
     setCount: week.set_count,
     startDate: week.start_date,
     totalVolume: week.total_volume,
     workoutCount: week.workout_count,
   }));
+}
+
+/**
+ * Whether a week counts toward the mean and the comparison: it has ended,
+ * and it is not from before the user's first workout. The running week is
+ * partial until Sunday, so counting it reports a drop every Monday; the weeks
+ * before someone started are not weeks they skipped.
+ *
+ * @param point - One weekly point
+ * @returns True when the week is counted
+ */
+export function isCountedWeek(point: WeeklyTrendPoint): boolean {
+  return !point.isCurrentWeek && !point.isBeforeFirstWorkout;
 }
 
 export interface WeekOverWeek {
@@ -50,22 +70,19 @@ export interface WeekOverWeek {
 }
 
 /**
- * Compares the two most recent *completed* weeks.
- *
- * The running week is partial until Sunday, so comparing it with a full
- * week reports a drop every Monday. Skipping it keeps the number honest.
+ * Compares the two most recent counted weeks ({@link isCountedWeek}).
  *
  * @param points - Weekly points, oldest first, the last may be the running week
  * @param pick - Metric to compare
- * @returns Comparison, or null when fewer than two completed weeks exist
+ * @returns Comparison, or null when fewer than two counted weeks exist
  */
-export function compareCompletedWeeks(
+export function compareCountedWeeks(
   points: readonly WeeklyTrendPoint[],
   pick: (point: WeeklyTrendPoint) => number,
 ): WeekOverWeek | null {
-  const completed = points.filter((point) => !point.isCurrentWeek);
-  const current = completed.at(-1);
-  const previous = completed.at(-2);
+  const counted = points.filter(isCountedWeek);
+  const current = counted.at(-1);
+  const previous = counted.at(-2);
 
   if (!current || !previous) {
     return null;
@@ -84,25 +101,24 @@ export function compareCompletedWeeks(
 }
 
 /**
- * Mean of a metric over completed weeks only (see {@link compareCompletedWeeks}).
+ * Mean of a metric over counted weeks ({@link isCountedWeek}).
  *
  * @param points - Weekly points, oldest first
  * @param pick - Metric to average
- * @returns Mean, or 0 when there is no completed week
+ * @returns Mean, or null when no week is counted yet
  */
-export function averageCompletedWeeks(
+export function averageCountedWeeks(
   points: readonly WeeklyTrendPoint[],
   pick: (point: WeeklyTrendPoint) => number,
-): number {
-  const completed = points.filter((point) => !point.isCurrentWeek);
+): number | null {
+  const counted = points.filter(isCountedWeek);
 
-  if (completed.length === 0) {
-    return 0;
+  if (counted.length === 0) {
+    return null;
   }
 
   return (
-    completed.reduce((total, point) => total + pick(point), 0) /
-    completed.length
+    counted.reduce((total, point) => total + pick(point), 0) / counted.length
   );
 }
 
@@ -117,8 +133,9 @@ export function formatTonnage(kilograms: number): string {
 
 /**
  * The 每周训练 card's title: the weekly mean, then last week against the one
- * before. Variants: 「和前一周差不多」 at 0%, 「上周没练」, 「前一周没练」, and
- * 「近 12 周还没有训练」 when no bucket has a workout.
+ * before. Variants: 「和前一周差不多」 at 0%, 「上周没练」, 「前一周没练」,
+ * 「本周刚开始练，下周起算周均」 when the first workout is in the running week,
+ * and 「近 12 周还没有训练」 when no bucket has a workout.
  *
  * @param points - Weekly points, oldest first
  * @returns Title sentence
@@ -130,8 +147,14 @@ export function buildWeeklyConclusion(
     return `近 ${points.length} 周还没有训练`;
   }
 
-  const mean = `周均 ${formatTonnage(averageCompletedWeeks(points, (point) => point.totalVolume))}`;
-  const change = compareCompletedWeeks(points, (point) => point.totalVolume);
+  const average = averageCountedWeeks(points, (point) => point.totalVolume);
+
+  if (average === null) {
+    return "本周刚开始练，下周起算周均";
+  }
+
+  const mean = `周均 ${formatTonnage(average)}`;
+  const change = compareCountedWeeks(points, (point) => point.totalVolume);
 
   if (!change) {
     return mean;
@@ -156,6 +179,31 @@ export function buildWeeklyConclusion(
   }
 
   return `${mean}，上周比前一周${percent > 0 ? "多" : "少"} ${Math.abs(percent)}%`;
+}
+
+/**
+ * The note under the chart that explains the dashed mean line; it says the
+ * mean starts at the first workout when the chart shows ended weeks from
+ * before it.
+ *
+ * @param points - Weekly points, oldest first
+ * @returns Note, or null when no mean line is drawn
+ */
+export function weeklyMeanCaption(
+  points: readonly WeeklyTrendPoint[],
+): string | null {
+  const mean = averageCountedWeeks(points, (point) => point.totalVolume);
+
+  // No line is drawn for a missing or zero mean, so there is nothing to explain.
+  if (mean === null || mean <= 0) {
+    return null;
+  }
+
+  return points.some(
+    (point) => !point.isCurrentWeek && point.isBeforeFirstWorkout,
+  )
+    ? "虚线是周均，从你开始练的那周算，不算本周"
+    : "虚线是周均，不算本周";
 }
 
 /**

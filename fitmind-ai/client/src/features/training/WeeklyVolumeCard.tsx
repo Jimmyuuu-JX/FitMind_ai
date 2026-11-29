@@ -13,11 +13,12 @@ import { SKELETON_DELAY_MS, useDelayedFlag } from "./use-delayed-flag";
 import type { ProgressResource } from "./use-progress-resource";
 import type { WeeklyVolumeResponse } from "./weekly-volume-api";
 import {
-  averageCompletedWeeks,
+  averageCountedWeeks,
   buildWeeklyConclusion,
   formatTonnage,
   toWeeklyPoints,
   weeklyAxisLabel,
+  weeklyMeanCaption,
 } from "./weekly-trend-model";
 import { formatAxisDate } from "./exercise-progress-model";
 
@@ -30,8 +31,9 @@ const CHART_HEIGHT = 120;
 
 /**
  * 进展 → 每周训练 (docs/UI_SPEC.md 4.5.3): twelve weekly bars from one
- * weekly-volume request, this week in `primary`, the mean of completed weeks
- * as a dashed line, and the conclusion as the title.
+ * weekly-volume request, this week in `primary`, the mean of the counted
+ * weeks (ended, from the first workout on) as a dashed line, and the
+ * conclusion as the title.
  *
  * @param props - The card's weekly-volume resource and today
  * @returns Card element
@@ -44,10 +46,15 @@ export function WeeklyVolumeCard(props: WeeklyVolumeCardProps) {
     SKELETON_DELAY_MS,
   );
   const points = resource.data
-    ? toWeeklyPoints(resource.data.weeks, props.todayKey)
+    ? toWeeklyPoints(
+        resource.data.weeks,
+        props.todayKey,
+        resource.data.first_workout_date,
+      )
     : [];
   const hasTraining = points.some((point) => point.workoutCount > 0);
-  const mean = averageCompletedWeeks(points, (point) => point.totalVolume);
+  const mean = averageCountedWeeks(points, (point) => point.totalVolume);
+  const caption = weeklyMeanCaption(points);
 
   return (
     <Card>
@@ -71,7 +78,7 @@ export function WeeklyVolumeCard(props: WeeklyVolumeCardProps) {
                         `${point.isCurrentWeek ? "本周" : `${formatAxisDate(point.startDate)} 那周`} ${formatTonnage(point.totalVolume)}`,
                     )
                     .join("，")}`}
-                  averageValue={mean > 0 ? mean : null}
+                  averageValue={mean !== null && mean > 0 ? mean : null}
                   bars={points.map((point, index) => ({
                     highlight: point.isCurrentWeek,
                     key: point.startDate,
@@ -80,15 +87,17 @@ export function WeeklyVolumeCard(props: WeeklyVolumeCardProps) {
                   }))}
                   height={CHART_HEIGHT}
                 />
-                <p
-                  style={{
-                    ...TYPE.caption,
-                    color: theme.colors.ink3,
-                    margin: 0,
-                  }}
-                >
-                  虚线是周均，不算本周
-                </p>
+                {caption !== null ? (
+                  <p
+                    style={{
+                      ...TYPE.caption,
+                      color: theme.colors.ink3,
+                      margin: 0,
+                    }}
+                  >
+                    {caption}
+                  </p>
+                ) : null}
               </>
             ) : null}
           </FadeIn>

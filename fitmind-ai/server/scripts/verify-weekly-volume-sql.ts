@@ -1,8 +1,9 @@
 /**
  * Checks GET /api/training/weekly-volume's SQL against an allowlisted local
  * PostgreSQL: every bucket must equal the training summary's `totals` for the
- * same dates, only the owner's workouts may count, and the bucket boundaries
- * must fall on the same half-open days as the summary.
+ * same dates, only the owner's workouts may count, the bucket boundaries
+ * must fall on the same half-open days as the summary, and
+ * `first_workout_date` must be the owner's own earliest workout day.
  *
  * It deliberately ignores DATABASE_URL and deletes only the probe rows it
  * creates.
@@ -119,7 +120,8 @@ async function main() {
     for (const workout of OWNER_WORKOUTS) {
       await addWorkout(ownerId, workout.at, workout.sets);
     }
-    // Another user's heavy sessions in the same weeks.
+    // Another user's heavy sessions in the same weeks, and an earlier start.
+    await addWorkout(otherId, "2026-08-01 09:00:00", [[200, 10]]);
     await addWorkout(otherId, "2026-09-07 09:00:00", [[200, 10]]);
     await addWorkout(otherId, "2026-09-21 09:00:00", [[200, 10]]);
     await addWorkout(otherId, "2026-11-24 09:00:00", [[200, 10]]);
@@ -167,7 +169,13 @@ async function main() {
         Number(byStart.get("2026-09-14")?.total_volume) === 400,
       "the next Monday 00:00 opens the second bucket; a 0 kg set adds 0 kg",
     );
-    assert(!byStart.has("2026-09-21"), "the empty third week returns no row");
+    assert(
+      rows.length === buckets.length &&
+        byStart.get("2026-09-21")?.workout_count === 0 &&
+        byStart.get("2026-09-21")?.set_count === 0 &&
+        Number(byStart.get("2026-09-21")?.total_volume) === 0,
+      "every bucket has a row; the empty third week is all zeros",
+    );
     assert(
       byStart.get("2026-09-28")?.workout_count === 2,
       "two sessions on one day count as two workouts",
@@ -181,13 +189,41 @@ async function main() {
     console.log("\n[3] only the owner's workouts count");
     const otherRows = await getWeeklyVolume({ userId: otherId, buckets }, pool);
     assert(
-      otherRows.map((row) => row.start_date).join() ===
-        "2026-09-07,2026-09-21,2026-11-23",
+      otherRows
+        .filter((row) => row.workout_count > 0)
+        .map((row) => row.start_date)
+        .join() === "2026-09-07,2026-09-21,2026-11-23",
       "the other user sees only their own three weeks",
     );
     assert(
       Number(byStart.get("2026-09-07")?.total_volume) === 600 + 500 + 400,
       "the other user's 2000 kg set is not in the owner's first week",
+    );
+
+    console.log("\n[4] first_workout_date is the owner's own earliest day");
+    assert(
+      rows.every((row) => row.first_workout_date === "2026-09-06"),
+      "the owner's 2026-09-06 23:59:59 session, outside the range, is their first day",
+    );
+    assert(
+      otherRows.every((row) => row.first_workout_date === "2026-08-01"),
+      "the other user's earlier start does not leak into the owner's answer",
+    );
+    const neverId = (
+      (
+        await pool.query(
+          `INSERT INTO users (email, password_hash, display_name)
+           VALUES ($1, 'hash', 'Weekly volume probe') RETURNING id`,
+          [`weekly-volume-never-${stamp}@example.com`],
+        )
+      ).rows[0] as { id: string }
+    ).id;
+    userIds.push(neverId);
+    const neverRows = await getWeeklyVolume({ userId: neverId, buckets }, pool);
+    assert(
+      neverRows.length === buckets.length &&
+        neverRows.every((row) => row.first_workout_date === null),
+      "an account that never trained gets null on every bucket",
     );
 
     console.log("\nALL WEEKLY-VOLUME SQL CHECKS PASSED\n");

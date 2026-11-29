@@ -10,6 +10,8 @@ export interface WeeklyVolumeWeek {
 
 export interface WeeklyVolumeResponse {
   range: { start_date: string; end_date: string };
+  /** Day of the user's first workout ever; null before any. */
+  first_workout_date: string | null;
   weeks: WeeklyVolumeWeek[];
 }
 

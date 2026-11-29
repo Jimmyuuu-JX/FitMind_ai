@@ -347,11 +347,16 @@ test("均衡: no training in the range draws no bars", async ({ page }) => {
   ).toHaveCount(0);
 });
 
-for (const [set, title] of [
-  ["normal", "周均 10.2 吨，上周比前一周多 8%"],
-  ["lastWeekOff", "周均 9.0 吨，上周没练"],
-  ["weekBeforeOff", "周均 9.1 吨，前一周没练"],
-  ["empty", "近 12 周还没有训练"],
+for (const [set, title, caption] of [
+  ["normal", "周均 10.2 吨，上周比前一周多 8%", "虚线是周均，不算本周"],
+  ["lastWeekOff", "周均 9.0 吨，上周没练", "虚线是周均，不算本周"],
+  ["weekBeforeOff", "周均 9.1 吨，前一周没练", "虚线是周均，不算本周"],
+  [
+    "startedMidWindow",
+    "周均 8.4 吨，上周比前一周多 10%",
+    "虚线是周均，从你开始练的那周算，不算本周",
+  ],
+  ["empty", "近 12 周还没有训练", null],
 ] as const) {
   test(`每周训练: ${title}`, async ({ page }) => {
     await installProgressApp(page, { weekly: set });
@@ -360,10 +365,13 @@ for (const [set, title] of [
 
     await expect(conclusion(card)).toHaveText(title);
 
-    if (set === "empty") {
+    if (caption === null) {
       await expect(card.locator("[data-bar-key]")).toHaveCount(0);
+      await expect(card.getByText(/^虚线是周均/)).toHaveCount(0);
       return;
     }
+
+    await expect(card.getByText(caption, { exact: true })).toBeVisible();
 
     // 12 bars; only this week's is highlighted, and it is labelled 本周.
     await expect(card.locator("[data-bar-key]")).toHaveCount(12);

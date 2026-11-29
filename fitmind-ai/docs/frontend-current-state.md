@@ -53,7 +53,7 @@
 
 - 进展页只有动作进展、均衡、每周训练三张卡，没有页面级范围切换；规则与文案以 `UI_SPEC.md` 4.5 为准。`AnalysisView` 第一次显示时才开始取数，每张卡用 `use-progress-resource.ts` 各管自己的加载、失败和重试；换范围或换动作时旧数据留在原处，新数据到了再淡入。
 - 每周训练用一次 `GET /api/training/weekly-volume` 拿 12 周，不再按周逐个请求 summary / muscle-load。进入页面固定 4 个请求（weekly-volume、muscle-load、12 周 summary、exercise-progress），由 `client/e2e/progress-page.spec.ts` 守住。
-- 结论都由纯函数算：`exercise-progress-model.ts`（断档 / 平台期 / 上升 / 其他）、`balance-model.ts`（推拉腿归类与均衡结论）、`weekly-trend-model.ts`（周均与环比只用已结束的整周）。
+- 结论都由纯函数算：`exercise-progress-model.ts`（断档 / 平台期 / 上升 / 其他）、`balance-model.ts`（推拉腿归类与均衡结论）、`weekly-trend-model.ts`（周均与环比只算从第一次训练那周起、已结束的整周）。
 - 「问教练」经 `App.tsx` 的 `coachAskRequest`（带递增 `id`）交给 `AssistantWorkspace`，同一个 `id` 只消费一次；教练忙时只填输入框。请求体用 `subjectExerciseId`，在 `auto` 模式下也带上这个动作的 `exercise_id`。
 
 ### 认证表单状态隔离（2026-08-07，fitmind-drl）

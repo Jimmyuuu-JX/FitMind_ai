@@ -44,7 +44,11 @@ describe("getWeeklyVolume", () => {
     await getWeeklyVolume({ userId: USER_ID, buckets }, pool);
 
     const sql = squash(String(pool.query.mock.calls[0]?.[0]));
-    expect(sql).toContain("JOIN workouts w ON w.user_id = $1");
+    expect(sql).toContain("LEFT JOIN workouts w ON w.user_id = $1");
+    // The all-time first workout is the same user's, not anyone's.
+    expect(sql).toContain(
+      "SELECT to_char(MIN(earliest.performed_at)::date, 'YYYY-MM-DD') FROM workouts earliest WHERE earliest.user_id = $1",
+    );
     // The user id is the only scalar parameter; nothing else can widen it.
     expect(sql).not.toMatch(/\$4/);
   });

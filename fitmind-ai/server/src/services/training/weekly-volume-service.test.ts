@@ -102,12 +102,14 @@ describe("getUserWeeklyVolume", () => {
         workout_count: 2,
         set_count: 9,
         total_volume: "4210.50",
+        first_workout_date: "2026-03-14",
       },
       {
         start_date: "2026-11-23",
         workout_count: 1,
         set_count: 3,
         total_volume: 0,
+        first_workout_date: "2026-03-14",
       },
     ]);
 
@@ -126,6 +128,7 @@ describe("getUserWeeklyVolume", () => {
     });
     expect(result).toEqual({
       range: { start_date: "2026-11-02", end_date: "2026-11-25" },
+      first_workout_date: "2026-03-14",
       weeks: [
         {
           start_date: "2026-11-02",
@@ -166,6 +169,7 @@ describe("getUserWeeklyVolume", () => {
         workout_count: 1,
         set_count: 1,
         total_volume: 100,
+        first_workout_date: "2026-11-02",
       },
     ]);
 
@@ -184,6 +188,45 @@ describe("getUserWeeklyVolume", () => {
         workout_count: 1,
         set_count: 1,
         total_volume: "not-a-number",
+        first_workout_date: "2026-11-02",
+      },
+    ]);
+
+    await expect(
+      getUserWeeklyVolume(USER_ID, {
+        start_date: "2026-11-02",
+        end_date: "2026-11-08",
+      }),
+    ).rejects.toThrow();
+  });
+
+  it("reports first_workout_date as null before the user ever trained", async () => {
+    mockedGetWeeklyVolume.mockResolvedValueOnce([
+      {
+        start_date: "2026-11-02",
+        workout_count: 0,
+        set_count: 0,
+        total_volume: 0,
+        first_workout_date: null,
+      },
+    ]);
+
+    await expect(
+      getUserWeeklyVolume(USER_ID, {
+        start_date: "2026-11-02",
+        end_date: "2026-11-08",
+      }),
+    ).resolves.toMatchObject({ first_workout_date: null });
+  });
+
+  it("refuses a malformed first_workout_date instead of passing it on", async () => {
+    mockedGetWeeklyVolume.mockResolvedValueOnce([
+      {
+        start_date: "2026-11-02",
+        workout_count: 1,
+        set_count: 1,
+        total_volume: 100,
+        first_workout_date: "2026-11-02T08:00:00Z",
       },
     ]);
 

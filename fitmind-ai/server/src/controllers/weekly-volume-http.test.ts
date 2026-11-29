@@ -153,6 +153,7 @@ describe("GET /api/training/weekly-volume", () => {
         workout_count: 2,
         set_count: 8,
         total_volume: "3150.00",
+        first_workout_date: "2026-04-06",
       },
     ]);
 
@@ -165,6 +166,7 @@ describe("GET /api/training/weekly-volume", () => {
       ok: true,
       data: {
         range: { start_date: "2026-11-02", end_date: "2026-11-18" },
+        first_workout_date: "2026-04-06",
         weeks: [
           {
             start_date: "2026-11-02",
