@@ -16,7 +16,11 @@ import {
   type ToolChatResult,
 } from "../ai/openai-compatible-tool-chat.js";
 import { executeAiTool } from "../ai/tools/tool-executor.js";
-import { verifyAnswerFaithfulness } from "./answer-faithfulness.js";
+import {
+  verifiedNumbersIn,
+  verifyAnswerFaithfulness,
+  type AnswerFaithfulnessResult,
+} from "./answer-faithfulness.js";
 import type { AssistantStructuredAnswer } from "./assistant-answer-composer.js";
 import {
   runMockAssistantTurn,
@@ -171,6 +175,40 @@ export function historyMessagesFrom(rows: ChatMessageRow[]): ToolChatMessage[] {
   return messages;
 }
 
+/**
+ * Numbers in the earlier answers that {@link historyMessagesFrom} sends, which
+ * passed those answers' own check. The model sees those answers but not the
+ * tool results behind them, so this turn's check accepts them too.
+ */
+export function historyVerifiedNumbersFrom(rows: ChatMessageRow[]): number[] {
+  const numbers: number[] = [];
+
+  for (const row of rows.slice(-HISTORY_MESSAGE_LIMIT)) {
+    if (row.role !== "assistant") {
+      continue;
+    }
+
+    const output = row.structured_output as {
+      answer?: AssistantStructuredAnswer;
+      faithfulness?: AnswerFaithfulnessResult;
+    } | null;
+
+    // An answer that was never checked carries nothing over.
+    if (output?.answer === undefined || output.faithfulness === undefined) {
+      continue;
+    }
+
+    numbers.push(
+      ...verifiedNumbersIn(
+        answerToHistoryText(output.answer),
+        output.faithfulness.unverifiedClaims,
+      ),
+    );
+  }
+
+  return numbers;
+}
+
 async function resolveSession(
   userId: string,
   input: CoachTurnInput,
@@ -212,6 +250,8 @@ async function finishTurn(input: {
   runs: CoachToolRun[];
   llmCalls: AssistantLlmCallRecord[];
   checkFaithfulness: boolean;
+  /** Checked numbers of the earlier answers in this turn's history. */
+  carriedNumbers?: readonly number[] | undefined;
   /** Set only for the medical-boundary answer; stored with the turn. */
   safety?: MockAssistantTurnResponseData["safety"] | undefined;
   options: AssistantOrchestratorOptions | undefined;
@@ -221,6 +261,7 @@ async function finishTurn(input: {
     ? verifyAnswerFaithfulness(
         answer,
         input.runs.filter((run) => run.ok).map((run) => run.output),
+        input.carriedNumbers,
       )
     : undefined;
   const response: MockAssistantTurnResponseData = {
@@ -371,9 +412,8 @@ async function runCoachTurn(
   });
 
   const timeZone = input.timezone ?? FALLBACK_TIME_ZONE;
-  const history = historyMessagesFrom(
-    await listMessagesForSession(sessionId, userId),
-  );
+  const sessionRows = await listMessagesForSession(sessionId, userId);
+  const history = historyMessagesFrom(sessionRows);
   const messages: ToolChatMessage[] = [
     {
       role: "system",
@@ -472,6 +512,7 @@ async function runCoachTurn(
     runs,
     llmCalls,
     checkFaithfulness: true,
+    carriedNumbers: historyVerifiedNumbersFrom(sessionRows),
     options,
   });
 }

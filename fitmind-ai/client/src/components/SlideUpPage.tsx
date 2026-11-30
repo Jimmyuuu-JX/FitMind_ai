@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { createPortal } from "react-dom";
 
 import { useTheme } from "../theme/ThemeContext";
+import { useEscapeToClose } from "./layer-stack";
 import { presenceTransition, usePresence } from "./motion";
 
 export interface SlideUpPageProps {
@@ -28,7 +29,7 @@ export interface SlideUpPageProps {
  * back down on close, with the backdrop fading in step.
  *
  * Stays mounted through the exit animation, locks page scroll while open, and
- * closes on Escape.
+ * closes on Escape when it is the frontmost sheet or page.
  *
  * @param props - Content slots, open state and close handler
  * @returns Portal-mounted page, or null once fully closed
@@ -39,6 +40,8 @@ export function SlideUpPage(props: SlideUpPageProps) {
   const variant = props.variant ?? "sheet";
   const { onClose, open } = props;
 
+  useEscapeToClose(open, onClose);
+
   useEffect(() => {
     if (!open) {
       return;
@@ -46,18 +49,11 @@ export function SlideUpPage(props: SlideUpPageProps) {
 
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
 
     return () => {
       document.body.style.overflow = previousOverflow;
-      window.removeEventListener("keydown", onKeyDown);
     };
-  }, [onClose, open]);
+  }, [open]);
 
   if (!presence.isMounted) {
     return null;

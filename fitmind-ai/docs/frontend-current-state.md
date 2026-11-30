@@ -60,6 +60,8 @@
 - `AthleteProfileSheet` 用 `loadState` 控制表单：每次打开都从 `loading` 开始，读取成功才出表单，`handleSave` 也先检查。读取失败时保存会把默认值写进服务端，这是改动的原因。
 - `MenstrualTrackerView` 按月存日期（`{ month, dates }`），晚到的旧月份响应被丢掉。
 - 按计划开始训练：带 `exercise_id` 的计划动作不需要动作库就能排出来，只有光有名字的才查库。
+- `components/layer-stack.ts`：`useEscapeToClose` 让 `ActionSheet` 和 `SlideUpPage` 按打开顺序入栈，Esc 只交给最上面一层；`closeOnBackdrop` 为 false 时这一层仍挡在最前面，Esc 不穿透。`OfflineBar` 用同一个层栈工具，只显示最前面那条；文案是必填的 `message`，主页面的那条由 `App.tsx` 经 `AppShell` 的 `offlineMessage` 传入。
+- `WorkoutIntakePanel` 的 `onSwitchToText`：语音失败时「改用打字」把听到的原话放进文本框，由 `TrainingView` 把同一个面板切到文本模式（组件不重挂，状态保留）。训练中「语音追加动作」那处没传，失败时只说原因。
 
 ### 「我的」与子页面（2026-11-30）
 

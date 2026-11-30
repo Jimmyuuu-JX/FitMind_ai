@@ -8,6 +8,7 @@ import {
 import {
   asksUserToChoose,
   classifyTurnOutcome,
+  findDeveloperWording,
   findUnsupportedNumbers,
   gradeTurnEvalCase,
   summarizeTurnEval,
@@ -259,12 +260,49 @@ describe("gradeTurnEvalCase", () => {
     expect(result.unverifiableNumbers).toEqual(["12680"]);
   });
 
+  it("fails an answer that talks about tools or uses English", () => {
+    const result = gradeTurnEvalCase(
+      progressCase,
+      [
+        observation({
+          toolCalls: [benchProgressCall],
+          answerText:
+            "卧推最好 77.5kg（这个数字直接来自工具结果，get_exercise_progress）",
+        }),
+      ],
+      IDS,
+    );
+
+    expect(result.passed).toBe(false);
+    expect(result.failures).toEqual([
+      "answer uses developer wording: 工具, get, exercise, progress",
+    ]);
+  });
+
   it("fails when a turn is missing", () => {
     const followUp: TurnEvalCase = { ...progressCase, turns: ["a", "b"] };
 
     expect(gradeTurnEvalCase(followUp, [observation()], IDS).passed).toBe(
       false,
     );
+  });
+});
+
+describe("findDeveloperWording", () => {
+  it("lets the brand, kg, 1RM and RPE through", () => {
+    expect(
+      findDeveloperWording(
+        "FitMind 看了你的记录：95kg × 5，估算 1RM 110.8，RPE 8",
+      ),
+    ).toEqual([]);
+  });
+
+  it("names system words and other English once each", () => {
+    expect(
+      findDeveloperWording(
+        "接口返回的模型结果里 PR 是 95，PR 很稳，数据库已更新",
+      ),
+    ).toEqual(["接口", "模型", "数据库", "PR"]);
   });
 });
 

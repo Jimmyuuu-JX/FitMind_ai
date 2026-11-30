@@ -227,7 +227,11 @@ export function App() {
   );
 
   return (
-    <AppShell activeTab={activeTab} onSelectTab={setActiveTab}>
+    <AppShell
+      activeTab={activeTab}
+      offlineMessage="没有网络，联网后才能保存和刷新"
+      onSelectTab={setActiveTab}
+    >
       <section style={tabSectionStyle(activeTab === "training")}>
         {pageHeader(
           `${getGreeting(new Date())}，${greetingName}`,

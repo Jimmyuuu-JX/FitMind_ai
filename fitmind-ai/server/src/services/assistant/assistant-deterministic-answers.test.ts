@@ -215,8 +215,6 @@ describe("assistant deterministic answers characterization", () => {
     expect(ready.bullets).toEqual([
       "统计范围：2026-08-01 到 2026-08-07",
       "当前训练量最集中的动作是Bench Press，累计约 100.5 kg。",
-      "这个总结来自你记下的 3 次训练。",
-      "这些数字都来自你记下的训练。",
     ]);
     expect(ready.evidence).toEqual({
       source: "deterministic_tool_executor",

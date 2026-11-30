@@ -935,8 +935,13 @@ test("editing a past workout uses the same page without a clock and writes nothi
   ).toBeVisible();
   await expect(menu.getByRole("button", { name: /^最小化/ })).toHaveCount(0);
   await expect(menu.getByRole("button", { name: /^放弃修改/ })).toBeVisible();
+  // Escape closes the menu only; the page under it stays open.
   await page.keyboard.press("Escape");
-  await menu.getByRole("button", { name: /^修改训练时间/ }).click();
+  await expect(menu).toHaveCount(0);
+  await expect(session).toBeVisible();
+  await (await openSessionMenu(page))
+    .getByRole("button", { name: /^修改训练时间/ })
+    .click();
   await expect(page.getByRole("dialog", { name: "训练时间" })).toBeVisible();
   await page.getByRole("button", { name: "取消", exact: true }).click();
 

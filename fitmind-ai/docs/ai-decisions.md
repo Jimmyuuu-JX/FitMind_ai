@@ -1613,3 +1613,28 @@ Rejected:
 
 - Keeping Sunday as the start for the coach and the 进展 page. The 今天 page
   would say 「本周已练 2 天」 while 进展 said 「本周 0 次」 for the same days.
+
+## [D63] A follow-up may repeat numbers an earlier answer already checked
+
+- **Date**: 2026-11-30
+- **Status**: Accepted / implemented
+
+The coach model gets the earlier answers of the session as text, but not the
+tool results behind them. The check (D21) used to accept only this turn's tool
+results, so a follow-up that repeated a date or weight from the last answer,
+such as 「11-28」 while looking at a different exercise, was flagged although
+the number came from the user's records. Now `coach-turn-service.ts` also
+passes the numbers of the earlier answers in this turn's history
+(`historyVerifiedNumbersFrom`, the same window as `historyMessagesFrom`)
+that passed their own check (`verifiedNumbersIn` in
+`answer-faithfulness.ts`). A number that answer flagged stays out, an answer
+that was never checked carries nothing over, and numbers the user typed are
+not counted. The rule-routed pipeline is unchanged.
+
+Rejected:
+
+- Storing each turn's tool results and checking against all of them. It is
+  the precise version, but the model never saw those results in a later turn,
+  so it would accept numbers the model could only have made up.
+- Accepting every number in the history. A flagged number would become
+  "checked" just by being repeated.

@@ -165,6 +165,7 @@ export function TrainingView(props: TrainingViewProps) {
           entryMode={intakeEntryMode ?? "voice"}
           exerciseLibraryProps={props.exercisePickerProps}
           onCancel={() => setIntakeEntryMode(null)}
+          onSwitchToText={() => setIntakeEntryMode("text")}
           onDraftParsed={(draft) => {
             openComposer(
               "create_from_intake",

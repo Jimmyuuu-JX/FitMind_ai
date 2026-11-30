@@ -285,6 +285,102 @@ describe("coach turn", () => {
     ]);
   });
 
+  it("accepts numbers a follow-up repeats from an earlier checked answer", async () => {
+    chatRepo.listMessagesForSession.mockResolvedValueOnce([
+      {
+        role: "user",
+        content: [{ type: "text", text: "我卧推下次该用多重" }],
+        structured_output: null,
+      },
+      {
+        role: "assistant",
+        content: [],
+        structured_output: {
+          answer: {
+            summary: "11-28 有三条一样的卧推记录",
+            bullets: ["最大重量 95 kg"],
+            recommendation: "",
+          },
+          faithfulness: {
+            status: "verified",
+            checkedNumbers: 4,
+            unverifiedClaims: [],
+          },
+        },
+      },
+    ]);
+    // The follow-up looks at a different exercise, so this turn's tools never
+    // return 11-28 or 95; only the earlier answer did.
+    toolChat.runOpenAiCompatibleToolChat.mockResolvedValueOnce(
+      reply({
+        content: "上斜卧推练得少；另外核对一下 11-28 那几条 95 kg 的卧推",
+      }),
+    );
+
+    const result = await runAssistantTurn(
+      "u1",
+      {
+        mode: "auto",
+        message: "那上斜卧推呢",
+        session_id: "22222222-2222-4222-8222-222222222222",
+      },
+      { providerGuard: guard(["allow"]) },
+    );
+
+    expect(result.response).toMatchObject({
+      faithfulness: { status: "verified", unverifiedClaims: [] },
+    });
+  });
+
+  it("keeps flagging a number the earlier answer could not back", async () => {
+    chatRepo.listMessagesForSession.mockResolvedValueOnce([
+      {
+        role: "assistant",
+        content: [],
+        structured_output: {
+          answer: {
+            summary: "你的卧推已经 82.5kg",
+            bullets: [],
+            recommendation: "",
+          },
+          faithfulness: {
+            status: "flagged",
+            checkedNumbers: 1,
+            unverifiedClaims: ["82.5"],
+          },
+        },
+      },
+      {
+        role: "assistant",
+        content: [],
+        // Never checked, so it vouches for nothing.
+        structured_output: {
+          answer: { summary: "目标 120kg", bullets: [], recommendation: "" },
+        },
+      },
+    ]);
+    toolChat.runOpenAiCompatibleToolChat.mockResolvedValueOnce(
+      reply({ content: "照 82.5kg 的节奏，往 120kg 走" }),
+    );
+
+    const result = await runAssistantTurn(
+      "u1",
+      {
+        mode: "auto",
+        message: "那接下来呢",
+        session_id: "22222222-2222-4222-8222-222222222222",
+      },
+      { providerGuard: guard(["allow"]) },
+    );
+
+    expect(result.response).toMatchObject({
+      faithfulness: {
+        status: "flagged",
+        unverifiedClaims: ["82.5", "120"],
+      },
+    });
+  });
+
   it("answers another user's session id with the same not-found error", async () => {
     chatRepo.findChatSessionByIdForUser.mockResolvedValueOnce(null);
 

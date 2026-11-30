@@ -4,10 +4,15 @@ import { createPortal } from "react-dom";
 import { useTheme } from "../theme/ThemeContext";
 import { TYPE } from "../theme/tokens";
 import { Icon } from "./Icon";
+import { useEscapeToClose } from "./layer-stack";
 import { presenceTransition, usePresence, type Presence } from "./motion";
 
 export interface ActionSheetProps {
   children: React.ReactNode;
+  /**
+   * Whether tapping the scrim or pressing Escape closes the sheet. Turn it
+   * off while the sheet's own close is unavailable (e.g. saving).
+   */
   closeOnBackdrop?: boolean | undefined;
   description?: string | undefined;
   footer?: React.ReactNode | undefined;
@@ -22,7 +27,8 @@ type ThemeValue = ReturnType<typeof useTheme>["theme"];
 
 /**
  * Bottom sheet (docs/UI_SPEC.md 3.4): slides up in 320ms, leaves in 220ms,
- * 28px top corners, grab handle, scrim behind.
+ * 28px top corners, grab handle, scrim behind. Escape closes it when it is
+ * the frontmost sheet and the scrim would.
  *
  * @param props - Sheet content, close behavior, and optional footer actions
  * @returns Portal-mounted action sheet
@@ -31,12 +37,13 @@ export function ActionSheet(props: ActionSheetProps) {
   const { theme } = useTheme();
   const titleId = useId();
   const presence = usePresence(props.open);
+  const closeOnBackdrop = props.closeOnBackdrop ?? true;
+
+  useEscapeToClose(props.open, closeOnBackdrop ? props.onClose : null);
 
   if (!presence.isMounted) {
     return null;
   }
-
-  const closeOnBackdrop = props.closeOnBackdrop ?? true;
 
   return createPortal(
     <div

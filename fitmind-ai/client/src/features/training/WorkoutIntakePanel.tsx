@@ -31,6 +31,12 @@ export interface WorkoutIntakePanelProps {
   exerciseLibraryProps: ExercisePickerProps;
   onCancel?: (() => void) | undefined;
   onDraftParsed: (draft: WorkoutIntakeDraft) => void;
+  /**
+   * Turns the drawer to text entry after the microphone or recognition
+   * failed (docs/UI_SPEC.md 4.2.1). What was heard stays in the text box.
+   * Without it the failure is explained but no 「改用打字」 is offered.
+   */
+  onSwitchToText?: (() => void) | undefined;
   token: string | null;
 }
 
@@ -67,6 +73,7 @@ const COPY = {
     "可以说动作、重量、次数和组数。说慢一点也没关系，下方会实时显示识别结果。",
   speechNoticeTitle: "语音识别提示",
   speechRelease: "说完后点完成；如果浏览器自动暂停，可以点继续说。",
+  speechToText: "改用打字",
   speechTrigger: "语音输入",
   speechTriggerLong: "语音记录训练",
 };
@@ -267,6 +274,20 @@ export function WorkoutIntakePanel(props: WorkoutIntakePanelProps) {
     speechRecognition.stopListening();
   }
 
+  /** 改用打字: the same drawer takes text, starting from what was heard. */
+  function handleSwitchToText() {
+    if (isBusy || !props.onSwitchToText) {
+      return;
+    }
+
+    setText(voicePreviewText);
+    speechRecognition.stopListening();
+    speechRecognition.resetTranscript();
+    setIsVoiceOverlayOpen(false);
+    setErrorMessage(null);
+    props.onSwitchToText();
+  }
+
   function handleModalCancel() {
     if (isBusy) {
       return;
@@ -349,6 +370,23 @@ export function WorkoutIntakePanel(props: WorkoutIntakePanelProps) {
               {status === "parsing" ? COPY.parsing : COPY.parse}
             </Button>
           </div>
+        </div>
+      ) : !speechRecognition.isSupported ? (
+        <div style={triggerActionsStyle}>
+          <StateNotice
+            description={COPY.speechFallback}
+            title={COPY.speechNoticeTitle}
+            tone="warning"
+          />
+          {props.onSwitchToText ? (
+            <Button
+              onClick={handleSwitchToText}
+              type="button"
+              variant="secondary"
+            >
+              {COPY.speechToText}
+            </Button>
+          ) : null}
         </div>
       ) : (
         <div style={triggerActionsStyle}>
@@ -650,32 +688,38 @@ export function WorkoutIntakePanel(props: WorkoutIntakePanelProps) {
           `}
         </style>
         <div style={voiceContentStyle}>
-          <div
-            aria-hidden="true"
-            style={{
-              ...voiceMicRingStyle(theme),
-              animation: speechRecognition.isListening
-                ? "fitmindMicPulse 1.8s ease-out infinite"
-                : "none",
-            }}
-          >
-            <Icon name="mic" size={30} />
-          </div>
-          <div style={voiceWaveStyle} aria-hidden="true">
-            {Array.from({ length: 7 }, (_, index) => (
-              <span
-                key={index}
+          {/* Once recognition has failed the mic and wave would only mislead,
+              and the reason and 改用打字 need the room on a small screen. */}
+          {speechRecognition.errorMessage ? null : (
+            <>
+              <div
+                aria-hidden="true"
                 style={{
-                  ...voiceWaveBarStyle,
-                  animationDelay: `${index * 80}ms`,
-                  animationPlayState: speechRecognition.isListening
-                    ? "running"
-                    : "paused",
-                  backgroundColor: theme.colors.primary,
+                  ...voiceMicRingStyle(theme),
+                  animation: speechRecognition.isListening
+                    ? "fitmindMicPulse 1.8s ease-out infinite"
+                    : "none",
                 }}
-              />
-            ))}
-          </div>
+              >
+                <Icon name="mic" size={30} />
+              </div>
+              <div style={voiceWaveStyle} aria-hidden="true">
+                {Array.from({ length: 7 }, (_, index) => (
+                  <span
+                    key={index}
+                    style={{
+                      ...voiceWaveBarStyle,
+                      animationDelay: `${index * 80}ms`,
+                      animationPlayState: speechRecognition.isListening
+                        ? "running"
+                        : "paused",
+                      backgroundColor: theme.colors.primary,
+                    }}
+                  />
+                ))}
+              </div>
+            </>
+          )}
           <p style={{ ...copyStyle, color: theme.colors.ink2 }}>
             {COPY.speechHelp}
           </p>
@@ -707,13 +751,24 @@ export function WorkoutIntakePanel(props: WorkoutIntakePanelProps) {
             />
           ) : null}
           {!speechRecognition.isListening ? (
-            <Button
-              onClick={handleVoiceStart}
-              type="button"
-              variant="secondary"
-            >
-              {COPY.speechContinue}
-            </Button>
+            <div style={voiceRecoveryStyle(theme)}>
+              <Button
+                onClick={handleVoiceStart}
+                type="button"
+                variant="secondary"
+              >
+                {COPY.speechContinue}
+              </Button>
+              {speechRecognition.errorMessage && props.onSwitchToText ? (
+                <Button
+                  onClick={handleSwitchToText}
+                  type="button"
+                  variant="secondary"
+                >
+                  {COPY.speechToText}
+                </Button>
+              ) : null}
+            </div>
           ) : null}
         </div>
       </ActionSheet>
@@ -963,6 +1018,17 @@ const textareaStyle: React.CSSProperties = {
   resize: "vertical",
   width: "100%",
 };
+
+function voiceRecoveryStyle(
+  theme: ReturnType<typeof useTheme>["theme"],
+): React.CSSProperties {
+  return {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: theme.spacing.md,
+    justifyContent: "center",
+  };
+}
 
 const voiceContentStyle: React.CSSProperties = {
   display: "grid",

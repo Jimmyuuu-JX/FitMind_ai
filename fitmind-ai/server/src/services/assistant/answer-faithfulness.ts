@@ -47,19 +47,23 @@ export interface AnswerFaithfulnessResult {
  *
  * @param answer - 即将返回给用户的结构化答案
  * @param toolOutputs - 本轮实际执行过的工具结果对象集合（agent 路径为聚合后的结果集）
+ * @param carriedNumbers - 模型在本轮上下文里看得到、此前已核对过的数字，
+ *   见 {@link verifiedNumbersIn}；默认没有
  * @returns 校验结果：status + 已核对数字数量 + 未验证声明列表
  *
  * @remarks
  * 思路：从所有工具输出深度遍历收集「可接受数字集合」（原始值 + 数组长度 + 字符串
- * 内嵌数字 + ratio×100 的百分比），再从答案 summary/bullets/conclusion/recommendation
- * 抽取数字 token 逐个带容差比对。任何匹配不上的数字 → unverifiedClaims。
+ * 内嵌数字 + ratio×100 的百分比），加上 `carriedNumbers`，再从答案
+ * summary/bullets/conclusion/recommendation 抽取数字 token 逐个带容差比对。
+ * 任何匹配不上的数字 → unverifiedClaims。
  * 文本中出现的 UUID 引用若不在 evidence / sources 中也计入。
  */
 export function verifyAnswerFaithfulness(
   answer: AssistantStructuredAnswer,
   toolOutputs: unknown[],
+  carriedNumbers: readonly number[] = [],
 ): AnswerFaithfulnessResult {
-  const acceptableNumbers: number[] = [];
+  const acceptableNumbers: number[] = [...carriedNumbers];
   for (const output of toolOutputs) {
     collectAcceptableNumbers(output, acceptableNumbers);
   }
@@ -86,14 +90,9 @@ export function verifyAnswerFaithfulness(
     }
   }
 
-  const numericText = rawText
-    .replace(UUID_PATTERN, " ")
-    .replace(ORDINAL_STRIP_PATTERN, " ")
-    .replace(UNIT_NAME_STRIP_PATTERN, " ");
-
   // 2) 逐个核对数字 token。
   let checkedNumbers = 0;
-  for (const token of extractNumberTokens(numericText)) {
+  for (const token of extractClaimNumbers(rawText)) {
     checkedNumbers += 1;
     if (!isNumberAcceptable(token.value, acceptableNumbers)) {
       unverifiedClaims.push(token.raw);
@@ -105,6 +104,41 @@ export function verifyAnswerFaithfulness(
     checkedNumbers,
     unverifiedClaims,
   };
+}
+
+/**
+ * An earlier answer's numbers that passed its own check, for a later turn that
+ * has that answer in its conversation history.
+ *
+ * @param text - The earlier answer as the model saw it in the history
+ * @param unverifiedClaims - That answer's `unverifiedClaims`
+ * @returns Numbers in `text` other than the ones that answer could not back
+ *
+ * @remarks
+ * A follow-up only gets the earlier answers as text, not the tool results
+ * behind them, so a date or weight the coach repeats from its last answer
+ * would otherwise be flagged although it came from the user's records. A
+ * number that answer flagged stays out: repeating it does not make it true.
+ */
+export function verifiedNumbersIn(
+  text: string,
+  unverifiedClaims: readonly string[],
+): number[] {
+  const flagged = new Set(unverifiedClaims);
+
+  return extractClaimNumbers(text)
+    .filter((token) => !flagged.has(token.raw))
+    .map((token) => token.value);
+}
+
+/** Number tokens of answer text, without ids, ordinals and the 1 of 1RM. */
+function extractClaimNumbers(text: string): NumberToken[] {
+  return extractNumberTokens(
+    text
+      .replace(UUID_PATTERN, " ")
+      .replace(ORDINAL_STRIP_PATTERN, " ")
+      .replace(UNIT_NAME_STRIP_PATTERN, " "),
+  );
 }
 
 /**

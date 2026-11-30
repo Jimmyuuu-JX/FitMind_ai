@@ -306,6 +306,12 @@ export function gradeTurnEvalCase(
     failures.push("answer cites no knowledge source");
   }
 
+  const wording = findDeveloperWording(graded.answerText);
+
+  if (wording.length > 0) {
+    failures.push(`answer uses developer wording: ${wording.join(", ")}`);
+  }
+
   const flaggedClaims = graded.serverUnverifiedClaims ?? [];
 
   if (flaggedClaims.length > 0) {
@@ -323,6 +329,31 @@ export function gradeTurnEvalCase(
     flaggedClaims,
     unverifiableNumbers: findUnsupportedNumbers(observations),
   };
+}
+
+/** Chinese words that name the machinery rather than the training. */
+const DEVELOPER_TERM_PATTERN = /工具|接口|数据库|模型/gu;
+/** English an answer may carry: the brand and lifting units. */
+const ALLOWED_ASCII_WORDS = new Set(["FitMind", "kg", "RM", "RPE"]);
+const ASCII_WORD_PATTERN = /[A-Za-z]{2,}/gu;
+
+/**
+ * Words in an answer a lifter should not read (docs/UI_SPEC.md 6): tool or
+ * system talk such as 工具结果, and English other than the brand and units,
+ * which also catches tool names and ids.
+ *
+ * @param text - The answer as shown.
+ * @returns Each offending word once, in order of appearance.
+ */
+export function findDeveloperWording(text: string): string[] {
+  const found = [
+    ...(text.match(DEVELOPER_TERM_PATTERN) ?? []),
+    ...(text.match(ASCII_WORD_PATTERN) ?? []).filter(
+      (word) => !ALLOWED_ASCII_WORDS.has(word),
+    ),
+  ];
+
+  return [...new Set(found)];
 }
 
 /**

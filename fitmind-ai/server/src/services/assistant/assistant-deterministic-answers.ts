@@ -281,8 +281,6 @@ export function buildTrainingOverviewAnswer(
       topExercise
         ? `当前训练量最集中的动作是${topExercise.exercise_name}，累计约 ${formatMetricKg(topExercise.total_volume)}。`
         : "当前时间范围内还没有明显集中的主要动作。",
-      `这个总结来自你记下的 ${result.evidence.workout_ids.length} 次训练。`,
-      "这些数字都来自你记下的训练。",
     ],
     evidence: buildEvidence("get_training_summary", result),
   };

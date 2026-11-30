@@ -600,7 +600,7 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
               title={title}
               totalSets={progress.totalSets}
             />
-            <OfflineBar />
+            <OfflineBar message="没有网络。可以接着记，联网后再保存" />
           </>
         }
         onClose={handleEscape}

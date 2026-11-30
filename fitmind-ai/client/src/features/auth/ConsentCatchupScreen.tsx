@@ -422,7 +422,7 @@ function getConsentCopy(
     body: (
       <>
         <p style={{ margin: 0 }}>
-          你的账号建于本站补齐同意流程之前。本实例把数据存储在
+          你的账号建于本站补齐同意流程之前。FitMind 把数据存储在
           <strong>中国境外的服务器</strong>
           上，这属于个人信息出境，需要你的单独同意。
         </p>
