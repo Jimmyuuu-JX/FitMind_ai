@@ -94,13 +94,18 @@ export function WorkoutIntakePanel(props: WorkoutIntakePanelProps) {
   const [resolveError, setResolveError] = useState<string | null>(null);
   const [searchingIndex, setSearchingIndex] = useState<number | null>(null);
   const speechRecognition = useSpeechRecognition();
+  // What this listening session heard before its last 继续说. Recognition
+  // starts each stretch from an empty transcript, so the earlier stretches
+  // wait here until 完成 writes them into the text, or 取消 drops them.
+  const [heardEarlier, setHeardEarlier] = useState("");
 
   const isBusy = status === "parsing";
   const isTextEntry = props.entryMode === "text";
-  const voicePreviewText = appendSpeechTranscript(
-    text,
+  const heardSoFar = appendSpeechTranscript(
+    heardEarlier,
     speechRecognition.transcript,
   );
+  const voicePreviewText = appendSpeechTranscript(text, heardSoFar);
   const canParse =
     props.token !== null && text.trim().length > 0 && status !== "parsing";
 
@@ -247,6 +252,9 @@ export function WorkoutIntakePanel(props: WorkoutIntakePanelProps) {
       return;
     }
 
+    // 继续说 inside the listening drawer keeps what was heard; a fresh start
+    // begins a new session.
+    setHeardEarlier(isVoiceOverlayOpen ? heardSoFar : "");
     speechRecognition.resetTranscript();
     setIsVoiceOverlayOpen(true);
     speechRecognition.startListening();
@@ -257,9 +265,8 @@ export function WorkoutIntakePanel(props: WorkoutIntakePanelProps) {
       return;
     }
 
-    setText((currentText) =>
-      appendSpeechTranscript(currentText, speechRecognition.transcript),
-    );
+    setText((currentText) => appendSpeechTranscript(currentText, heardSoFar));
+    setHeardEarlier("");
     setIsVoiceOverlayOpen(false);
     speechRecognition.stopListening();
     setIsModalOpen(true);
@@ -270,6 +277,7 @@ export function WorkoutIntakePanel(props: WorkoutIntakePanelProps) {
       return;
     }
 
+    setHeardEarlier("");
     setIsVoiceOverlayOpen(false);
     speechRecognition.stopListening();
   }
@@ -281,6 +289,7 @@ export function WorkoutIntakePanel(props: WorkoutIntakePanelProps) {
     }
 
     setText(voicePreviewText);
+    setHeardEarlier("");
     speechRecognition.stopListening();
     speechRecognition.resetTranscript();
     setIsVoiceOverlayOpen(false);
@@ -313,6 +322,7 @@ export function WorkoutIntakePanel(props: WorkoutIntakePanelProps) {
     setErrorMessage(null);
     setStatus("idle");
     setText("");
+    setHeardEarlier("");
     speechRecognition.resetTranscript();
   }
 

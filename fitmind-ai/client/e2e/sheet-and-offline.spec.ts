@@ -34,7 +34,14 @@ function offlineBars(page: Page): Locator {
  * all (a denied microphone never does), what it hears, and how it fails.
  */
 type SpeechScenario =
-  | { error?: string; heard?: string; started: boolean }
+  | {
+      /** Recognition stops by itself after hearing, as browsers do on a pause. */
+      endsOnItsOwn?: boolean;
+      error?: string;
+      /** What it hears; a list gives each start the next stretch. */
+      heard?: string | string[];
+      started: boolean;
+    }
   | "unsupported";
 
 /**
@@ -49,8 +56,9 @@ async function mockSpeech(page: Page, scenario: SpeechScenario) {
       return;
     }
 
-    const { error, heard, started } = value;
+    const { endsOnItsOwn, error, heard, started } = value;
     type Handler = ((event?: unknown) => void) | null;
+    let starts = 0;
 
     class FakeSpeechRecognition {
       continuous = false;
@@ -63,15 +71,18 @@ async function mockSpeech(page: Page, scenario: SpeechScenario) {
       onstart: Handler = null;
 
       start() {
+        const heardNow = Array.isArray(heard) ? heard[starts] : heard;
+        starts += 1;
+
         setTimeout(() => {
           if (started) {
             this.onstart?.();
           }
 
-          if (heard) {
+          if (heardNow) {
             const result = {
               isFinal: false,
-              item: () => ({ transcript: heard }),
+              item: () => ({ transcript: heardNow }),
               length: 1,
             };
             this.onresult?.({
@@ -82,6 +93,8 @@ async function mockSpeech(page: Page, scenario: SpeechScenario) {
 
           if (error) {
             this.onerror?.({ error });
+            this.onend?.();
+          } else if (endsOnItsOwn) {
             this.onend?.();
           }
         }, 50);
@@ -378,6 +391,55 @@ test("语音记录 cut off mid-sentence: 改用打字 keeps what was heard and g
   ).toBeVisible();
   expect(parsed).toHaveLength(1);
   expect(parsed[0]).toMatchObject({ text: heard });
+});
+
+test("语音记录: 继续说 after a pause keeps what was heard, 完成 writes it all, 取消 drops it", async ({
+  page,
+}) => {
+  await mockSpeech(page, {
+    endsOnItsOwn: true,
+    heard: [
+      "杠铃卧推 80 公斤 5 组",
+      "哑铃飞鸟 12 公斤 3 组",
+      "高位下拉 50 公斤",
+      "杠铃深蹲 100 公斤",
+    ],
+    started: true,
+  });
+  await installTrainingApp(page);
+
+  await page.goto("/");
+  const drawer = await openVoiceDrawer(page);
+  await drawer.getByRole("button", { name: "语音输入" }).click();
+  const listening = page.getByRole("dialog", { name: "正在听你说训练内容" });
+  const heardBox = listening.getByRole("textbox", { name: "训练描述" });
+  await expect(heardBox).toHaveValue("杠铃卧推 80 公斤 5 组");
+
+  // The browser paused; going on adds to what was heard instead of
+  // replacing it.
+  await listening.getByRole("button", { name: "继续说" }).click();
+  await expect(heardBox).toHaveValue(
+    /^杠铃卧推 80 公斤 5 组\s*哑铃飞鸟 12 公斤 3 组$/,
+  );
+
+  await listening.getByRole("button", { name: "完成" }).click();
+  const review = page.getByRole("dialog", { name: "确认训练内容" });
+  await expect(review.getByRole("textbox", { name: "训练描述" })).toHaveValue(
+    /^杠铃卧推 80 公斤 5 组\s*哑铃飞鸟 12 公斤 3 组$/,
+  );
+
+  // 取消 in the listening drawer drops everything that session heard, the
+  // stretches before 继续说 included.
+  await review.getByRole("button", { name: "取消" }).click();
+  await expect(review).toBeHidden();
+  await drawer.getByRole("button", { name: "语音输入" }).click();
+  await expect(heardBox).toHaveValue("高位下拉 50 公斤");
+  await listening.getByRole("button", { name: "继续说" }).click();
+  await expect(heardBox).toHaveValue(/^高位下拉 50 公斤\s*杠铃深蹲 100 公斤$/);
+  await listening.getByRole("button", { name: "取消" }).click();
+  await expect(listening).toBeHidden();
+  await drawer.getByRole("button", { name: "语音输入" }).click();
+  await expect(heardBox).toHaveValue("");
 });
 
 test("语音记录 without speech recognition: says so up front and offers 改用打字", async ({
