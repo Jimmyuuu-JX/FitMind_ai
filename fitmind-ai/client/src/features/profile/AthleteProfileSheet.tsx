@@ -280,13 +280,24 @@ export function AthleteProfileSheet(props: AthleteProfileSheetProps) {
     }
   }
 
+  // While a save or a withdrawal is under way the sheet stays open, so its
+  // result (or its failure) is seen where it was asked for.
+  const isBusy = isSaving || isWithdrawing;
+  const close = () => {
+    if (!isBusy) {
+      props.onClose();
+    }
+  };
+
   return (
     <ActionSheet
+      closeOnBackdrop={!isBusy}
       description="档案会用在教练排的计划里：目标决定次数和强度，伤病和每周天数会让计划更保守。"
       footer={
         <div style={footerRowStyle}>
           <Button
-            onClick={props.onClose}
+            disabled={isBusy}
+            onClick={close}
             style={loadState === "error" ? { flex: 1 } : undefined}
             type="button"
             variant="secondary"
@@ -305,7 +316,7 @@ export function AthleteProfileSheet(props: AthleteProfileSheetProps) {
           )}
         </div>
       }
-      onClose={props.onClose}
+      onClose={close}
       open={props.open}
       title="训练档案"
     >

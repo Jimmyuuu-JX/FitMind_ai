@@ -114,6 +114,34 @@ async function mockSpeech(page: Page, scenario: SpeechScenario) {
   }, scenario);
 }
 
+/** What parsing 「杠铃卧推 80 公斤 …」 answers: one matched bench set. */
+function benchIntakeParse() {
+  return {
+    draft: {
+      date_label: null,
+      date_source: "request_performed_at",
+      duration_min: null,
+      exercises: [
+        {
+          candidate_exercises: [],
+          incomplete_sets: [],
+          input_name: "杠铃卧推",
+          match_confidence: 1,
+          match_status: "matched",
+          matched_exercise_id: BENCH_ID,
+          matched_exercise_name: "杠铃卧推",
+          sets: [{ intensity_label: null, reps: 8, rpe: null, weight_kg: 80 }],
+        },
+      ],
+      note: null,
+      performed_at: new Date().toISOString(),
+    },
+    evidence: { parser_version: "e2e", rules: [], source: "rule_parser" },
+    unresolved_items: [],
+    warnings: [],
+  };
+}
+
 /** Opens 语音记录 on 今天 and returns its drawer. */
 async function openVoiceDrawer(page: Page): Promise<Locator> {
   await page.getByRole("button", { exact: true, name: "语音记录" }).click();
@@ -336,34 +364,7 @@ test("语音记录 cut off mid-sentence: 改用打字 keeps what was heard and g
   await page.route("**/api/training/workout-intake/parse", (route) => {
     parsed.push(route.request().postDataJSON());
 
-    return route.fulfill(
-      jsonData({
-        draft: {
-          date_label: null,
-          date_source: "request_performed_at",
-          duration_min: null,
-          exercises: [
-            {
-              candidate_exercises: [],
-              incomplete_sets: [],
-              input_name: "杠铃卧推",
-              match_confidence: 1,
-              match_status: "matched",
-              matched_exercise_id: BENCH_ID,
-              matched_exercise_name: "杠铃卧推",
-              sets: [
-                { intensity_label: null, reps: 8, rpe: null, weight_kg: 80 },
-              ],
-            },
-          ],
-          note: null,
-          performed_at: new Date().toISOString(),
-        },
-        evidence: { parser_version: "e2e", rules: [], source: "rule_parser" },
-        unresolved_items: [],
-        warnings: [],
-      }),
-    );
+    return route.fulfill(jsonData(benchIntakeParse()));
   });
 
   await page.goto("/");
@@ -440,6 +441,55 @@ test("语音记录: 继续说 after a pause keeps what was heard, 完成 writes 
   await expect(listening).toBeHidden();
   await drawer.getByRole("button", { name: "语音输入" }).click();
   await expect(heardBox).toHaveValue("");
+});
+
+test("语音追加动作 in a session: 改用打字 turns the same drawer to typing and adds to the session", async ({
+  page,
+}) => {
+  const heard = "杠铃卧推 80 公斤 1 组 8 次";
+  await mockSpeech(page, { error: "network", heard, started: true });
+  await installTrainingApp(page);
+  const parsed: unknown[] = [];
+  await page.route("**/api/training/workout-intake/parse", (route) => {
+    parsed.push(route.request().postDataJSON());
+
+    return route.fulfill(jsonData(benchIntakeParse()));
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "开始训练" }).click();
+  const session = sessionPage(page);
+  await expect(session).toBeVisible();
+  await session.getByRole("button", { name: "这次训练的操作" }).click();
+  await page.getByRole("button", { name: "语音追加动作" }).click();
+  const voice = page.getByRole("dialog", { name: "语音追加动作" });
+  await voice.getByRole("button", { name: "语音输入" }).click();
+  const listening = page.getByRole("dialog", { name: "正在听你说训练内容" });
+  await listening.getByRole("button", { name: "改用打字" }).click();
+
+  const typing = page.getByRole("dialog", { name: "打字追加动作" });
+  await expect(typing.getByText(/^写下动作、重量、次数和组数/)).toBeVisible();
+  await expect(typing.getByRole("textbox", { name: "训练描述" })).toHaveValue(
+    heard,
+  );
+  await typing.getByRole("button", { name: "生成训练记录" }).click();
+
+  await expect(typing).toBeHidden();
+  expect(parsed).toHaveLength(1);
+  expect(parsed[0]).toMatchObject({ text: heard });
+  await expect(
+    session
+      .locator('[id^="training-session-exercise-"]')
+      .filter({ hasText: "杠铃卧推" }),
+  ).toBeVisible();
+  await expect(session.getByText("已追加 1 个动作到本次训练。")).toBeVisible();
+
+  // Next time the drawer opens on voice again.
+  await session.getByRole("button", { name: "这次训练的操作" }).click();
+  await page.getByRole("button", { name: "语音追加动作" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "语音追加动作" }),
+  ).toBeVisible();
 });
 
 test("语音记录 without speech recognition: says so up front and offers 改用打字", async ({

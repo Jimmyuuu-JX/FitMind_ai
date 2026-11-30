@@ -238,6 +238,10 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isTimeEditorOpen, setIsTimeEditorOpen] = useState(false);
   const [isVoiceSheetOpen, setIsVoiceSheetOpen] = useState(false);
+  // The add-by-voice drawer turns to typing after 改用打字; it opens on voice.
+  const [appendEntryMode, setAppendEntryMode] = useState<"text" | "voice">(
+    "voice",
+  );
   const [isSessionMenuOpen, setIsSessionMenuOpen] = useState(false);
   const [isAbandonConfirmOpen, setIsAbandonConfirmOpen] = useState(false);
   /** Any change the lifter made since the page opened. */
@@ -804,6 +808,7 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
         onVoice={() => {
           setDuplicateNotice(null);
           setAppendNotice(null);
+          setAppendEntryMode("voice");
           setIsVoiceSheetOpen(true);
         }}
         open={props.isOpen && isSessionMenuOpen}
@@ -903,14 +908,21 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
       />
 
       <ActionSheet
-        description="说出动作、重量、次数和组数，确认后会追加到本次训练，不会覆盖已记录的动作。"
+        description={
+          appendEntryMode === "text"
+            ? "写下动作、重量、次数和组数，确认后会追加到本次训练，不会覆盖已记录的动作。"
+            : "说出动作、重量、次数和组数，确认后会追加到本次训练，不会覆盖已记录的动作。"
+        }
         onClose={() => setIsVoiceSheetOpen(false)}
         open={props.isOpen && isVoiceSheetOpen}
-        title="语音追加动作"
+        title={appendEntryMode === "text" ? "打字追加动作" : "语音追加动作"}
       >
         <WorkoutIntakePanel
+          entryMode={appendEntryMode}
           exerciseLibraryProps={props.exerciseLibraryProps}
+          onCancel={() => setIsVoiceSheetOpen(false)}
           onDraftParsed={handleAppendIntakeDraft}
+          onSwitchToText={() => setAppendEntryMode("text")}
           token={props.token}
         />
       </ActionSheet>
@@ -1056,7 +1068,7 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
     setIsTouched(true);
     setAppendNotice(
       appendedCount > 0
-        ? `已通过语音追加 ${appendedCount} 个动作到本次训练。`
+        ? `已追加 ${appendedCount} 个动作到本次训练。`
         : "没有识别到可追加的动作。",
     );
     setIsVoiceSheetOpen(false);

@@ -175,6 +175,47 @@ test.describe("训练档案 sheet", () => {
   });
 });
 
+test("训练档案 stays open while saving: 取消, Escape and the scrim do nothing until the save settles", async ({
+  page,
+}) => {
+  await installApiMocks(page, {
+    athleteProfile: STORED_PROFILE,
+    authenticated: true,
+    healthConsentOnFile: false,
+    pendingConsents: [],
+  });
+  const save = gate();
+  await page.route("**/api/athlete-profile", async (route) => {
+    if (route.request().method() !== "PUT") {
+      return route.fallback();
+    }
+
+    await save.wait;
+    return route.fulfill(jsonData("profile unavailable", 500));
+  });
+
+  await openProfile(page);
+  await page.getByRole("button", { name: /^训练档案/ }).click();
+  const sheet = page.getByRole("dialog", { name: "训练档案" });
+  await expect(sheet.getByRole("radio", { name: "力量" })).toBeChecked();
+
+  await sheet.getByRole("button", { name: "保存档案" }).click();
+  await expect(sheet.getByRole("button", { name: "保存中…" })).toBeDisabled();
+  await expect(sheet.getByRole("button", { name: "取消" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  // The scrim is the strip above the sheet.
+  await page.mouse.click(10, 10);
+  // Longer than the sheet's 220ms exit, so a close would have finished.
+  await page.waitForTimeout(400);
+  await expect(sheet).toBeVisible();
+
+  // The failure lands where it was asked for, and the sheet can close again.
+  save.open();
+  await expect(sheet.getByText("保存失败，请稍后再试。")).toBeVisible();
+  await sheet.getByRole("button", { name: "取消" }).click();
+  await expect(sheet).toBeHidden();
+});
+
 test.describe("教练", () => {
   test("排下周计划 shows the waiting dots while the profile is read, and a second tap sends nothing", async ({
     page,
