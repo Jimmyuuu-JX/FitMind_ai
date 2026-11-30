@@ -49,6 +49,18 @@
 
 ## 3. 增量记录
 
+### 状态收口（2026-11-30）
+
+各区域的加载、失败、空和进行中的写法见 `UI_SPEC.md` 第 5 节和 5.1。实现上不明显的几处：
+
+- `use-auth.ts` 的 `AuthStatus` 多一个 `restore-failed`，只由 `bootstrap()` 设：`/me` 断网、5xx 或没拿到完整回复时用它，`App.tsx` 显示全屏重试；其余 4xx（含 401）仍是 `anonymous`。发给服务端的内容和 cookie 处理不变。
+- 界面不再显示 `HttpClientError.message`。hook 里的英文错误字符串（`use-workouts.ts` 的 `listError` / `detailError`、`use-exercise-search.ts`、`use-exercise-progress.ts`）现在只当「失败了」的标记用。
+- `use-current-plan.ts` 把读取和变更分开：单独的读取失败只把 `status` 设成 `error`；`actionError` 只装变更失败（含变更后确认用的刷新），`pendingMutation` 说明是哪一种变更。
+- `use-workouts.ts`：`isLoadingList` 由「这个 token 的列表请求还没回来」推出，首帧就算加载中；详情读取带序号，只有最新一次能改详情状态。`WorkoutsPanel` 为当前月份算出一个 `WorkoutMonthLoad`（`loading` / `failed` / `complete` / `paging` / `paging-failed`），月历和列表都读它。
+- `AthleteProfileSheet` 用 `loadState` 控制表单：每次打开都从 `loading` 开始，读取成功才出表单，`handleSave` 也先检查。读取失败时保存会把默认值写进服务端，这是改动的原因。
+- `MenstrualTrackerView` 按月存日期（`{ month, dates }`），晚到的旧月份响应被丢掉。
+- 按计划开始训练：带 `exercise_id` 的计划动作不需要动作库就能排出来，只有光有名字的才查库。
+
 ### 「我的」与子页面（2026-11-30）
 
 - `ProfileView` 分「身体 / 工具 / 其他」三组（每组是以组名命名的 `section`），规则见 `UI_SPEC.md` 4.7。身体三行右侧的摘要由 `use-profile-summaries.ts` 读，只在「我的」菜单显示时（`App.tsx` 传 `isActive`）、从子页面返回和训练档案保存后读；格式由 `profile-summary.ts` 的纯函数算。经期记录按月读，本月没有、或本月这段从 1 号开始时再读上个月。

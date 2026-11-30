@@ -34,7 +34,7 @@ export class AppErrorBoundary extends React.Component<
         <section style={fallbackCardStyle}>
           <strong style={fallbackTitleStyle}>页面暂时无法显示</strong>
           <p style={fallbackCopyStyle}>
-            当前操作没有丢失到线上。请刷新页面重试；如果仍然出现，请返回后重新进入。
+            已经保存的训练和记录都还在，刷新页面就能接着用。还没保存的内容（比如正在记的训练）刷新后不会保留。
           </p>
           <button
             onClick={() => window.location.reload()}

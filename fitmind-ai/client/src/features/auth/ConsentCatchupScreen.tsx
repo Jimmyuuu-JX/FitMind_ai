@@ -2,9 +2,8 @@ import { useState } from "react";
 
 import type { PendingConsentDto } from "../../../../shared/src/consent";
 
+import { Button } from "../../components/Button";
 import { useTheme } from "../../theme/ThemeContext";
-import { MOTION } from "../../components/motion";
-import { withAlpha } from "../../theme/tokens";
 
 export interface ConsentCatchupScreenProps {
   /** The consents this account still owes, in the order they will be asked. */
@@ -24,6 +23,13 @@ interface ConsentCopy {
   body: React.ReactNode;
   confirmationCopy: React.ReactNode;
 }
+
+/** The request this screen is waiting on. Only its own button says so. */
+type CatchupAction =
+  | "accept"
+  | "decline"
+  | "deleteAccount"
+  | "withdrawHealthData";
 
 /**
  * Blocking screen that asks accounts predating the consent seam for the
@@ -48,7 +54,11 @@ interface ConsentCopy {
  */
 export function ConsentCatchupScreen(props: ConsentCatchupScreenProps) {
   const { theme } = useTheme();
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [runningAction, setRunningAction] = useState<CatchupAction | null>(
+    null,
+  );
+  // One request at a time: every action waits while any one of them runs.
+  const isBusy = runningAction !== null;
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   // Deletion is irreversible, so it is asked for twice rather than fired from
   // the first click — and the server re-checks the password regardless, because
@@ -69,7 +79,7 @@ export function ConsentCatchupScreen(props: ConsentCatchupScreenProps) {
       return;
     }
 
-    setIsSubmitting(true);
+    setRunningAction("accept");
     setErrorMessage(null);
 
     try {
@@ -77,7 +87,7 @@ export function ConsentCatchupScreen(props: ConsentCatchupScreenProps) {
     } catch {
       setErrorMessage("提交失败，请检查网络后重试。未提交前不会记录任何同意。");
     } finally {
-      setIsSubmitting(false);
+      setRunningAction(null);
     }
   }
 
@@ -144,21 +154,15 @@ export function ConsentCatchupScreen(props: ConsentCatchupScreenProps) {
         ) : null}
 
         <div style={{ display: "grid", gap: 8 }}>
-          <div style={acceptSubmitRowStyle}>
-            <button
-              disabled={isSubmitting}
-              onClick={handleAccept}
-              style={acceptSubmitButtonStyle(theme, isSubmitting)}
-              type="button"
-            >
-              <span style={acceptSubmitLabelStyle(isSubmitting)}>
-                我已阅读并同意，继续
-              </span>
-            </button>
-            <span aria-hidden="true" style={acceptSpinnerStyle(isSubmitting)}>
-              <span style={acceptSpinnerRingStyle(theme)} />
-            </span>
-          </div>
+          <Button
+            disabled={isBusy}
+            onClick={handleAccept}
+            size="lg"
+            style={{ width: "100%" }}
+            type="button"
+          >
+            {runningAction === "accept" ? "提交中…" : "我已阅读并同意，继续"}
+          </Button>
 
           {/* The proportionate way out of a health-data consent: remove the
               sensitive data, keep everything else. Without it, declining this
@@ -166,9 +170,9 @@ export function ConsentCatchupScreen(props: ConsentCatchupScreenProps) {
               refusing service over an unrelated consent, not a free choice. */}
           {consent.consent_type === "sensitive_health_data" ? (
             <button
-              disabled={isSubmitting}
+              disabled={isBusy}
               onClick={() => {
-                setIsSubmitting(true);
+                setRunningAction("withdrawHealthData");
                 setErrorMessage(null);
                 void props
                   .onWithdrawHealthData()
@@ -178,7 +182,7 @@ export function ConsentCatchupScreen(props: ConsentCatchupScreenProps) {
                     );
                   })
                   .finally(() => {
-                    setIsSubmitting(false);
+                    setRunningAction(null);
                   });
               }}
               style={{
@@ -186,13 +190,15 @@ export function ConsentCatchupScreen(props: ConsentCatchupScreenProps) {
                 border: `1px solid ${theme.colors.primary}66`,
                 borderRadius: 12,
                 color: theme.colors.primary,
-                cursor: isSubmitting ? "default" : "pointer",
+                cursor: isBusy ? "default" : "pointer",
                 fontSize: 13,
                 padding: "10px 16px",
               }}
               type="button"
             >
-              不同意，请删除全部健康数据（保留账号与训练记录）
+              {runningAction === "withdrawHealthData"
+                ? "删除中…"
+                : "不同意，请删除全部健康数据（保留账号与训练记录）"}
             </button>
           ) : null}
 
@@ -202,22 +208,25 @@ export function ConsentCatchupScreen(props: ConsentCatchupScreenProps) {
               under the consent that was just refused. So the two outcomes are
               offered separately and described for what they actually do. */}
           <button
-            disabled={isSubmitting}
+            disabled={isBusy}
             onClick={() => {
-              void props.onDecline();
+              setRunningAction("decline");
+              void props.onDecline().finally(() => {
+                setRunningAction(null);
+              });
             }}
             style={{
               background: "none",
               border: `1px solid ${theme.colors.line}`,
               borderRadius: 12,
               color: theme.colors.ink2,
-              cursor: isSubmitting ? "default" : "pointer",
+              cursor: isBusy ? "default" : "pointer",
               fontSize: 13,
               padding: "10px 16px",
             }}
             type="button"
           >
-            暂不同意，先退出登录
+            {runningAction === "decline" ? "退出中…" : "暂不同意，先退出登录"}
           </button>
 
           {isConfirmingDelete ? (
@@ -263,7 +272,7 @@ export function ConsentCatchupScreen(props: ConsentCatchupScreenProps) {
                 请输入当前密码以确认
                 <input
                   autoComplete="current-password"
-                  disabled={isSubmitting}
+                  disabled={isBusy}
                   onChange={(event) => setDeletePassword(event.target.value)}
                   style={{
                     backgroundColor: theme.colors.bg,
@@ -278,9 +287,9 @@ export function ConsentCatchupScreen(props: ConsentCatchupScreenProps) {
                 />
               </label>
               <button
-                disabled={isSubmitting || deletePassword.length === 0}
+                disabled={isBusy || deletePassword.length === 0}
                 onClick={() => {
-                  setIsSubmitting(true);
+                  setRunningAction("deleteAccount");
                   setErrorMessage(null);
                   void props
                     .onDeleteAccount(deletePassword)
@@ -290,7 +299,7 @@ export function ConsentCatchupScreen(props: ConsentCatchupScreenProps) {
                       );
                     })
                     .finally(() => {
-                      setIsSubmitting(false);
+                      setRunningAction(null);
                     });
                 }}
                 style={{
@@ -305,7 +314,7 @@ export function ConsentCatchupScreen(props: ConsentCatchupScreenProps) {
                       ? theme.colors.ink3
                       : theme.colors.onPrimary,
                   cursor:
-                    isSubmitting || deletePassword.length === 0
+                    isBusy || deletePassword.length === 0
                       ? "default"
                       : "pointer",
                   fontSize: 13,
@@ -314,10 +323,10 @@ export function ConsentCatchupScreen(props: ConsentCatchupScreenProps) {
                 }}
                 type="button"
               >
-                确认删除
+                {runningAction === "deleteAccount" ? "删除中…" : "确认删除"}
               </button>
               <button
-                disabled={isSubmitting}
+                disabled={isBusy}
                 onClick={() => setIsConfirmingDelete(false)}
                 style={{
                   background: "none",
@@ -334,14 +343,14 @@ export function ConsentCatchupScreen(props: ConsentCatchupScreenProps) {
             </div>
           ) : (
             <button
-              disabled={isSubmitting}
+              disabled={isBusy}
               onClick={() => setIsConfirmingDelete(true)}
               style={{
                 background: "none",
                 border: `1px solid ${theme.colors.danger}55`,
                 borderRadius: 12,
                 color: theme.colors.danger,
-                cursor: isSubmitting ? "default" : "pointer",
+                cursor: isBusy ? "default" : "pointer",
                 fontSize: 13,
                 padding: "10px 16px",
               }}
@@ -429,72 +438,5 @@ function getConsentCopy(
         {consent.policy_version}）
       </>
     ),
-  };
-}
-
-const acceptSubmitRowStyle: React.CSSProperties = {
-  alignItems: "center",
-  display: "flex",
-  height: 48,
-  justifyContent: "center",
-  position: "relative",
-};
-
-function acceptSubmitButtonStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-  isSubmitting: boolean,
-): React.CSSProperties {
-  return {
-    alignItems: "center",
-    background: theme.colors.primary,
-    border: "none",
-    borderRadius: isSubmitting ? 999 : 14,
-    color: theme.colors.onPrimary,
-    cursor: isSubmitting ? "default" : "pointer",
-    display: "flex",
-    fontSize: 14,
-    fontWeight: 700,
-    height: 48,
-    justifyContent: "center",
-    opacity: 1,
-    overflow: "hidden",
-    padding: 0,
-    transition: `width ${MOTION.enterMs}ms ${MOTION.easeOut}, border-radius ${MOTION.enterMs}ms ${MOTION.easeOut}`,
-    width: isSubmitting ? 48 : "100%",
-  };
-}
-
-function acceptSubmitLabelStyle(isSubmitting: boolean): React.CSSProperties {
-  return {
-    opacity: isSubmitting ? 0 : 1,
-    transition: `opacity ${MOTION.quickMs}ms ${MOTION.standard}`,
-    whiteSpace: "nowrap",
-  };
-}
-
-function acceptSpinnerStyle(isSubmitting: boolean): React.CSSProperties {
-  return {
-    alignItems: "center",
-    display: "flex",
-    height: 48,
-    justifyContent: "center",
-    opacity: isSubmitting ? 1 : 0,
-    pointerEvents: "none",
-    position: "absolute",
-    transition: `opacity ${MOTION.quickMs}ms ${MOTION.standard}`,
-    width: 48,
-  };
-}
-
-function acceptSpinnerRingStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    animation: "fmspin 0.8s linear infinite",
-    border: `2px solid ${withAlpha(theme.colors.primary, 0.35)}`,
-    borderRadius: "50%",
-    borderTopColor: theme.colors.onPrimary,
-    height: 20,
-    width: 20,
   };
 }

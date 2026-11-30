@@ -7,6 +7,7 @@ import type {
 import type { RegistrationPolicyData } from "../../../../shared/src/consent";
 
 import { fetchRegistrationPolicy } from "./auth-api";
+import { Button } from "../../components/Button";
 import { Checkbox } from "../../components/Checkbox";
 import { Icon } from "../../components/Icon";
 import { MOTION } from "../../components/motion";
@@ -19,7 +20,7 @@ import {
 } from "./remembered-login-email";
 import { deriveRegistrationConsentState } from "./registration-consent-state";
 import type { AuthStatus } from "./use-auth";
-import { TYPE, withAlpha } from "../../theme/tokens";
+import { TYPE } from "../../theme/tokens";
 
 type AuthMode = "login" | "register";
 
@@ -99,8 +100,6 @@ export function AuthScreen(props: AuthScreenProps) {
 
   const isSubmitting = status === "authenticating";
   const isSucceeded = props.isAuthenticated === true;
-  // Design: the button shrinks to a circle for both the spinner and the check.
-  const isMorphed = isSubmitting || isSucceeded;
   const email = mode === "login" ? loginEmail : registrationEmail;
   const password = mode === "login" ? loginPassword : registrationPassword;
   const visibleErrorMessage =
@@ -411,19 +410,25 @@ export function AuthScreen(props: AuthScreenProps) {
             </label>
           ) : null}
 
-          <div style={submitRowStyle}>
-            <button
-              disabled={isMorphed}
-              style={submitButtonStyle(theme, isMorphed)}
-              type="submit"
-            >
-              <span style={submitLabelStyle(isMorphed)}>
-                {mode === "login" ? "登录" : "创建账号"}
-              </span>
+          {/* In flight the button is disabled and says so in words, never a
+              spinner (docs/UI_SPEC.md 3.1, 5). After a login succeeds it
+              draws a checkmark for the beat before the app takes over. */}
+          <Button
+            aria-label={isSucceeded ? "已登录" : undefined}
+            disabled={isSubmitting || isSucceeded}
+            size="lg"
+            style={{
+              width: "100%",
+              // The success beat is a result, not an unavailable control, so
+              // it keeps full strength instead of the disabled dimming.
+              ...(isSucceeded ? { cursor: "default", opacity: 1 } : {}),
+            }}
+            type="submit"
+          >
+            {isSucceeded ? (
               <svg
                 aria-hidden="true"
                 height="26"
-                style={submitCheckStyle(isSucceeded)}
                 viewBox="0 0 24 24"
                 width="26"
               >
@@ -436,40 +441,14 @@ export function AuthScreen(props: AuthScreenProps) {
                   strokeLinejoin="round"
                   strokeWidth="2.6"
                   style={{
-                    animation: isSucceeded
-                      ? `fmcheck ${MOTION.enterMs}ms ${MOTION.standard} ${MOTION.quickMs}ms both`
-                      : "none",
+                    animation: `fmcheck ${MOTION.enterMs}ms ${MOTION.standard} ${MOTION.quickMs}ms both`,
                   }}
                 />
               </svg>
-            </button>
-            <svg
-              aria-hidden="true"
-              height="62"
-              style={submitSpinnerStyle(isSubmitting)}
-              viewBox="0 0 62 62"
-              width="62"
-            >
-              <circle
-                cx="31"
-                cy="31"
-                fill="none"
-                r="28"
-                stroke={withAlpha(theme.colors.primary, 0.22)}
-                strokeWidth="3"
-              />
-              <circle
-                cx="31"
-                cy="31"
-                fill="none"
-                r="28"
-                stroke={theme.colors.primary}
-                strokeDasharray="44 176"
-                strokeLinecap="round"
-                strokeWidth="3"
-              />
-            </svg>
-          </div>
+            ) : (
+              getSubmitLabel(mode, isSubmitting)
+            )}
+          </Button>
         </form>
 
         {visibleErrorMessage ? (
@@ -500,75 +479,20 @@ export function AuthScreen(props: AuthScreenProps) {
   );
 }
 
-/** Fixed-height row so the button can shrink without moving the layout. */
-const submitRowStyle: React.CSSProperties = {
-  alignItems: "center",
-  display: "flex",
-  height: 48,
-  justifyContent: "center",
-  position: "relative",
-};
-
 /**
- * Design's morphing submit button: full-width pill that shrinks to a 48px
- * circle while the request runs and while the checkmark draws.
+ * Submit button text: the action at rest, what is happening in flight
+ * (docs/UI_SPEC.md 6: 「登录」/「创建账号」).
  *
- * @param isMorphed - Whether the button is in its circular state
- * @returns Button style
+ * @param mode - Which form is showing
+ * @param isSubmitting - Whether its request is running
+ * @returns Button text
  */
-function submitButtonStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-  isMorphed: boolean,
-): React.CSSProperties {
-  return {
-    alignItems: "center",
-    background: theme.colors.primary,
-    border: "none",
-    borderRadius: isMorphed ? 999 : 14,
-    color: theme.colors.onPrimary,
-    cursor: isMorphed ? "default" : "pointer",
-    display: "flex",
-    fontSize: 14,
-    fontWeight: 700,
-    height: 48,
-    justifyContent: "center",
-    // Disabled only to block a second submit; the design keeps the morphing
-    // button at full neon, so opt out of the global disabled dimming.
-    opacity: 1,
-    overflow: "hidden",
-    padding: 0,
-    position: "relative",
-    transition: `width ${MOTION.enterMs}ms ${MOTION.easeOut}, border-radius ${MOTION.enterMs}ms ${MOTION.easeOut}`,
-    width: isMorphed ? 48 : "100%",
-  };
-}
+function getSubmitLabel(mode: AuthMode, isSubmitting: boolean): string {
+  if (mode === "login") {
+    return isSubmitting ? "登录中…" : "登录";
+  }
 
-function submitLabelStyle(isMorphed: boolean): React.CSSProperties {
-  return {
-    opacity: isMorphed ? 0 : 1,
-    transition: `opacity ${MOTION.quickMs}ms ${MOTION.standard}`,
-    whiteSpace: "nowrap",
-  };
-}
-
-function submitCheckStyle(isSucceeded: boolean): React.CSSProperties {
-  return {
-    left: 11,
-    opacity: isSucceeded ? 1 : 0,
-    position: "absolute",
-    top: 11,
-    transition: `opacity ${MOTION.quickMs}ms ${MOTION.standard}`,
-  };
-}
-
-function submitSpinnerStyle(isSubmitting: boolean): React.CSSProperties {
-  return {
-    animation: "fmspin 0.8s linear infinite",
-    opacity: isSubmitting ? 1 : 0,
-    pointerEvents: "none",
-    position: "absolute",
-    transition: `opacity ${MOTION.quickMs}ms ${MOTION.standard}`,
-  };
+  return isSubmitting ? "创建中…" : "创建账号";
 }
 
 function toggleButtonStyle(

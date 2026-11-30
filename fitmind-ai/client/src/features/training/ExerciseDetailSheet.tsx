@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 
 import { ActionSheet } from "../../components/ActionSheet";
 import { Button } from "../../components/Button";
+import { ErrorState } from "../../components/ErrorState";
 import { Pill } from "../../components/Pill";
+import { Skeleton } from "../../components/Skeleton";
 import { StateNotice } from "../../components/StateNotice";
 import { useTheme } from "../../theme/ThemeContext";
 import type { DictionaryExercise } from "./dictionary-api";
@@ -17,6 +19,7 @@ import {
   getExerciseProgress,
   type ExerciseProgress,
 } from "./exercise-progress-api";
+import { SKELETON_DELAY_MS, useDelayedFlag } from "./use-delayed-flag";
 
 export interface ExerciseDetailSheetProps {
   actionLabel?: string | undefined;
@@ -26,19 +29,47 @@ export interface ExerciseDetailSheetProps {
   token?: string | null | undefined;
 }
 
+/**
+ * One exercise's cues, muscles and last 30 days (docs/UI_SPEC.md 4.2a).
+ *
+ * The 30 days are asked for each time the sheet opens on an exercise; until
+ * they arrive (or fail, with 再试一次) the section says neither "no records"
+ * nor anything else that would pass for an answer.
+ *
+ * @param props - The exercise, its optional pick action, and the auth token
+ * @returns Detail sheet, or null before any exercise was shown
+ */
 export function ExerciseDetailSheet(props: ExerciseDetailSheetProps) {
   const { theme } = useTheme();
-  const [progress, setProgress] = useState<ExerciseProgress | null>(null);
-  const [isLoadingProgress, setIsLoadingProgress] = useState(false);
-  const [progressError, setProgressError] = useState<string | null>(null);
   const exercise = props.exercise;
   const [range] = useState(createDefaultRange);
   // Keep drawing the last exercise while the sheet slides out after close.
   const [shownExercise, setShownExercise] = useState(exercise);
+  const [lastExercise, setLastExercise] = useState(exercise);
+  // Bumped by every opening and by 再试一次, so each asks again.
+  const [attempt, setAttempt] = useState(0);
+  // What came back for which exercise and attempt; anything else is waiting.
+  const [history, setHistory] = useState<{
+    key: string;
+    progress: ExerciseProgress | null;
+  } | null>(null);
 
-  if (exercise && exercise !== shownExercise) {
-    setShownExercise(exercise);
+  if (exercise !== lastExercise) {
+    setLastExercise(exercise);
+
+    if (exercise) {
+      setShownExercise(exercise);
+      setAttempt((count) => count + 1);
+    }
   }
+
+  const shown = exercise ?? shownExercise;
+  const historyKey = shown && props.token ? `${shown.id}:${attempt}` : null;
+  const settled = history !== null && history.key === historyKey;
+  const showSkeleton = useDelayedFlag(
+    historyKey !== null && !settled,
+    SKELETON_DELAY_MS,
+  );
 
   useEffect(() => {
     if (!exercise || !props.token) {
@@ -46,40 +77,28 @@ export function ExerciseDetailSheet(props: ExerciseDetailSheetProps) {
     }
 
     let isActive = true;
-    const timerId = window.setTimeout(() => {
-      setIsLoadingProgress(true);
-      setProgressError(null);
+    const key = `${exercise.id}:${attempt}`;
 
-      getExerciseProgress(props.token ?? "", {
-        endDate: range.end_date,
-        exerciseId: exercise.id,
-        startDate: range.start_date,
+    getExerciseProgress(props.token, {
+      endDate: range.end_date,
+      exerciseId: exercise.id,
+      startDate: range.start_date,
+    })
+      .then((nextProgress) => {
+        if (isActive) {
+          setHistory({ key, progress: nextProgress });
+        }
       })
-        .then((nextProgress) => {
-          if (isActive) {
-            setProgress(nextProgress);
-          }
-        })
-        .catch((error: unknown) => {
-          if (isActive) {
-            setProgress(null);
-            setProgressError(getReadableProgressError(error));
-          }
-        })
-        .finally(() => {
-          if (isActive) {
-            setIsLoadingProgress(false);
-          }
-        });
-    }, 0);
+      .catch(() => {
+        if (isActive) {
+          setHistory({ key, progress: null });
+        }
+      });
 
     return () => {
       isActive = false;
-      window.clearTimeout(timerId);
     };
-  }, [exercise, props.token, range.end_date, range.start_date]);
-
-  const shown = exercise ?? shownExercise;
+  }, [attempt, exercise, props.token, range.end_date, range.start_date]);
 
   if (!shown) {
     return null;
@@ -152,11 +171,11 @@ export function ExerciseDetailSheet(props: ExerciseDetailSheetProps) {
       <section style={sectionStyle}>
         <h3 style={sectionTitleStyle(theme)}>最近训练记录</h3>
         <ExerciseHistorySummary
-          isLoading={isLoadingProgress}
-          progress={
-            progress?.exercise.exercise_id === shown.id ? progress : null
-          }
-          progressError={progressError}
+          hasError={settled && history.progress === null}
+          isWaiting={!settled}
+          onRetry={() => setAttempt((count) => count + 1)}
+          progress={settled ? history.progress : null}
+          showSkeleton={showSkeleton}
           token={props.token}
         />
       </section>
@@ -201,10 +220,17 @@ function InfoBlock(props: { title: string; value: string }) {
   );
 }
 
+/**
+ * The last 30 days of one exercise. An empty month offers no button: the
+ * sheet's own footer already holds the one next step where there is one
+ * (加入本次训练 / 看进展), and browsing has nothing to do here.
+ */
 function ExerciseHistorySummary(props: {
-  isLoading: boolean;
+  hasError: boolean;
+  isWaiting: boolean;
+  onRetry: () => void;
   progress: ExerciseProgress | null;
-  progressError: string | null;
+  showSkeleton: boolean;
   token?: string | null | undefined;
 }) {
   const { theme } = useTheme();
@@ -219,17 +245,15 @@ function ExerciseHistorySummary(props: {
     );
   }
 
-  if (props.isLoading) {
-    return <p style={copyStyle(theme)}>正在读取最近训练记录...</p>;
+  if (props.isWaiting) {
+    return props.showSkeleton ? <HistorySkeleton /> : null;
   }
 
-  if (props.progressError) {
+  if (props.hasError) {
     return (
-      <StateNotice
-        description={props.progressError}
-        icon="chart"
-        title="训练记录暂时不可用"
-        tone="error"
+      <ErrorState
+        message="这个动作的最近记录没加载出来。你的训练记录都还在，再试一次就好。"
+        onRetry={props.onRetry}
       />
     );
   }
@@ -279,6 +303,31 @@ function ExerciseHistorySummary(props: {
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+/** Three metric cells and the recent sessions, as they will appear. */
+function HistorySkeleton() {
+  const { theme } = useTheme();
+
+  return (
+    <div
+      aria-busy="true"
+      aria-label="正在加载最近训练记录"
+      role="status"
+      style={historyWrapStyle}
+    >
+      <div style={metricGridStyle}>
+        {[0, 1, 2].map((index) => (
+          <Skeleton height={56} key={index} radius={theme.radius.card} />
+        ))}
+      </div>
+      <div style={sessionListStyle}>
+        {[0, 1, 2].map((index) => (
+          <Skeleton height={56} key={index} radius={theme.radius.card} />
+        ))}
+      </div>
     </div>
   );
 }
@@ -349,14 +398,6 @@ function formatNullableReps(value: number | null): string {
 
 function formatCompactNumber(value: number): string {
   return Number.isInteger(value) ? `${value}` : value.toFixed(1);
-}
-
-function getReadableProgressError(error: unknown): string {
-  if (error instanceof Error && error.message.trim()) {
-    return error.message;
-  }
-
-  return "请稍后重试。";
 }
 
 const sectionStyle: React.CSSProperties = {

@@ -19,16 +19,32 @@ import {
   toWorkoutLocalDateKey,
 } from "./workout-calendar-model";
 
+/**
+ * What the page knows about the viewed month's workouts (docs/UI_SPEC.md
+ * 4.4.1, 4.4.2):
+ * - `loading`: the list's first page has not come back yet
+ * - `failed`: the list's first page failed
+ * - `complete`: every workout of the month is loaded
+ * - `paging`: an older page the month needs is on its way or about to be asked for
+ * - `paging-failed`: that older page failed; it is not asked for again by itself
+ */
+export type WorkoutMonthLoad =
+  | "loading"
+  | "failed"
+  | "complete"
+  | "paging"
+  | "paging-failed";
+
 export interface WorkoutCalendarProps {
   workouts: WorkoutSummaryDto[];
   /** First day of the month being shown; owned by the page so the list follows it. */
   viewMonth: Date;
+  /** Load state of `viewMonth`; the month summary is written only when `complete`. */
+  monthLoad: WorkoutMonthLoad;
   onChangeMonth: (month: Date) => void;
   /** Called with YYYY-MM-DD when a day that has workouts is tapped. */
   onSelectDate: (date: string) => void;
   token: string | null;
-  /** Whether the server has older pages than the ones loaded. */
-  hasMoreWorkouts?: boolean | undefined;
   isLoadingMoreWorkouts?: boolean | undefined;
   /** Fetches the next older page; called until the viewed month is covered. */
   onLoadMoreWorkouts?: (() => Promise<void>) | undefined;
@@ -62,7 +78,7 @@ const weekRowStyle: React.CSSProperties = {
  */
 export function WorkoutCalendar(props: WorkoutCalendarProps) {
   const { theme } = useTheme();
-  const { viewMonth, onChangeMonth } = props;
+  const { monthLoad, viewMonth, onChangeMonth } = props;
   const reducedMotion = usePrefersReducedMotion();
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const [periodDates, setPeriodDates] = useState<ReadonlySet<string>>(
@@ -142,18 +158,14 @@ export function WorkoutCalendar(props: WorkoutCalendarProps) {
     }
   }, [fallbackVolumes, props.token, props.workouts, visibleDateKeys]);
 
-  const { hasMoreWorkouts, isLoadingMoreWorkouts, onLoadMoreWorkouts } = props;
+  const { isLoadingMoreWorkouts, onLoadMoreWorkouts } = props;
   const lastAutoLoadKeyRef = useRef<string | null>(null);
+  const isMonthPaging = monthLoad === "paging" || monthLoad === "paging-failed";
 
   // The list is cursor-paged newest first, so an older month may not be loaded
   // yet. Pull pages until the loaded range reaches back past the month start.
   useEffect(() => {
-    if (
-      !onLoadMoreWorkouts ||
-      !hasMoreWorkouts ||
-      isLoadingMoreWorkouts ||
-      isMonthFullyLoaded(viewMonth, props.workouts, true)
-    ) {
+    if (!onLoadMoreWorkouts || !isMonthPaging || isLoadingMoreWorkouts) {
       return;
     }
 
@@ -168,8 +180,8 @@ export function WorkoutCalendar(props: WorkoutCalendarProps) {
     lastAutoLoadKeyRef.current = attemptKey;
     void onLoadMoreWorkouts();
   }, [
-    hasMoreWorkouts,
     isLoadingMoreWorkouts,
+    isMonthPaging,
     onLoadMoreWorkouts,
     props.workouts,
     viewMonth,
@@ -211,11 +223,6 @@ export function WorkoutCalendar(props: WorkoutCalendarProps) {
   );
   const isCurrentMonth =
     viewMonth.getTime() >= startOfMonth(new Date()).getTime();
-  const isMonthCovered = isMonthFullyLoaded(
-    viewMonth,
-    props.workouts,
-    props.hasMoreWorkouts ?? false,
-  );
   const monthSummary = summarizeWorkoutMonth(
     calendarWorkouts,
     viewMonth.getFullYear(),
@@ -225,11 +232,16 @@ export function WorkoutCalendar(props: WorkoutCalendarProps) {
     viewMonth.getFullYear() === new Date().getFullYear()
       ? `${viewMonth.getMonth() + 1}月`
       : `${viewMonth.getFullYear()}年${viewMonth.getMonth() + 1}月`;
-  const summaryLine = isMonthCovered
-    ? formatMonthSummaryLine(monthSummary)
-    : isLoadingMoreWorkouts
-      ? "正在加载本月训练…"
-      : "本月记录没加载完整，稍后再试";
+  // Before the list's first page is back nothing is known about the month, so
+  // the line stays empty; the page below shows the loading or the failure.
+  const summaryLine =
+    monthLoad === "complete"
+      ? formatMonthSummaryLine(monthSummary)
+      : monthLoad === "paging"
+        ? "正在加载本月训练…"
+        : monthLoad === "paging-failed"
+          ? "本月记录没加载完整，稍后再试"
+          : "";
 
   return (
     <div data-testid="workout-calendar" style={{ display: "grid", gap: 12 }}>
@@ -275,7 +287,12 @@ export function WorkoutCalendar(props: WorkoutCalendarProps) {
           <span
             aria-live="polite"
             data-testid="workout-calendar-month-summary"
-            style={{ color: theme.colors.ink3, ...TYPE.caption, ...NUMERIC }}
+            style={{
+              color: theme.colors.ink3,
+              minHeight: TYPE.caption.lineHeight,
+              ...TYPE.caption,
+              ...NUMERIC,
+            }}
           >
             {summaryLine}
           </span>
@@ -502,25 +519,4 @@ function buildYearOptions(
     { length: maximum - minimum + 1 },
     (_, index) => maximum - index,
   );
-}
-
-/**
- * Whether every workout in the month is among the loaded ones: the oldest
- * loaded workout predates the month start, or the server has no more pages.
- */
-function isMonthFullyLoaded(
-  monthStart: Date,
-  workouts: WorkoutSummaryDto[],
-  hasMoreWorkouts: boolean,
-): boolean {
-  if (!hasMoreWorkouts) {
-    return true;
-  }
-
-  const oldest = workouts.reduce<number>(
-    (min, workout) => Math.min(min, new Date(workout.performed_at).getTime()),
-    Number.POSITIVE_INFINITY,
-  );
-
-  return oldest < monthStart.getTime();
 }

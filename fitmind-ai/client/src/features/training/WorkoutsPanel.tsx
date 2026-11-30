@@ -4,6 +4,7 @@ import type {
   WorkoutDetailDto,
   WorkoutSummaryDto,
 } from "../../../../shared/src/training";
+import type { WorkoutMonthLoad } from "./WorkoutCalendar";
 
 import { Card } from "../../components/Card";
 import { useToast } from "../../components/ToastProvider";
@@ -81,8 +82,11 @@ export function WorkoutsPanel(props: WorkoutsPanelProps) {
       )
     : [];
 
-  const isFirstLoad = props.isLoadingList && props.workouts.length === 0;
-  const showSkeleton = useDelayedFlag(isFirstLoad, SKELETON_DELAY_MS);
+  const monthLoad = getMonthLoad(props, viewMonth);
+  const showSkeleton = useDelayedFlag(
+    monthLoad === "loading",
+    SKELETON_DELAY_MS,
+  );
 
   if (showSkeleton) {
     return <WorkoutHistorySkeleton />;
@@ -92,13 +96,13 @@ export function WorkoutsPanel(props: WorkoutsPanelProps) {
     <div style={{ display: "grid", gap: 16 }}>
       <WorkoutDetailSheet
         detail={props.selectedWorkout}
-        errorMessage={props.detailError}
         exerciseNames={exerciseNames}
         isDeleting={
           detailWorkoutId !== null &&
           props.deletingWorkoutId === detailWorkoutId
         }
         isLoading={props.isLoadingDetail}
+        loadFailed={props.detailError !== null}
         onClose={() => setIsDetailOpen(false)}
         onDelete={async () => {
           if (!detailWorkoutId) {
@@ -121,6 +125,11 @@ export function WorkoutsPanel(props: WorkoutsPanelProps) {
             props.onEditWorkout(detailWorkoutId);
           }
         }}
+        onRetry={() => {
+          if (detailWorkoutId) {
+            void props.onSelectWorkout(detailWorkoutId);
+          }
+        }}
         onSwitchSession={(workoutId) => void openDetail(workoutId)}
         open={isDetailOpen && detailWorkout !== null}
         sessions={sameDayWorkouts}
@@ -129,8 +138,8 @@ export function WorkoutsPanel(props: WorkoutsPanelProps) {
 
       <Card>
         <WorkoutCalendar
-          hasMoreWorkouts={props.hasMoreWorkouts}
           isLoadingMoreWorkouts={props.isLoadingMoreWorkouts}
+          monthLoad={monthLoad}
           onChangeMonth={setViewMonth}
           onLoadMoreWorkouts={props.onLoadMoreWorkouts}
           onSelectDate={(date) => void openDay(date)}
@@ -140,20 +149,17 @@ export function WorkoutsPanel(props: WorkoutsPanelProps) {
         />
       </Card>
 
-      {isFirstLoad ? null : (
-        <WorkoutMonthList
-          exerciseNames={exerciseNames}
-          hasLoadedAny={props.workouts.length > 0}
-          isLoadingList={props.isLoadingList}
-          listError={props.listError}
-          onGoToToday={props.onGoToToday}
-          onOpen={(workoutId) => void openDetail(workoutId)}
-          onRetry={() => void props.onRefresh()}
-          token={props.token}
-          viewMonth={viewMonth}
-          workouts={props.workouts}
-        />
-      )}
+      <WorkoutMonthList
+        exerciseNames={exerciseNames}
+        monthLoad={monthLoad}
+        onGoToToday={props.onGoToToday}
+        onOpen={(workoutId) => void openDetail(workoutId)}
+        onRetry={() => void props.onRefresh()}
+        onRetryMonth={() => void props.onLoadMoreWorkouts()}
+        token={props.token}
+        viewMonth={viewMonth}
+        workouts={props.workouts}
+      />
     </div>
   );
 
@@ -178,6 +184,52 @@ export function WorkoutsPanel(props: WorkoutsPanelProps) {
 
 function startOfMonth(date: Date): Date {
   return new Date(date.getFullYear(), date.getMonth(), 1);
+}
+
+/**
+ * Load state of the viewed month, shared by the calendar header and the list.
+ * The workouts hook empties the list when its first page fails, so an error
+ * with nothing loaded is the first page's and an error with workouts loaded is
+ * an older page's.
+ */
+function getMonthLoad(
+  props: WorkoutsPanelProps,
+  viewMonth: Date,
+): WorkoutMonthLoad {
+  if (props.workouts.length === 0 && props.isLoadingList) {
+    return "loading";
+  }
+
+  if (props.workouts.length === 0 && props.listError !== null) {
+    return "failed";
+  }
+
+  if (isMonthFullyLoaded(viewMonth, props.workouts, props.hasMoreWorkouts)) {
+    return "complete";
+  }
+
+  return props.listError === null ? "paging" : "paging-failed";
+}
+
+/**
+ * Whether every workout in the month is among the loaded ones: the oldest
+ * loaded workout predates the month start, or the server has no more pages.
+ */
+function isMonthFullyLoaded(
+  monthStart: Date,
+  workouts: WorkoutSummaryDto[],
+  hasMoreWorkouts: boolean,
+): boolean {
+  if (!hasMoreWorkouts) {
+    return true;
+  }
+
+  const oldest = workouts.reduce<number>(
+    (min, workout) => Math.min(min, new Date(workout.performed_at).getTime()),
+    Number.POSITIVE_INFINITY,
+  );
+
+  return oldest < monthStart.getTime();
 }
 
 /** Workouts on one local day, earliest first. */

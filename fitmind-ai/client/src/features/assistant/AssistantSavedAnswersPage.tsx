@@ -12,6 +12,10 @@ import { SlideUpPage } from "../../components/SlideUpPage";
 import { useToast } from "../../components/ToastProvider";
 import { useTheme } from "../../theme/ThemeContext";
 import { TYPE } from "../../theme/tokens";
+import {
+  SKELETON_DELAY_MS,
+  useDelayedFlag,
+} from "../training/use-delayed-flag";
 import { formatMonthDay } from "./assistant-evidence";
 import type { AssistantSavedInsight } from "./assistant-saved-insights-api";
 import { getSavedAnswerText } from "./assistant-saved-insights";
@@ -41,6 +45,8 @@ export function AssistantSavedAnswersPage(
   const [menuItem, setMenuItem] = useState<AssistantSavedInsight | null>(null);
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const isFirstLoad = saved.status === "loading" && saved.items.length === 0;
+  const showSkeleton = useDelayedFlag(isFirstLoad, SKELETON_DELAY_MS);
 
   function closeMenu(): void {
     setMenuItem(null);
@@ -89,11 +95,13 @@ export function AssistantSavedAnswersPage(
       open={props.open}
     >
       <div style={{ display: "grid", gap: 12, padding: "8px 20px 32px" }}>
-        {saved.status === "loading" && saved.items.length === 0 ? (
-          <div aria-hidden="true" style={{ display: "grid", gap: 12 }}>
-            <Skeleton height={72} radius={theme.radius.card} />
-            <Skeleton height={72} radius={theme.radius.card} />
-          </div>
+        {isFirstLoad ? (
+          showSkeleton ? (
+            <div aria-hidden="true" style={{ display: "grid", gap: 12 }}>
+              <Skeleton height={72} radius={theme.radius.card} />
+              <Skeleton height={72} radius={theme.radius.card} />
+            </div>
+          ) : null
         ) : saved.status === "error" && saved.items.length === 0 ? (
           <ErrorState
             message="收藏没加载出来。你收藏的回答都还在，再试一次就好。"

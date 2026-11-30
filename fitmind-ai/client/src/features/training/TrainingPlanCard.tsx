@@ -44,8 +44,10 @@ const STATUS_TONE: Record<PlanAdherenceStatus, SemanticTone> = {
  * place the weekly plan is shown, expanded, archived and abandoned.
  *
  * A plan past its end date reads as 计划回顾 and offers 归档. Loading, a failed
- * read and having no plan each say so, so none of them passes for another.
- * 放弃计划 asks first, and every action is held while one is under way.
+ * read and having no plan each say so, so none of them passes for another. A
+ * failed read is said in plain words with a retry; only a failed change shows
+ * the server's status and message (UI_SPEC 4.6.4). 放弃计划 asks first, every
+ * action is held while one is under way, and the one under way says so.
  *
  * @param props - Current plan state and a callback to switch to the coach
  * @returns The plan section, or null before the plan is first requested
@@ -55,8 +57,16 @@ export function TrainingPlanCard(props: TrainingPlanCardProps) {
   const { showToast } = useToast();
   const [isExpanded, setIsExpanded] = useState(false);
   const [isConfirmingAbandon, setIsConfirmingAbandon] = useState(false);
-  const { plan, status, isMutating, actionError, abandon, archive, refresh } =
-    props.currentPlan;
+  const {
+    plan,
+    status,
+    isMutating,
+    pendingMutation,
+    actionError,
+    abandon,
+    archive,
+    refresh,
+  } = props.currentPlan;
 
   if (!plan && status === "loading") {
     return <p style={captionStyle(theme)}>正在加载本周计划…</p>;
@@ -66,7 +76,7 @@ export function TrainingPlanCard(props: TrainingPlanCardProps) {
     return (
       <div style={sectionStyle}>
         <p style={{ ...captionStyle(theme), color: theme.colors.danger }}>
-          {actionError ?? "本周计划没加载出来，你的训练记录都还在。"}
+          本周计划没加载出来。你的训练记录都还在，再试一次就好。
         </p>
         <div style={actionRowStyle}>
           <Button onClick={() => void refresh()} variant="text">
@@ -157,7 +167,7 @@ export function TrainingPlanCard(props: TrainingPlanCardProps) {
             }}
             variant="secondary"
           >
-            归档
+            {pendingMutation === "archive" ? "归档中…" : "归档"}
           </Button>
         ) : (
           <Button onClick={props.onOpenAssistant} variant="text">
@@ -202,6 +212,24 @@ export function TrainingPlanCard(props: TrainingPlanCardProps) {
         <p style={{ ...captionStyle(theme), color: theme.colors.danger }}>
           {actionError}
         </p>
+      ) : status === "error" ? (
+        // A refresh on its own (after a workout was saved) failed: the plan
+        // above is the last one loaded. A change whose confirming refresh
+        // failed already says why in its own message.
+        <div style={{ display: "grid", gap: 4 }}>
+          <p style={{ ...captionStyle(theme), color: theme.colors.danger }}>
+            计划的最新进度没加载出来。你的训练记录都还在，再试一次就好。
+          </p>
+          <div style={actionRowStyle}>
+            <Button
+              disabled={isMutating}
+              onClick={() => void refresh()}
+              variant="text"
+            >
+              再试一次
+            </Button>
+          </div>
+        </div>
       ) : null}
 
       <ActionSheet
@@ -226,7 +254,7 @@ export function TrainingPlanCard(props: TrainingPlanCardProps) {
             }}
             variant="danger"
           >
-            {isMutating ? "放弃中…" : "放弃计划"}
+            {pendingMutation === "abandon" ? "放弃中…" : "放弃计划"}
           </Button>
           <Button
             disabled={isMutating}

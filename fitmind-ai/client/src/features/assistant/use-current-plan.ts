@@ -12,10 +12,23 @@ import type { AssistantPlanDraft } from "./assistant-types";
 
 export type CurrentPlanStatus = "idle" | "loading" | "ready" | "error";
 
+export type CurrentPlanMutation = "accept" | "abandon" | "archive";
+
 export interface UseCurrentPlanResult {
   plan: PlannedWorkoutWithAdherence | null;
+  /**
+   * The latest read of the plan. `error` carries no message: a failed read is
+   * shown in plain words with a retry (docs/UI_SPEC.md 5).
+   */
   status: CurrentPlanStatus;
   isMutating: boolean;
+  /** Which change is under way, so only its own button says so. */
+  pendingMutation: CurrentPlanMutation | null;
+  /**
+   * Why the last accept / abandon / archive failed, including the refresh
+   * that confirms it: the server's HTTP status and message (UI_SPEC 4.6.4).
+   * A read on its own never lands here.
+   */
   actionError: string | null;
   refresh: () => Promise<boolean>;
   accept: (
@@ -36,8 +49,23 @@ export interface UseCurrentPlanResult {
 export function useCurrentPlan(token: string | null): UseCurrentPlanResult {
   const [plan, setPlan] = useState<PlannedWorkoutWithAdherence | null>(null);
   const [status, setStatus] = useState<CurrentPlanStatus>("idle");
-  const [isMutating, setIsMutating] = useState(false);
+  const [pendingMutation, setPendingMutation] =
+    useState<CurrentPlanMutation | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  /** Reads `/current` into state; a failure is rethrown for the caller. */
+  const loadPlan = useCallback(async (activeToken: string): Promise<void> => {
+    setStatus("loading");
+
+    try {
+      const current = await getCurrentPlannedWorkout(activeToken);
+      setPlan(current);
+      setStatus("ready");
+    } catch (error) {
+      setStatus("error");
+      throw error;
+    }
+  }, []);
 
   const refresh = useCallback(async (): Promise<boolean> => {
     if (!token) {
@@ -47,22 +75,15 @@ export function useCurrentPlan(token: string | null): UseCurrentPlanResult {
       return true;
     }
 
-    setStatus("loading");
     setActionError(null);
 
     try {
-      const current = await getCurrentPlannedWorkout(token);
-      setPlan(current);
-      setStatus("ready");
+      await loadPlan(token);
       return true;
-    } catch (error) {
-      setActionError(
-        getReadableErrorMessage(error, "本周计划加载失败，请稍后再试。"),
-      );
-      setStatus("error");
+    } catch {
       return false;
     }
-  }, [token]);
+  }, [token, loadPlan]);
 
   useEffect(() => {
     void refresh();
@@ -78,22 +99,23 @@ export function useCurrentPlan(token: string | null): UseCurrentPlanResult {
         return false;
       }
 
-      setIsMutating(true);
+      setPendingMutation("accept");
       setActionError(null);
 
       try {
         await acceptPlannedWorkout(token, { plan: draft, sourceMessageId });
-        return await refresh();
+        await loadPlan(token);
+        return true;
       } catch (error) {
         setActionError(
           getReadableErrorMessage(error, "接受计划失败，请稍后再试。"),
         );
         return false;
       } finally {
-        setIsMutating(false);
+        setPendingMutation(null);
       }
     },
-    [token, refresh],
+    [token, loadPlan],
   );
 
   const abandon = useCallback(async (): Promise<boolean> => {
@@ -106,21 +128,22 @@ export function useCurrentPlan(token: string | null): UseCurrentPlanResult {
       return false;
     }
 
-    setIsMutating(true);
+    setPendingMutation("abandon");
     setActionError(null);
 
     try {
       await abandonPlannedWorkout(token, plan.id);
-      return await refresh();
+      await loadPlan(token);
+      return true;
     } catch (error) {
       setActionError(
         getReadableErrorMessage(error, "放弃计划失败，请稍后再试。"),
       );
       return false;
     } finally {
-      setIsMutating(false);
+      setPendingMutation(null);
     }
-  }, [token, plan, refresh]);
+  }, [token, plan, loadPlan]);
 
   const archive = useCallback(async (): Promise<boolean> => {
     if (!token || !plan) {
@@ -132,26 +155,28 @@ export function useCurrentPlan(token: string | null): UseCurrentPlanResult {
       return false;
     }
 
-    setIsMutating(true);
+    setPendingMutation("archive");
     setActionError(null);
 
     try {
       await archivePlannedWorkout(token, plan.id);
-      return await refresh();
+      await loadPlan(token);
+      return true;
     } catch (error) {
       setActionError(
         getReadableErrorMessage(error, "归档计划失败，请稍后再试。"),
       );
       return false;
     } finally {
-      setIsMutating(false);
+      setPendingMutation(null);
     }
-  }, [token, plan, refresh]);
+  }, [token, plan, loadPlan]);
 
   return {
     plan,
     status,
-    isMutating,
+    isMutating: pendingMutation !== null,
+    pendingMutation,
     actionError,
     refresh,
     accept,
@@ -160,6 +185,10 @@ export function useCurrentPlan(token: string | null): UseCurrentPlanResult {
   };
 }
 
+/**
+ * A failed change, as UI_SPEC 4.6.4 asks for it: the HTTP status and the
+ * server's message. Only changes use this; reads say it in plain words.
+ */
 function getReadableErrorMessage(
   error: unknown,
   fallbackMessage: string,

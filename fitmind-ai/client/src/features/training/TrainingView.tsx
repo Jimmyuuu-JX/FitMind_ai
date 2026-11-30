@@ -24,6 +24,7 @@ import {
 } from "./today-model";
 import { TrainingPlanCard } from "./TrainingPlanCard";
 import { TrainingSessionComposer } from "./TrainingSessionComposer";
+import { SKELETON_DELAY_MS, useDelayedFlag } from "./use-delayed-flag";
 import { useWorkoutDetail } from "./use-workout-detail";
 import { WorkoutIntakePanel } from "./WorkoutIntakePanel";
 import { mapWorkoutIntakeDraftToSessionInitialDraft } from "./workout-intake-to-session-draft";
@@ -102,11 +103,16 @@ export function TrainingView(props: TrainingViewProps) {
   const week = buildWeek(todayInput);
   const isLoading = props.isLoadingWorkouts && props.workouts.length === 0;
   const hasError = props.listError !== null && props.workouts.length === 0;
+  // A first load (or a retry) that is back within 300ms draws no skeleton;
+  // until then the page stays empty rather than passing for a new user.
+  const showSkeleton = useDelayedFlag(isLoading, SKELETON_DELAY_MS);
 
   return (
     <section style={{ display: "grid", gap: 16 }}>
       {isLoading ? (
-        <TodaySkeleton />
+        showSkeleton ? (
+          <TodaySkeleton />
+        ) : null
       ) : hasError ? (
         <Card padding={20} raised>
           <ErrorState onRetry={() => void props.onRefreshWorkouts()} />

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CURRENT_PRIVACY_POLICY_VERSION } from "../../../../shared/src/consent";
 
 import { ActionSheet } from "../../components/ActionSheet";
@@ -30,6 +30,13 @@ import {
 } from "./PersonalToolShell";
 
 const WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"];
+const NO_DATES: string[] = [];
+
+/** The marked days of one month, as read for that month. */
+interface MonthRecord {
+  month: string;
+  dates: string[];
+}
 
 export function MenstrualTrackerView(props: {
   onBack: () => void;
@@ -38,7 +45,9 @@ export function MenstrualTrackerView(props: {
   const { theme } = useTheme();
   const { showToast } = useToast();
   const [viewMonth, setViewMonth] = useState(() => new Date());
-  const [dates, setDates] = useState<string[]>([]);
+  // Keyed by month, so a month that is still loading or failed to load never
+  // shows the days of the one read before it.
+  const [record, setRecord] = useState<MonthRecord | null>(null);
   const [showInHistory, setShowInHistory] = useState(false);
   const [healthConsentOnFile, setHealthConsentOnFile] = useState(false);
   const [consentAccepted, setConsentAccepted] = useState(false);
@@ -50,20 +59,29 @@ export function MenstrualTrackerView(props: {
   const [deleting, setDeleting] = useState(false);
   const month = formatMonth(viewMonth);
   const todayKey = formatLocalDate(new Date());
+  const isMonthLoaded = record?.month === month;
+  const dates = isMonthLoaded ? record.dates : NO_DATES;
+  // Only the latest read may land: months switched quickly can answer out of
+  // order.
+  const latestLoadRef = useRef(0);
 
   const load = useCallback(async () => {
+    const loadId = latestLoadRef.current + 1;
+    latestLoadRef.current = loadId;
     setLoading(true);
     setLoadFailed(false);
     setStatus(null);
     try {
       const overview = await getMenstrualOverview(props.token, month);
-      setDates(overview.dates);
+      if (loadId !== latestLoadRef.current) return;
+      setRecord({ dates: overview.dates, month });
       setShowInHistory(overview.showInHistory);
       setHealthConsentOnFile(overview.healthConsentOnFile);
     } catch {
+      if (loadId !== latestLoadRef.current) return;
       setLoadFailed(true);
     } finally {
-      setLoading(false);
+      if (loadId === latestLoadRef.current) setLoading(false);
     }
   }, [month, props.token]);
 
@@ -95,10 +113,15 @@ export function MenstrualTrackerView(props: {
             }
           : {}),
       });
-      setDates((current) =>
-        isSelected
-          ? current.filter((item) => item !== date)
-          : [...current, date].sort(),
+      setRecord((current) =>
+        current?.month === date.slice(0, 7)
+          ? {
+              ...current,
+              dates: isSelected
+                ? current.dates.filter((item) => item !== date)
+                : [...current.dates, date].sort(),
+            }
+          : current,
       );
       if (!isSelected) {
         setHealthConsentOnFile(true);
@@ -120,7 +143,7 @@ export function MenstrualTrackerView(props: {
     setDeleting(true);
     try {
       await deleteMenstrualRecords(props.token);
-      setDates([]);
+      setRecord((current) => current && { ...current, dates: [] });
       setHealthConsentOnFile(false);
       showToast("经期记录已删除");
     } catch {
@@ -204,7 +227,8 @@ export function MenstrualTrackerView(props: {
                   <button
                     aria-label={`${cell.day} 日${selected ? "，经期" : ""}`}
                     aria-pressed={selected}
-                    disabled={savingDate !== null}
+                    // A month not read yet cannot say which days are marked.
+                    disabled={savingDate !== null || !isMonthLoaded}
                     key={cell.key}
                     onClick={() => void toggleDate(cell.key)}
                     style={dateButtonStyle(theme, {

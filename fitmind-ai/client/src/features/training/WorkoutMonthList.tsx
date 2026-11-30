@@ -1,4 +1,5 @@
 import type { WorkoutSummaryDto } from "../../../../shared/src/training";
+import type { WorkoutMonthLoad } from "./WorkoutCalendar";
 
 import { Card } from "../../components/Card";
 import { EmptyState } from "../../components/EmptyState";
@@ -8,6 +9,7 @@ import { Skeleton } from "../../components/Skeleton";
 import { useTheme } from "../../theme/ThemeContext";
 import { TYPE } from "../../theme/tokens";
 import { getWorkoutTrainingType } from "./body-part";
+import { SKELETON_DELAY_MS, useDelayedFlag } from "./use-delayed-flag";
 import {
   formatWorkoutRowDate,
   formatWorkoutRowSubtitle,
@@ -18,33 +20,49 @@ import {
 
 export interface WorkoutMonthListProps {
   exerciseNames: ReadonlyMap<string, string>;
-  hasLoadedAny: boolean;
-  isLoadingList: boolean;
-  listError: string | null;
+  /** Load state of `viewMonth`, from the page. */
+  monthLoad: WorkoutMonthLoad;
   onGoToToday: () => void;
   onOpen: (workoutId: string) => void;
+  /** Asks for the whole list again after its first page failed. */
   onRetry: () => void;
+  /** Asks again for the older page the viewed month is waiting on. */
+  onRetryMonth: () => void;
   token: string | null;
   viewMonth: Date;
   workouts: WorkoutSummaryDto[];
 }
 
+const MONTH_FAILED_MESSAGE =
+  "这个月的训练没加载出来。你的训练记录都还在，再试一次就好。";
+const MONTH_REST_FAILED_MESSAGE =
+  "这个月更早的训练没加载出来。你的训练记录都还在，再试一次就好。";
+
 /**
  * The viewed month's workouts, newest first (docs/UI_SPEC.md 4.4.2), or the
- * empty / failed state when there is nothing to list.
+ * empty / loading / failed state of the month.
  *
- * @param props - Loaded workouts, the month shown and the row actions
- * @returns List card, dashed month placeholder, empty or error state
+ * @param props - Loaded workouts, the month shown, its load state and the actions
+ * @returns List card, dashed month placeholder, empty, loading or error state
  */
 export function WorkoutMonthList(props: WorkoutMonthListProps) {
   const { theme } = useTheme();
   const monthWorkouts = getWorkoutsInMonth(props.workouts, props.viewMonth);
+  const showPagingSkeleton = useDelayedFlag(
+    props.monthLoad === "paging",
+    SKELETON_DELAY_MS,
+  );
 
-  if (props.listError && props.workouts.length === 0) {
+  // The page draws the first load's skeleton itself.
+  if (props.monthLoad === "loading") {
+    return null;
+  }
+
+  if (props.monthLoad === "failed") {
     return <ErrorState onRetry={props.onRetry} />;
   }
 
-  if (props.workouts.length === 0 && !props.isLoadingList) {
+  if (props.monthLoad === "complete" && props.workouts.length === 0) {
     return (
       <EmptyState
         actionLabel="去今天页开始"
@@ -54,7 +72,30 @@ export function WorkoutMonthList(props: WorkoutMonthListProps) {
     );
   }
 
+  // The month reaches past the loaded pages: what is loaded so far, then the
+  // state of the older page it is waiting on.
+  const pagingState =
+    props.monthLoad === "paging-failed" ? (
+      <ErrorState
+        message={
+          monthWorkouts.length === 0
+            ? MONTH_FAILED_MESSAGE
+            : MONTH_REST_FAILED_MESSAGE
+        }
+        onRetry={props.onRetryMonth}
+      />
+    ) : showPagingSkeleton ? (
+      <WorkoutListSkeleton
+        label="正在加载这个月的训练"
+        rows={monthWorkouts.length === 0 ? 2 : 1}
+      />
+    ) : null;
+
   if (monthWorkouts.length === 0) {
+    if (props.monthLoad !== "complete") {
+      return pagingState;
+    }
+
     return (
       <div
         style={{
@@ -72,36 +113,39 @@ export function WorkoutMonthList(props: WorkoutMonthListProps) {
   }
 
   return (
-    <ListGroup>
-      {monthWorkouts.map((workout) => {
-        const type = getWorkoutTrainingType(workout);
-        const names = listExerciseNames(
-          workout.exercise_ids,
-          props.exerciseNames,
-        );
+    <>
+      <ListGroup>
+        {monthWorkouts.map((workout) => {
+          const type = getWorkoutTrainingType(workout);
+          const names = listExerciseNames(
+            workout.exercise_ids,
+            props.exerciseNames,
+          );
 
-        return (
-          <ListRow
-            key={workout.id}
-            leading={
-              <span
-                aria-hidden="true"
-                style={{
-                  background: theme.trainingTypes[type].dot,
-                  borderRadius: theme.radius.full,
-                  height: 10,
-                  width: 10,
-                }}
-              />
-            }
-            onClick={() => props.onOpen(workout.id)}
-            subtitle={formatWorkoutRowSubtitle(workout)}
-            title={formatWorkoutRowTitle(workout, names)}
-            trailing={formatWorkoutRowDate(workout.performed_at)}
-          />
-        );
-      })}
-    </ListGroup>
+          return (
+            <ListRow
+              key={workout.id}
+              leading={
+                <span
+                  aria-hidden="true"
+                  style={{
+                    background: theme.trainingTypes[type].dot,
+                    borderRadius: theme.radius.full,
+                    height: 10,
+                    width: 10,
+                  }}
+                />
+              }
+              onClick={() => props.onOpen(workout.id)}
+              subtitle={formatWorkoutRowSubtitle(workout)}
+              title={formatWorkoutRowTitle(workout, names)}
+              trailing={formatWorkoutRowDate(workout.performed_at)}
+            />
+          );
+        })}
+      </ListGroup>
+      {pagingState}
+    </>
   );
 }
 
@@ -127,14 +171,28 @@ export function WorkoutHistorySkeleton() {
           ))}
         </div>
       </Card>
-      <ListGroup>
-        <div style={{ padding: 16 }}>
-          <Skeleton height={32} />
-        </div>
-        <div style={{ padding: 16 }}>
-          <Skeleton height={32} />
-        </div>
-      </ListGroup>
+      <ListSkeletonRows rows={2} />
     </div>
+  );
+}
+
+/** List rows still on their way while an older page loads. */
+function WorkoutListSkeleton(props: { label: string; rows: number }) {
+  return (
+    <div aria-busy="true" aria-label={props.label} role="status">
+      <ListSkeletonRows rows={props.rows} />
+    </div>
+  );
+}
+
+function ListSkeletonRows(props: { rows: number }) {
+  return (
+    <ListGroup>
+      {Array.from({ length: props.rows }, (_, row) => (
+        <div key={row} style={{ padding: 16 }}>
+          <Skeleton height={32} />
+        </div>
+      ))}
+    </ListGroup>
   );
 }

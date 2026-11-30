@@ -22,13 +22,6 @@
   }
 }
 
-/* Auth submit spinner ring (design fmspin). */
-@keyframes fmspin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 /* Auth submit checkmark draw-on (design fmcheck). */
 @keyframes fmcheck {
   from {
@@ -149,13 +142,6 @@
 /* Reduced motion: every animation and transition switches directly. */
 @media (prefers-reduced-motion: reduce) {
   @keyframes fmjelly {
-    from,
-    to {
-      transform: none;
-    }
-  }
-
-  @keyframes fmspin {
     from,
     to {
       transform: none;

@@ -10,10 +10,11 @@ import {
 import type { ExercisePickerProps } from "./ExercisePicker";
 import type { DictionaryExercise } from "./dictionary-api";
 
+import { EmptyState } from "../../components/EmptyState";
+import { ErrorState } from "../../components/ErrorState";
 import { Icon } from "../../components/Icon";
 import { IconButton } from "../../components/IconButton";
 import { SlideUpPage } from "../../components/SlideUpPage";
-import { StateNotice } from "../../components/StateNotice";
 import { MOTION, usePrefersReducedMotion } from "../../components/motion";
 import { useTheme } from "../../theme/ThemeContext";
 import { ExerciseDetailSheet } from "./ExerciseDetailSheet";
@@ -30,6 +31,7 @@ import {
   type LibraryPart,
 } from "./exercise-library-model";
 import { ExerciseLibraryRail } from "./exercise-library-rail";
+import { SKELETON_DELAY_MS, useDelayedFlag } from "./use-delayed-flag";
 
 type Theme = ReturnType<typeof useTheme>["theme"];
 
@@ -382,6 +384,7 @@ export function ExerciseLibraryScreen(props: ExerciseLibraryScreenProps) {
   );
 
   const isFirstLoad = isLoadingExercises && exercises.length === 0;
+  const showSkeleton = useDelayedFlag(isFirstLoad, SKELETON_DELAY_MS);
 
   return (
     <SlideUpPage
@@ -440,28 +443,39 @@ export function ExerciseLibraryScreen(props: ExerciseLibraryScreenProps) {
             >
               <div ref={contentRef}>
                 {searchError ? (
-                  <StateNotice
-                    description="动作库暂时无法加载，请确认服务已启动，或稍后重试。"
-                    icon="search"
-                    title="动作库加载失败"
-                    tone="error"
+                  <ErrorState
+                    message="动作库没加载出来。你的训练记录都还在，再试一次就好。"
+                    onRetry={() => void onSearch({ muscle: "", q: "" })}
                   />
                 ) : isFirstLoad ? (
-                  <ul aria-label="正在加载动作库" style={gridStyle}>
-                    {[0, 1, 2, 3].map((index) => (
-                      <ExerciseLibraryCardSkeleton key={index} />
-                    ))}
-                  </ul>
+                  showSkeleton ? (
+                    <ul aria-label="正在加载动作库" style={gridStyle}>
+                      {[0, 1, 2, 3].map((index) => (
+                        <ExerciseLibraryCardSkeleton key={index} />
+                      ))}
+                    </ul>
+                  ) : null
                 ) : sections.length === 0 ? (
-                  <StateNotice
-                    description={
-                      isSearching
-                        ? "换个关键词试试，比如动作名或器械。"
-                        : "这个分类暂时没有动作，可以直接搜索动作名称。"
-                    }
-                    icon="search"
-                    title="没有找到动作"
-                  />
+                  isSearching ? (
+                    <EmptyState
+                      actionLabel="清空搜索"
+                      description="换个关键词试试，比如动作名或器械。"
+                      onAction={() => {
+                        setKeyword("");
+                        searchInputRef.current?.focus({ preventScroll: true });
+                      }}
+                      title="没有找到动作"
+                    />
+                  ) : (
+                    <EmptyState
+                      actionLabel="搜索动作"
+                      description="这个分类暂时没有动作，可以直接搜索动作名称。"
+                      onAction={() =>
+                        searchInputRef.current?.focus({ preventScroll: true })
+                      }
+                      title="没有找到动作"
+                    />
+                  )
                 ) : (
                   <>
                     {isSearching ? (

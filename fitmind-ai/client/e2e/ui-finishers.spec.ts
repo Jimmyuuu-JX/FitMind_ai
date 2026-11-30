@@ -31,12 +31,12 @@ function buildWorkouts(
   }));
 }
 
-test("login submit morphs into a circle while the request runs", async ({
+test("login submit reads 登录中… while the request runs, then checks off", async ({
   page,
 }) => {
   await installApiMocks(page, { authenticated: false });
 
-  // Hold the response open so the morphed state is observable.
+  // Hold the response open so the in-flight state is observable.
   await page.route("**/api/auth/login", async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 900));
     await route.fulfill(
@@ -57,16 +57,17 @@ test("login submit morphs into a circle while the request runs", async ({
 
   await submit.click();
 
-  // Design: the button shrinks to a 48px circle for the spinner and the check.
-  // Polled rather than timed — the width transition itself takes 0.5s.
-  await expect
-    .poll(async () => Math.round((await submit.boundingBox())?.width ?? 0), {
-      // Sample steadily: the circle only exists between the transition ending
-      // and the success dwell handing over to the app.
-      intervals: [100],
-      timeout: 3_000,
-    })
-    .toBe(48);
+  // docs/UI_SPEC.md 3.1, 5: in flight the button is disabled and its text
+  // changes; it keeps its width and nothing spins.
+  await expect(submit).toHaveText("登录中…");
+  await expect(submit).toBeDisabled();
+  expect((await submit.boundingBox())?.width ?? 0).toBeGreaterThan(200);
+  await expect(submit.locator("svg")).toHaveCount(0);
+
+  // On success the same full-width button draws its check for the dwell.
+  const checked = page.getByRole("button", { name: "已登录" });
+  await expect(checked).toBeVisible();
+  expect((await checked.boundingBox())?.width ?? 0).toBeGreaterThan(200);
 
   // The app still takes over once the success dwell ends.
   await expect(

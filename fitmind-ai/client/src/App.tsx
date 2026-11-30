@@ -2,8 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { getFeedbackSourceRoute, type AppTabKey } from "./app-navigation";
 import { AppShell } from "./components/AppShell";
+import { ErrorState } from "./components/ErrorState";
 import { MOTION } from "./components/motion";
 import { PageHeader } from "./components/PageHeader";
+import { Skeleton } from "./components/Skeleton";
 import {
   AssistantWorkspace,
   type CoachAskRequest,
@@ -26,6 +28,7 @@ import { ProfileView } from "./features/profile/ProfileView";
 import { createAnalysisRange } from "./features/training/analysis-range";
 import { AnalysisView } from "./features/training/AnalysisView";
 import { HistoryView } from "./features/training/HistoryView";
+import { TodaySkeleton } from "./features/training/TodaySkeleton";
 import { TrainingView } from "./features/training/TrainingView";
 import { useExerciseSearch } from "./features/training/use-exercise-search";
 import { useTrainingSummary } from "./features/training/use-training-summary";
@@ -33,7 +36,13 @@ import {
   formatTodayCaption,
   getGreeting,
 } from "./features/training/today-model";
+import {
+  SKELETON_DELAY_MS,
+  useDelayedFlag,
+} from "./features/training/use-delayed-flag";
 import { useWorkouts } from "./features/training/use-workouts";
+import { useTheme } from "./theme/ThemeContext";
+import { TYPE } from "./theme/tokens";
 
 declare global {
   interface Window {
@@ -146,11 +155,14 @@ export function App() {
   }, []);
 
   if (isBootstrapping && auth.status !== "authenticated") {
-    return (
-      <div style={bootstrapScreenStyle} role="status" aria-live="polite">
-        正在恢复登录状态…
-      </div>
-    );
+    return <SessionRestoreSkeleton />;
+  }
+
+  // `/me` failed for a reason that says nothing about the session (network
+  // down, server fault). The login page here would tell the user they were
+  // signed out; 401 still goes there as before.
+  if (auth.status === "restore-failed") {
+    return <SessionRestoreError onRetry={retrySessionRestore} />;
   }
 
   if (!(auth.status === "authenticated" && auth.user) || isHoldingAuthScreen) {
@@ -342,6 +354,13 @@ export function App() {
     </AppShell>
   );
 
+  function retrySessionRestore(): void {
+    setIsBootstrapping(true);
+    void bootstrap().finally(() => {
+      setIsBootstrapping(false);
+    });
+  }
+
   function openProfile(): void {
     if (activeTab !== "profile") {
       setProfileReturnTab(activeTab);
@@ -427,11 +446,95 @@ function tabSectionStyle(
  */
 const LOGIN_SUCCESS_DWELL_MS = 950;
 
-const bootstrapScreenStyle: React.CSSProperties = {
-  display: "grid",
-  placeItems: "center",
-  minHeight: "100vh",
-  padding: 24,
-  color: "var(--fm-ink3)",
-  fontSize: 14,
-};
+/**
+ * Placeholder while `/me` restores the session, drawn as 今天 — the screen a
+ * restored session opens on (docs/UI_SPEC.md 5).
+ *
+ * @returns Nothing for the first 300ms, then the skeleton
+ *
+ * @remarks
+ * Mounted only while restoring, so each attempt, a retry included, starts its
+ * own delay and a fast `/me` never flashes anything.
+ */
+function SessionRestoreSkeleton() {
+  const { theme } = useTheme();
+  const isSlow = useDelayedFlag(true, SKELETON_DELAY_MS);
+
+  if (!isSlow) {
+    return null;
+  }
+
+  return (
+    <div
+      aria-busy="true"
+      aria-label="正在恢复登录状态"
+      role="status"
+      style={{
+        backgroundColor: theme.colors.bg,
+        margin: "0 auto",
+        maxWidth: 430,
+        minHeight: "100dvh",
+        padding: `0 ${theme.spacing.xl}px`,
+        width: "100%",
+      }}
+    >
+      {/* The label above speaks for the whole screen, so the inner status of
+          the 今天 skeleton is hidden rather than announced a second time. */}
+      <div
+        aria-hidden="true"
+        style={{
+          display: "grid",
+          gap: theme.spacing.lg,
+          paddingBottom: theme.spacing.lg,
+        }}
+      >
+        <div
+          style={{
+            alignItems: "center",
+            display: "flex",
+            gap: theme.spacing.md,
+            justifyContent: "space-between",
+            paddingTop: `max(${theme.spacing.md}px, env(safe-area-inset-top, 0px))`,
+          }}
+        >
+          <div style={{ display: "grid", flex: 1, gap: theme.spacing.xs }}>
+            <Skeleton height={TYPE.conclusion.lineHeight} width="60%" />
+            <Skeleton height={TYPE.caption.lineHeight} width="35%" />
+          </div>
+          <Skeleton height={44} radius={theme.radius.full} width={44} />
+        </div>
+        <TodaySkeleton />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Full-screen failure for a session restore the network or server could not
+ * answer. The session may well still be valid, so this offers a retry rather
+ * than the login page (docs/UI_SPEC.md 3.9, 5).
+ *
+ * @param props - Retry handler that runs `/me` again
+ * @returns Error screen
+ */
+function SessionRestoreError(props: { onRetry: () => void }) {
+  const { theme } = useTheme();
+
+  return (
+    <main
+      style={{
+        alignItems: "center",
+        backgroundColor: theme.colors.bg,
+        color: theme.colors.ink,
+        display: "grid",
+        minHeight: "100dvh",
+        padding: `${theme.spacing.xxl}px ${theme.spacing.lg}px`,
+      }}
+    >
+      <ErrorState
+        message="连不上 FitMind。你的训练记录都还在，再试一次就好。"
+        onRetry={props.onRetry}
+      />
+    </main>
+  );
+}

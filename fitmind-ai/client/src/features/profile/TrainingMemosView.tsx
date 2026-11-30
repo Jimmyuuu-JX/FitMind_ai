@@ -45,6 +45,10 @@ export function TrainingMemosView(props: {
     null,
   );
   const [deleting, setDeleting] = useState(false);
+  // Memos whose 置顶 / 取消置顶 is on its way; each button waits for its own.
+  const [pinningIds, setPinningIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const showSkeleton = useDelayedFlag(
     loadState === "loading",
@@ -103,6 +107,7 @@ export function TrainingMemosView(props: {
   }
 
   async function togglePinned(item: TrainingMemoDto) {
+    setPinningIds((current) => new Set(current).add(item.id));
     try {
       const updated = await updateTrainingMemo(props.token, item.id, {
         isPinned: !item.isPinned,
@@ -114,6 +119,12 @@ export function TrainingMemosView(props: {
       );
     } catch {
       showToast("置顶状态没有保存成功");
+    } finally {
+      setPinningIds((current) => {
+        const next = new Set(current);
+        next.delete(item.id);
+        return next;
+      });
     }
   }
 
@@ -222,10 +233,17 @@ export function TrainingMemosView(props: {
                 </span>
                 <span style={{ alignItems: "center", display: "flex" }}>
                   <Button
+                    disabled={pinningIds.has(item.id)}
                     onClick={() => void togglePinned(item)}
                     variant="text"
                   >
-                    {item.isPinned ? "取消置顶" : "置顶"}
+                    {pinningIds.has(item.id)
+                      ? item.isPinned
+                        ? "取消中…"
+                        : "置顶中…"
+                      : item.isPinned
+                        ? "取消置顶"
+                        : "置顶"}
                   </Button>
                   <IconButton
                     icon="trash"

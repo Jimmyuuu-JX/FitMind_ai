@@ -7,15 +7,17 @@ import type {
 
 import { ActionSheet } from "../../components/ActionSheet";
 import { Button } from "../../components/Button";
+import { ErrorState } from "../../components/ErrorState";
 import { Icon } from "../../components/Icon";
 import { IconButton } from "../../components/IconButton";
 import { ListGroup, ListRow } from "../../components/ListGroup";
 import { MOTION, usePrefersReducedMotion } from "../../components/motion";
+import { Skeleton } from "../../components/Skeleton";
 import { SlideUpPage } from "../../components/SlideUpPage";
-import { StateNotice } from "../../components/StateNotice";
 import { useTheme } from "../../theme/ThemeContext";
 import { getWorkoutTrainingType } from "./body-part";
 import { TRAINING_TYPE_LABELS } from "./today-model";
+import { SKELETON_DELAY_MS, useDelayedFlag } from "./use-delayed-flag";
 import {
   formatClock,
   formatKg,
@@ -28,14 +30,17 @@ import { formatWorkoutRowDate } from "./workout-list-model";
 
 export interface WorkoutDetailSheetProps {
   detail: WorkoutDetailDto | null;
-  errorMessage: string | null;
   exerciseNames: Map<string, string>;
   isDeleting: boolean;
   isLoading: boolean;
+  /** Whether the detail request of the shown workout failed. */
+  loadFailed: boolean;
   onClose: () => void;
   /** Deletes the workout; resolves true when it is gone. */
   onDelete: () => Promise<boolean>;
   onEdit: () => void;
+  /** Asks for the shown workout's detail again. */
+  onRetry: () => void;
   /** Opens another session from the same day. */
   onSwitchSession?: ((workoutId: string) => void) | undefined;
   open: boolean;
@@ -63,6 +68,12 @@ export function WorkoutDetailSheet(props: WorkoutDetailSheetProps) {
   const isCurrent =
     detail !== null && workout !== null && detail.id === workout.id;
   const shownDetail = isCurrent ? detail : null;
+  // Opening a workout or switching 第 N 次: a detail back within 300ms draws
+  // no skeleton.
+  const showSkeleton = useDelayedFlag(
+    props.open && !shownDetail && !props.loadFailed,
+    SKELETON_DELAY_MS,
+  );
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const type = workout ? getWorkoutTrainingType(workout) : "other";
@@ -248,15 +259,14 @@ export function WorkoutDetailSheet(props: WorkoutDetailSheetProps) {
           </div>
         </header>
 
-        {props.errorMessage ? (
-          <StateNotice
-            description={props.errorMessage}
-            title="训练详情加载失败"
-            tone="error"
+        {props.loadFailed ? (
+          <ErrorState
+            message="训练详情没加载出来。你的训练记录都还在，再试一次就好。"
+            onRetry={props.onRetry}
           />
         ) : null}
 
-        {!shownDetail && !props.errorMessage ? <DetailSkeleton /> : null}
+        {showSkeleton ? <DetailSkeleton /> : null}
 
         {groups.map((group, groupIndex) => (
           <section
@@ -318,10 +328,6 @@ export function WorkoutDetailSheet(props: WorkoutDetailSheetProps) {
 const DETAIL_KEYFRAMES = `@keyframes fmDetailIn {
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: translateY(0); }
-}
-@keyframes fmSkeleton {
-  0%, 100% { opacity: 0.55; }
-  50% { opacity: 1; }
 }`;
 
 function Stat(props: {
@@ -350,25 +356,30 @@ function Stat(props: {
   );
 }
 
+/** Exercise groups drawn as skeleton blocks: thumb, name, total, set rows. */
 function DetailSkeleton() {
   const { theme } = useTheme();
 
   return (
     <div
+      aria-busy="true"
       aria-label="正在加载训练详情"
       role="status"
-      style={{ display: "grid", gap: 14 }}
+      style={{ display: "grid", gap: 18 }}
     >
-      {[0, 1, 2].map((index) => (
-        <div
-          key={index}
-          style={{
-            animation: `fmSkeleton 1.4s ease-in-out ${index * 120}ms infinite`,
-            background: theme.colors.sunk,
-            borderRadius: 16,
-            height: 120,
-          }}
-        />
+      {[0, 1].map((group) => (
+        <div key={group} style={groupStyle(theme)}>
+          <Skeleton height={52} radius={theme.radius.full} width={52} />
+          <div style={{ display: "grid", gap: 10, minWidth: 0 }}>
+            <div style={{ display: "grid", gap: 6 }}>
+              <Skeleton height={22} width="50%" />
+              <Skeleton height={16} width={72} />
+            </div>
+            {[0, 1, 2].map((row) => (
+              <Skeleton height={24} key={row} width="60%" />
+            ))}
+          </div>
+        </div>
       ))}
     </div>
   );

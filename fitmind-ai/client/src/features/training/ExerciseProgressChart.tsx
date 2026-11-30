@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef } from "react";
 
-import { StateNotice } from "../../components/StateNotice";
+import { EmptyState } from "../../components/EmptyState";
+import { ErrorState } from "../../components/ErrorState";
+import { Skeleton } from "../../components/Skeleton";
 import { MOTION } from "../../components/motion";
 import { useTheme } from "../../theme/ThemeContext";
 import { formatMonthDay } from "./analysis-range";
@@ -8,12 +10,18 @@ import type {
   ExerciseProgress,
   ExerciseProgressSession,
 } from "./exercise-progress-api";
+import { SKELETON_DELAY_MS, useDelayedFlag } from "./use-delayed-flag";
 
 export interface ExerciseProgressChartProps {
-  errorMessage: string | null;
+  hasError: boolean;
   isLoading: boolean;
+  /** Asks for the same exercise and range again. */
+  onRetry: () => void;
   progress: ExerciseProgress | null;
 }
+
+/** Bar heights of the loading placeholder, in px of the 110px bar row. */
+const SKELETON_BAR_HEIGHTS = [52, 78, 64, 92];
 
 /** Design draws 3 bars; cap the real chart so bars keep their 36px width. */
 const MAX_BARS = 8;
@@ -36,26 +44,33 @@ interface ChartBar {
  * Only sessions that recorded a weight can appear — bodyweight-only logs have
  * no weight axis, so they get an explicit notice instead of a fabricated bar.
  *
+ * @remarks
+ * The empty state offers no button: the chart lives in the mid-workout 看历史
+ * sheet, and the only next step there (keep training, then save) is the page
+ * underneath. A failure offers 再试一次, which asks again.
+ *
  * @param props - Progress payload plus its loading and error state
  * @returns Chart element
  */
 export function ExerciseProgressChart(props: ExerciseProgressChartProps) {
   const { theme } = useTheme();
-  const { errorMessage, isLoading, progress } = props;
+  const { hasError, isLoading, progress } = props;
+  const showSkeleton = useDelayedFlag(
+    isLoading && !progress && !hasError,
+    SKELETON_DELAY_MS,
+  );
 
-  if (errorMessage) {
+  if (hasError) {
     return (
-      <StateNotice
-        description="请确认登录状态有效，或切换范围重试。"
-        icon="target"
-        title="动作进展加载失败"
-        tone="error"
+      <ErrorState
+        message="动作进展没加载出来。你的训练记录都还在，再试一次就好。"
+        onRetry={props.onRetry}
       />
     );
   }
 
   if (isLoading && !progress) {
-    return <p style={copyStyle(theme)}>正在加载动作进展...</p>;
+    return showSkeleton ? <ChartSkeleton /> : null;
   }
 
   if (!progress) {
@@ -67,15 +82,15 @@ export function ExerciseProgressChart(props: ExerciseProgressChartProps) {
   );
 
   if (weighedSessions.length === 0) {
-    return (
-      <StateNotice
-        description={
-          progress.sessions.length > 0
-            ? "这个动作在当前范围内的记录没有重量数据，暂时画不出重量进展。"
-            : "当前范围内还没有这个动作的记录，换个范围或再练一次后就会出现。"
-        }
-        icon="target"
-        title="暂无重量进展"
+    return progress.sessions.length > 0 ? (
+      <EmptyState
+        description="这个动作的记录里没有重量，画不出重量变化。"
+        title="这个动作没记重量"
+      />
+    ) : (
+      <EmptyState
+        description="练完这次并保存，重量变化就会从这里开始。"
+        title="还没有这个动作的记录"
       />
     );
   }
@@ -88,6 +103,31 @@ export function ExerciseProgressChart(props: ExerciseProgressChartProps) {
       <p style={summaryStyle(theme)}>
         {buildSummary(weighedSessions.length, bars)}
       </p>
+    </div>
+  );
+}
+
+/** The chart's inset while it loads: a few bars and the summary line. */
+function ChartSkeleton() {
+  const { theme } = useTheme();
+
+  return (
+    <div
+      aria-busy="true"
+      aria-label="正在加载动作进展"
+      role="status"
+      style={{
+        ...insetStyle(theme),
+        backgroundColor: theme.colors.card,
+        border: `1px solid ${theme.colors.line}`,
+      }}
+    >
+      <div style={{ ...barRowStyle, justifyContent: "center" }}>
+        {SKELETON_BAR_HEIGHTS.map((height) => (
+          <Skeleton height={height} key={height} radius={8} width={36} />
+        ))}
+      </div>
+      <Skeleton height={12} width="70%" />
     </div>
   );
 }
@@ -300,10 +340,4 @@ function summaryStyle(
     margin: 0,
     paddingTop: 10,
   };
-}
-
-function copyStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return { color: theme.colors.ink2, fontSize: 12, lineHeight: 1.6, margin: 0 };
 }

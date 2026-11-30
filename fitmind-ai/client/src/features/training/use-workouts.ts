@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import type {
   WorkoutDetailDto,
@@ -16,6 +16,10 @@ export interface UseWorkoutsResult {
   /** Whether the server reported another page after the loaded ones. */
   hasMoreWorkouts: boolean;
   isLoadingDetail: boolean;
+  /**
+   * True from the first render that has a token until its list request comes
+   * back, and during every refresh.
+   */
   isLoadingList: boolean;
   isLoadingMoreWorkouts: boolean;
   listError: string | null;
@@ -44,7 +48,11 @@ export function useWorkouts(token: string | null): UseWorkoutsResult {
   );
   const [selectedWorkout, setSelectedWorkout] =
     useState<WorkoutDetailDto | null>(null);
-  const [isLoadingList, setIsLoadingList] = useState(false);
+  const [isFetchingList, setIsFetchingList] = useState(false);
+  // The token whose list request has come back, with data or a failure. Until
+  // it matches the current token the list counts as loading, so the first
+  // render that has a token already says so instead of an empty account.
+  const [settledListToken, setSettledListToken] = useState<string | null>(null);
   const [isLoadingDetail, setIsLoadingDetail] = useState(false);
   const [listError, setListError] = useState<string | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
@@ -54,6 +62,10 @@ export function useWorkouts(token: string | null): UseWorkoutsResult {
   );
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [isLoadingMoreWorkouts, setIsLoadingMoreWorkouts] = useState(false);
+  // Counts detail reads; only the latest one may touch the detail state, so a
+  // late answer for a workout no longer selected cannot replace or fail the
+  // one on screen.
+  const detailRequestRef = useRef(0);
 
   const refreshWorkoutsOnTokenChange = useEffectEvent(async () => {
     await refreshWorkouts();
@@ -68,7 +80,8 @@ export function useWorkouts(token: string | null): UseWorkoutsResult {
       setDetailError(null);
       setDeleteError(null);
       setDeletingWorkoutId(null);
-      setIsLoadingList(false);
+      setIsFetchingList(false);
+      setSettledListToken(null);
       setIsLoadingDetail(false);
       setNextCursor(null);
       setIsLoadingMoreWorkouts(false);
@@ -84,7 +97,7 @@ export function useWorkouts(token: string | null): UseWorkoutsResult {
       return;
     }
 
-    setIsLoadingList(true);
+    setIsFetchingList(true);
     setListError(null);
     setDeleteError(null);
 
@@ -114,7 +127,8 @@ export function useWorkouts(token: string | null): UseWorkoutsResult {
         ),
       );
     } finally {
-      setIsLoadingList(false);
+      setIsFetchingList(false);
+      setSettledListToken(token);
     }
   }
 
@@ -161,23 +175,33 @@ export function useWorkouts(token: string | null): UseWorkoutsResult {
       return;
     }
 
+    const request = ++detailRequestRef.current;
+    const isLatest = () => request === detailRequestRef.current;
+
     setSelectedWorkoutId(workoutId);
     setIsLoadingDetail(true);
     setDetailError(null);
 
     try {
       const detail = await getWorkoutDetail(token, workoutId);
-      setSelectedWorkout(detail);
+
+      if (isLatest()) {
+        setSelectedWorkout(detail);
+      }
     } catch (error) {
-      setSelectedWorkout(null);
-      setDetailError(
-        getReadableErrorMessage(
-          error,
-          "Workout detail is unavailable right now.",
-        ),
-      );
+      if (isLatest()) {
+        setSelectedWorkout(null);
+        setDetailError(
+          getReadableErrorMessage(
+            error,
+            "Workout detail is unavailable right now.",
+          ),
+        );
+      }
     } finally {
-      setIsLoadingDetail(false);
+      if (isLatest()) {
+        setIsLoadingDetail(false);
+      }
     }
   }
 
@@ -223,7 +247,8 @@ export function useWorkouts(token: string | null): UseWorkoutsResult {
     deletingWorkoutId,
     hasMoreWorkouts: nextCursor !== null,
     isLoadingDetail,
-    isLoadingList,
+    isLoadingList:
+      isFetchingList || (token !== null && settledListToken !== token),
     isLoadingMoreWorkouts,
     listError,
     loadMoreWorkouts,

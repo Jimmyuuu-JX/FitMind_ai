@@ -7,6 +7,7 @@ import type {
 } from "../../../../shared/src/auth";
 import type { PendingConsentDto } from "../../../../shared/src/consent";
 
+import { HttpClientError } from "../../services/http-client";
 import { getReadableAuthErrorMessage } from "./auth-error-message";
 import {
   deleteAccountRequest,
@@ -17,11 +18,21 @@ import {
   registerWithEmail,
 } from "./auth-api";
 
+/**
+ * Where the client-side session stands.
+ *
+ * @remarks
+ * `restore-failed` is set only by {@link bootstrap}: the network or the server
+ * failed while restoring the session, so whether one exists is unknown. It is
+ * not `anonymous`, because showing the login page for it tells the user they
+ * were signed out when they may not have been.
+ */
 export type AuthStatus =
   | "anonymous"
   | "authenticating"
   | "authenticated"
-  | "error";
+  | "error"
+  | "restore-failed";
 
 export interface AuthState {
   status: AuthStatus;
@@ -106,11 +117,13 @@ export function useAuth(): UseAuthResult {
 /**
  * Restores an existing session from the HttpOnly cookie on app load.
  *
- * @returns Resolves after `/api/auth/me` confirms or denies an active session
+ * @returns Resolves after `/api/auth/me` confirms or denies an active session,
+ *   or fails to answer
  *
  * @remarks
  * A missing or invalid cookie is the normal first-visit case and resolves to
- * the anonymous state without surfacing an error.
+ * the anonymous state without surfacing an error. A network failure or server
+ * fault resolves to `restore-failed` instead, and calling this again retries.
  */
 export async function bootstrap(): Promise<void> {
   activeStatus = "authenticating";
@@ -128,10 +141,12 @@ export async function bootstrap(): Promise<void> {
     activeStatus = "authenticated";
     activeErrorMessage = null;
     notify();
-  } catch {
+  } catch (error) {
     activeToken = null;
     activeUser = null;
-    activeStatus = "anonymous";
+    activeStatus = isUnansweredSessionCheck(error)
+      ? "restore-failed"
+      : "anonymous";
     activeErrorMessage = null;
     notify();
   }
@@ -364,6 +379,28 @@ function notify(): void {
   for (const listener of listeners) {
     listener(snapshot);
   }
+}
+
+/**
+ * Whether a failed `/me` left the session question unanswered.
+ *
+ * @param error - Rejection from `fetchCurrentUser`
+ * @returns True for a network failure or a server fault
+ *
+ * @remarks
+ * Every reply the server actually gave arrives as an `HttpClientError` with a
+ * status, so anything else never got a complete answer. A 4xx reply, 401
+ * above all, keeps meaning "no session" exactly as before.
+ */
+function isUnansweredSessionCheck(error: unknown): boolean {
+  if (!(error instanceof HttpClientError)) {
+    return true;
+  }
+
+  return (
+    error.code === "NETWORK_ERROR" ||
+    (error.status !== undefined && error.status >= 500)
+  );
 }
 
 function handleAuthFailure(error: unknown): void {

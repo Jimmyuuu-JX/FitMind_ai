@@ -14,6 +14,7 @@ import { getExerciseDisplayName } from "./exercise-display";
 import { appendSpeechTranscript } from "./speech-recognition-utils";
 import { useSpeechRecognition } from "./use-speech-recognition";
 import { withAlpha } from "../../theme/tokens";
+import { HttpClientError } from "../../services/http-client";
 import {
   parseWorkoutIntake,
   type WorkoutIntakeDraft,
@@ -770,12 +771,27 @@ function summarizeSets(
   return "暂无组数";
 }
 
+/**
+ * Why recognition failed, in plain words: never the server's or the
+ * browser's own (often English) text (docs/UI_SPEC.md 5, 6). The text the
+ * lifter wrote stays in the box either way.
+ */
 function getErrorMessage(error: unknown): string {
-  if (error instanceof Error) {
-    return error.message;
+  if (error instanceof HttpClientError) {
+    if (error.code === "NETWORK_ERROR") {
+      return "网络不太稳，这次没识别出来。你写的内容都还在，再点一次「生成训练记录」就好。";
+    }
+
+    if (error.status === 401) {
+      return "登录已失效，请重新登录后再识别。";
+    }
+
+    if (error.code === "VALIDATION_ERROR") {
+      return "这段内容识别不了，可能太长了。删掉一些再试。";
+    }
   }
 
-  return "训练内容暂时无法识别，请稍后重试。";
+  return "这次没识别出来。你写的内容都还在，再点一次「生成训练记录」就好。";
 }
 
 function formatLocalIsoWithOffset(date: Date): string {

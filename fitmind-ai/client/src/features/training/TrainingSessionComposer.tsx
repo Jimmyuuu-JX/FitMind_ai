@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
 import type { PlannedWorkoutExercise } from "../assistant/planned-workout-api";
 import type {
@@ -10,8 +10,11 @@ import { searchExercises, type DictionaryExercise } from "./dictionary-api";
 
 import { ActionSheet } from "../../components/ActionSheet";
 import { Button } from "../../components/Button";
+import { Card } from "../../components/Card";
+import { ErrorState } from "../../components/ErrorState";
 import { Icon } from "../../components/Icon";
 import { OfflineBar } from "../../components/OfflineBar";
+import { Skeleton } from "../../components/Skeleton";
 import { SlideUpPage } from "../../components/SlideUpPage";
 import { StateNotice } from "../../components/StateNotice";
 import { Stepper } from "../../components/Stepper";
@@ -97,6 +100,7 @@ import {
   updateDraftSet,
 } from "./training-session-set-state";
 import { formatTrainingTimeSummary } from "./training-time";
+import { SKELETON_DELAY_MS, useDelayedFlag } from "./use-delayed-flag";
 import {
   getExerciseCategoryLabel as getDisplayExerciseCategoryLabel,
   getExerciseDisplayName,
@@ -199,8 +203,13 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
   const [duplicateNotice, setDuplicateNotice] = useState<string | null>(null);
   const [appendNotice, setAppendNotice] = useState<string | null>(null);
   const [planNotice, setPlanNotice] = useState<string | null>(null);
-  /** 「按计划练」 waits for the full library before laying out the plan. */
-  const [isPlanLoading, setIsPlanLoading] = useState(false);
+  /**
+   * 「按计划练」 waits for the full library before laying out the plan;
+   * `failed` when it could not be fetched and the plan could not be laid out.
+   */
+  const [planLoad, setPlanLoad] = useState<"idle" | "loading" | "failed">(
+    "idle",
+  );
   const [draftDurationMin, setDraftDurationMin] = useState<number | null>(null);
   const [draftEndedAt, setDraftEndedAt] = useState<string | null>(null);
   const [draftNote, setDraftNote] = useState("");
@@ -249,6 +258,10 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
   const mode = props.mode ?? "create_active";
   const isActiveSession = mode === "create_active";
   const historyRange = useMemo(() => createAnalysisRange("all"), []);
+  const showPlanSkeleton = useDelayedFlag(
+    planLoad === "loading",
+    SKELETON_DELAY_MS,
+  );
   const loaderRef = useRef<PreviousSetsLoader | null>(null);
   /** Bumped on every opening, so history from an earlier visit is dropped. */
   const visitRef = useRef(0);
@@ -277,6 +290,11 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
     completeRef.current = handleComplete;
   });
 
+  const startPlanLoad = useEffectEvent(
+    (planExercises: readonly PlannedWorkoutExercise[]) =>
+      loadPlanExercises(planExercises),
+  );
+
   // Start every visit from a clean (or the supplied) draft. Resetting on open
   // rather than on close keeps the content on screen while the page slides
   // away.
@@ -285,7 +303,7 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
       return;
     }
 
-    const { exercises, mode: openMode, token } = latestRef.current;
+    const { mode: openMode, token } = latestRef.current;
     const initial = props.initialDraft ?? null;
     const now = new Date();
     const isLive = openMode === "create_active";
@@ -319,41 +337,7 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
     setDraftStartedAt(initial?.startedAt ?? now.toISOString());
 
     if (!initial && props.planExercises && props.planExercises.length > 0) {
-      const planExercises = props.planExercises;
-      const visit = visitRef.current;
-
-      // Plan names are matched against the whole library: the picker's list
-      // holds only its last search. That list is the fallback offline.
-      setIsPlanLoading(true);
-      void searchExercises({})
-        .catch(() => exercises)
-        .then((library) => {
-          if (visit !== visitRef.current) {
-            return;
-          }
-
-          const plan = buildPlanDraft(planExercises, library);
-          const planned = plan.entries.map((entry) => entry.draft);
-
-          setIsPlanLoading(false);
-          // Keep anything added while the library was on its way.
-          setDraftExercises((currentValue) => [
-            ...planned,
-            ...currentValue.filter(
-              (item) =>
-                !planned.some((draft) => draft.exerciseId === item.exerciseId),
-            ),
-          ]);
-          setPlanNotice(
-            plan.missingCount > 0
-              ? `${plan.missingCount} 个计划动作没在动作库里找到`
-              : null,
-          );
-
-          for (const entry of plan.entries) {
-            prefillExercise(entry.draft, entry.plan);
-          }
-        });
+      startPlanLoad(props.planExercises);
     }
     // The open effect reads the latest library, mode and token through
     // `latestRef`; it must not re-run (and wipe the draft) when they change.
@@ -649,8 +633,29 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
             </TrainingSessionReveal>
           ) : null}
 
-          {isPlanLoading ? null : draftExercises.length === 0 ? (
-            <TrainingSessionEmptyState />
+          {planLoad === "failed" ? (
+            <TrainingSessionReveal key="plan-failed" spacing={12}>
+              <Card>
+                <ErrorState
+                  message="计划里的动作没加载出来。你的计划和训练记录都还在，再试一次就好。"
+                  onRetry={() => {
+                    if (props.planExercises) {
+                      loadPlanExercises(props.planExercises);
+                    }
+                  }}
+                />
+              </Card>
+            </TrainingSessionReveal>
+          ) : null}
+
+          {planLoad === "loading" ? (
+            showPlanSkeleton ? (
+              <PlanSkeleton count={props.planExercises?.length ?? 1} />
+            ) : null
+          ) : draftExercises.length === 0 ? (
+            planLoad === "failed" ? null : (
+              <TrainingSessionEmptyState />
+            )
           ) : (
             <div>
               {draftExercises.map((draftExercise, index) => (
@@ -1055,6 +1060,59 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
         : "没有识别到可追加的动作。",
     );
     setIsVoiceSheetOpen(false);
+  }
+
+  /**
+   * 「按计划练」: plan names are matched against the whole library, since the
+   * picker's list holds only its last search. When the library cannot be
+   * fetched, that list stands in if it holds every planned exercise (offline);
+   * otherwise the page says the plan did not load and offers 再试一次, instead
+   * of reporting planned exercises as missing from the library.
+   */
+  function loadPlanExercises(
+    planExercises: readonly PlannedWorkoutExercise[],
+  ): void {
+    const visit = visitRef.current;
+
+    setPlanLoad("loading");
+    void searchExercises({})
+      .then(
+        (library) => ({ isFallback: false, library }),
+        () => ({ isFallback: true, library: latestRef.current.exercises }),
+      )
+      .then(({ isFallback, library }) => {
+        if (visit !== visitRef.current) {
+          return;
+        }
+
+        const plan = buildPlanDraft(planExercises, library);
+
+        if (isFallback && plan.missingCount > 0) {
+          setPlanLoad("failed");
+          return;
+        }
+
+        const planned = plan.entries.map((entry) => entry.draft);
+
+        setPlanLoad("idle");
+        // Keep anything added while the library was on its way.
+        setDraftExercises((currentValue) => [
+          ...planned,
+          ...currentValue.filter(
+            (item) =>
+              !planned.some((draft) => draft.exerciseId === item.exerciseId),
+          ),
+        ]);
+        setPlanNotice(
+          plan.missingCount > 0
+            ? `${plan.missingCount} 个计划动作没在动作库里找到`
+            : null,
+        );
+
+        for (const entry of plan.entries) {
+          prefillExercise(entry.draft, entry.plan);
+        }
+      });
   }
 
   /**
@@ -1571,7 +1629,7 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
     setDraftExercises([]);
     setAppendNotice(null);
     setPlanNotice(null);
-    setIsPlanLoading(false);
+    setPlanLoad("idle");
     setIsVoiceSheetOpen(false);
     setDuplicateNotice(null);
     setDraftDurationMin(null);
@@ -1603,6 +1661,39 @@ export function TrainingSessionComposer(props: TrainingSessionComposerProps) {
 
 function isSetValueField(field: keyof DraftSet): field is SetValueField {
   return field === "weightKg" || field === "reps";
+}
+
+/** 「按计划练」 while the library loads: exercise cards, at most three. */
+function PlanSkeleton(props: { count: number }) {
+  const { theme } = useTheme();
+
+  return (
+    <div
+      aria-busy="true"
+      aria-label="正在加载计划"
+      role="status"
+      style={{ display: "grid", gap: 12 }}
+    >
+      {Array.from({ length: Math.min(Math.max(props.count, 1), 3) }).map(
+        (_, index) => (
+          <Card key={index}>
+            <div style={{ display: "grid", gap: 12 }}>
+              <div style={{ alignItems: "center", display: "flex", gap: 12 }}>
+                <Skeleton height={28} radius={theme.radius.full} width={28} />
+                <div style={{ display: "grid", flex: 1, gap: 6 }}>
+                  <Skeleton height={20} width="55%" />
+                  <Skeleton height={14} width="35%" />
+                </div>
+              </div>
+              {[0, 1, 2].map((row) => (
+                <Skeleton height={44} key={row} />
+              ))}
+            </div>
+          </Card>
+        ),
+      )}
+    </div>
+  );
 }
 
 const bodyStyle: React.CSSProperties = {

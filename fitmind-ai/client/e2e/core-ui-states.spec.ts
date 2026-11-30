@@ -88,7 +88,8 @@ test("consent catch-up: slow single-flight, failure copy, keyboard retry recover
   });
   await tabTo(page, consentButton);
   await page.keyboard.press("Enter");
-  await expect(consentButton).toBeDisabled();
+  // In flight the same button reads 提交中… and stays disabled.
+  await expect(page.getByRole("button", { name: "提交中…" })).toBeDisabled();
   expect(calls).toBe(1);
   release();
   await expect(page.getByText(/未提交前不会记录任何同意/)).toBeVisible();
@@ -224,7 +225,11 @@ test("today: delayed plan error has keyboard Retry and long plan stays narrow", 
   await expect(page.getByText("正在加载本周计划…")).toBeVisible();
   expect(calls).toBe(1);
   release();
-  await expect(page.getByText(/Plan offline/)).toBeVisible();
+  // A failed read is said in plain words; the server's text stays out.
+  await expect(
+    page.getByText("本周计划没加载出来。你的训练记录都还在，再试一次就好。"),
+  ).toBeVisible();
+  await expect(page.getByText(/Plan offline|HTTP/)).toHaveCount(0);
   await tabTo(page, page.getByRole("button", { name: "重试加载本周计划" }));
   await page.keyboard.press("Enter");
   await expect(page.getByRole("button", { name: "展开" })).toBeVisible();

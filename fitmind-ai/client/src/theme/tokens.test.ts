@@ -78,6 +78,11 @@ describe.each(themes)("%s theme", (_name, theme) => {
       }
     }
 
+    // Tappable text and selected chips are drawn in primary.
+    for (const surface of ["bg", "card", "sunk", "primarySoft"] as const) {
+      pairs.push([`primary on ${surface}`, colors.primary, colors[surface]]);
+    }
+
     pairs.push(["onPrimary on primary", colors.onPrimary, colors.primary]);
     pairs.push(["onSunSoft on sunSoft", colors.onSunSoft, colors.sunSoft]);
     pairs.push(["onOkSoft on okSoft", colors.onOkSoft, colors.okSoft]);

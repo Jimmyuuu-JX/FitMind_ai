@@ -9,7 +9,11 @@ import {
 export interface UseWeeklyReportDigestResult {
   /** The report to show; null when there is none, or it was closed. */
   digest: WeeklyReportDigest | null;
-  dismiss: () => Promise<void>;
+  /**
+   * Resolves true once the server has closed the report; on false the card
+   * stays and the caller says so.
+   */
+  dismiss: () => Promise<boolean>;
   isDismissing: boolean;
 }
 
@@ -51,9 +55,13 @@ export function useWeeklyReportDigest(
     };
   }, [token]);
 
-  async function dismiss(): Promise<void> {
-    if (!token || digest === null) {
-      return;
+  async function dismiss(): Promise<boolean> {
+    if (digest === null) {
+      return true;
+    }
+
+    if (!token) {
+      return false;
     }
 
     setIsDismissing(true);
@@ -61,6 +69,9 @@ export function useWeeklyReportDigest(
     try {
       await dismissWeeklyReportDigest(token, digest.id);
       setDigest(null);
+      return true;
+    } catch {
+      return false;
     } finally {
       setIsDismissing(false);
     }

@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import { ActionSheet } from "../../components/ActionSheet";
 import { useTheme } from "../../theme/ThemeContext";
 import {
@@ -36,11 +38,13 @@ const RECENT_SESSION_COUNT = 5;
 export function ExerciseProgressSheet(props: ExerciseProgressSheetProps) {
   const { theme } = useTheme();
   const { exercise, range, rangeKey, refreshSignal, token } = props;
+  // 再试一次 asks again through the same reload signal the caller uses.
+  const [retryCount, setRetryCount] = useState(0);
   const progressState = useExerciseProgress(
     token,
     exercise?.exercise_id ?? null,
     range,
-    refreshSignal,
+    refreshSignal + retryCount,
   );
 
   if (!exercise) {
@@ -61,8 +65,9 @@ export function ExerciseProgressSheet(props: ExerciseProgressSheetProps) {
       title={exercise.exercise_name}
     >
       <ExerciseProgressChart
-        errorMessage={progressState.errorMessage}
+        hasError={progressState.errorMessage !== null}
         isLoading={progressState.isLoading}
+        onRetry={() => setRetryCount((count) => count + 1)}
         progress={progress}
       />
 
@@ -75,7 +80,7 @@ export function ExerciseProgressSheet(props: ExerciseProgressSheetProps) {
           </h3>
           <p style={copyStyle(theme)}>
             {progress.totals.workout_count} 次训练 · {progress.totals.set_count}{" "}
-            组 · {progress.totals.total_reps} 次 · 总容量{" "}
+            组 · {progress.totals.total_reps} 次 · 总重量{" "}
             {Math.round(progress.totals.total_volume).toLocaleString()} 公斤
           </p>
         </section>
@@ -103,20 +108,6 @@ export function ExerciseProgressSheet(props: ExerciseProgressSheetProps) {
               ))}
           </div>
         </section>
-      ) : null}
-
-      {progress ? (
-        <details style={detailsStyle(theme)}>
-          <summary style={summaryStyle(theme)}>
-            查看计算规则与证据（{progress.evidence.workout_ids.length} 条训练 ·{" "}
-            {progress.evidence.set_ids.length} 条组数）
-          </summary>
-          <ul style={rulesListStyle(theme)}>
-            {progress.evidence.calculation_rules.map((rule) => (
-              <li key={rule}>{rule}</li>
-            ))}
-          </ul>
-        </details>
       ) : null}
     </ActionSheet>
   );
@@ -197,41 +188,6 @@ function rowMetaStyle(
     fontSize: 12,
     fontVariantNumeric: "tabular-nums",
     textAlign: "right",
-  };
-}
-
-function detailsStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    backgroundColor: theme.colors.sunk,
-    borderRadius: 14,
-    padding: "11px 14px",
-  };
-}
-
-function summaryStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    color: theme.colors.ink2,
-    cursor: "pointer",
-    fontSize: 11,
-    fontWeight: 700,
-  };
-}
-
-function rulesListStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    color: theme.colors.ink3,
-    display: "grid",
-    fontSize: 11,
-    gap: 6,
-    lineHeight: 1.6,
-    margin: "10px 0 0",
-    paddingLeft: "1rem",
   };
 }
 

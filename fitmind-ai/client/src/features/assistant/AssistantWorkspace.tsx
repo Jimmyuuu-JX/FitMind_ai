@@ -131,13 +131,20 @@ export function AssistantWorkspace(props: AssistantWorkspaceProps) {
   const failures = getFailures(chat);
   const waitingLabel = getWaitingLabel(chat.status);
 
-  // Keep the newest message in view as the thread grows.
+  // Keep the newest message in view as the thread grows, and the waiting
+  // dots once a plan request starts reading the profile.
   const lastMessage = chat.messages.at(-1);
   useEffect(() => {
     if (props.isActive && lastMessage) {
       threadEndRef.current?.scrollIntoView({ block: "end" });
     }
-  }, [props.isActive, lastMessage?.id, lastMessage?.text.length, lastMessage]);
+  }, [
+    props.isActive,
+    lastMessage?.id,
+    lastMessage?.text.length,
+    lastMessage,
+    isReadingProfile,
+  ]);
 
   function send(
     question: string,
@@ -186,7 +193,9 @@ export function AssistantWorkspace(props: AssistantWorkspaceProps) {
   /**
    * 「帮我排一下下周计划」: with a training profile the plan is asked for
    * straight away from it; without one (or when it cannot be read) the
-   * settings sheet opens first.
+   * settings sheet opens first. While the profile is read the coach's waiting
+   * dots show and the suggestions are disabled, so the tap visibly took and
+   * cannot be sent twice.
    */
   async function startWeeklyPlan(question: string): Promise<void> {
     if (!props.token || isBusy) {
@@ -340,6 +349,12 @@ export function AssistantWorkspace(props: AssistantWorkspaceProps) {
     }
   }
 
+  async function handleDismissReport(): Promise<void> {
+    if (!(await weeklyReport.dismiss())) {
+      showToast("没关掉，稍后再试");
+    }
+  }
+
   function startNewConversation(): void {
     conversationRef.current += 1;
     chat.clearConversation();
@@ -441,6 +456,7 @@ export function AssistantWorkspace(props: AssistantWorkspaceProps) {
             onViewPlan={props.onOpenToday}
             waitingLabel={waitingLabel}
           />
+          {isReadingProfile ? <ProfileReadingStatus /> : null}
           {/* Scrolled to with room for the input bar and the tab bar. */}
           <div
             ref={threadEndRef}
@@ -467,7 +483,7 @@ export function AssistantWorkspace(props: AssistantWorkspaceProps) {
               <AssistantWeeklyReportDigest
                 digest={weeklyReport.digest}
                 isDismissing={weeklyReport.isDismissing}
-                onDismiss={() => void weeklyReport.dismiss()}
+                onDismiss={() => void handleDismissReport()}
               />
             </div>
           ) : (
@@ -497,7 +513,21 @@ export function AssistantWorkspace(props: AssistantWorkspaceProps) {
               </span>
             </div>
           )}
-          <div aria-label="建议问题" role="group">
+          {isReadingProfile ? <ProfileReadingStatus /> : null}
+          {/* A fieldset so one flag disables every row while the profile is
+              read. */}
+          <fieldset
+            aria-label="建议问题"
+            disabled={isReadingProfile}
+            style={{
+              border: "none",
+              margin: 0,
+              minWidth: 0,
+              opacity: isReadingProfile ? 0.45 : 1,
+              padding: 0,
+              transition: `opacity ${MOTION.quickMs}ms ${MOTION.standard}`,
+            }}
+          >
             <ListGroup>
               {suggestions.map((suggestion) => (
                 <ListRow
@@ -507,7 +537,7 @@ export function AssistantWorkspace(props: AssistantWorkspaceProps) {
                 />
               ))}
             </ListGroup>
-          </div>
+          </fieldset>
         </>
       )}
 
@@ -564,6 +594,38 @@ export function AssistantWorkspace(props: AssistantWorkspaceProps) {
         saved={saved}
       />
     </section>
+  );
+}
+
+/**
+ * The coach's waiting dots (docs/UI_SPEC.md 4.6.2) while a plan request reads
+ * the training profile, before anything has been sent.
+ *
+ * @returns Three dots and a caption, announced politely
+ */
+function ProfileReadingStatus() {
+  const { theme } = useTheme();
+
+  return (
+    <div aria-live="polite" role="status" style={{ display: "grid", gap: 6 }}>
+      <span aria-hidden="true" style={{ display: "flex", gap: 6 }}>
+        {[0, 1, 2].map((index) => (
+          <span
+            key={index}
+            style={{
+              animation: `fmDot 1.2s ${MOTION.standard} ${index * 0.2}s infinite`,
+              backgroundColor: theme.colors.ink3,
+              borderRadius: theme.radius.full,
+              height: 8,
+              width: 8,
+            }}
+          />
+        ))}
+      </span>
+      <span style={{ color: theme.colors.ink3, ...TYPE.caption }}>
+        正在看你的训练档案
+      </span>
+    </div>
   );
 }
 

@@ -25,7 +25,8 @@ export interface ProfileViewProps {
   onBack: () => void;
   /** Route of that tab, attached to feedback. */
   feedbackSourceRoute: string;
-  onLogout: () => void;
+  /** Signs out; while a returned promise is pending the button says 退出中…. */
+  onLogout: () => void | Promise<void>;
   token: string | null;
 }
 
@@ -44,6 +45,7 @@ export function ProfileView(props: ProfileViewProps) {
   const [activeTool, setActiveTool] = useState<ActiveTool>("menu");
   const [isProfileSheetOpen, setIsProfileSheetOpen] = useState(false);
   const [summaryVersion, setSummaryVersion] = useState(0);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
   const summaries = useProfileSummaries(
     props.token,
     props.isActive && activeTool === "menu",
@@ -56,6 +58,17 @@ export function ProfileView(props: ProfileViewProps) {
   }, [activeTool]);
 
   const backToMenu = () => setActiveTool("menu");
+
+  async function handleLogout(): Promise<void> {
+    setIsLoggingOut(true);
+    try {
+      await props.onLogout();
+    } catch {
+      showToast("没退出登录，稍后再试");
+    } finally {
+      setIsLoggingOut(false);
+    }
+  }
 
   if (activeTool === "menstrual") {
     return <MenstrualTrackerView onBack={backToMenu} token={props.token} />;
@@ -152,8 +165,13 @@ export function ProfileView(props: ProfileViewProps) {
         <ListRow onClick={() => setActiveTool("about")} title="关于 FitMind" />
       </MenuGroup>
 
-      <Button onClick={props.onLogout} size="lg" variant="secondary">
-        退出登录
+      <Button
+        disabled={isLoggingOut}
+        onClick={() => void handleLogout()}
+        size="lg"
+        variant="secondary"
+      >
+        {isLoggingOut ? "退出中…" : "退出登录"}
       </Button>
 
       <AthleteProfileSheet
