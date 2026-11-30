@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CURRENT_PRIVACY_POLICY_VERSION } from "../../../../shared/src/consent";
 
-import { Checkbox } from "../../components/Checkbox";
+import { ActionSheet } from "../../components/ActionSheet";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
+import { Checkbox } from "../../components/Checkbox";
+import { ErrorState } from "../../components/ErrorState";
+import { IconButton } from "../../components/IconButton";
+import { useToast } from "../../components/ToastProvider";
 import { useTheme } from "../../theme/ThemeContext";
-import { withAlpha } from "../../theme/tokens";
+import { NUMERIC, TYPE } from "../../theme/tokens";
 import {
   deleteMenstrualRecords,
   getMenstrualOverview,
@@ -32,6 +36,7 @@ export function MenstrualTrackerView(props: {
   token: string | null;
 }) {
   const { theme } = useTheme();
+  const { showToast } = useToast();
   const [viewMonth, setViewMonth] = useState(() => new Date());
   const [dates, setDates] = useState<string[]>([]);
   const [showInHistory, setShowInHistory] = useState(false);
@@ -42,7 +47,9 @@ export function MenstrualTrackerView(props: {
   const [loadFailed, setLoadFailed] = useState(false);
   const [savingDate, setSavingDate] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const month = formatMonth(viewMonth);
+  const todayKey = formatLocalDate(new Date());
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -54,7 +61,6 @@ export function MenstrualTrackerView(props: {
       setShowInHistory(overview.showInHistory);
       setHealthConsentOnFile(overview.healthConsentOnFile);
     } catch {
-      setStatus("经期记录暂时无法加载，请检查服务后重试。");
       setLoadFailed(true);
     } finally {
       setLoading(false);
@@ -110,6 +116,21 @@ export function MenstrualTrackerView(props: {
     }
   }
 
+  async function confirmDeleteAll() {
+    setDeleting(true);
+    try {
+      await deleteMenstrualRecords(props.token);
+      setDates([]);
+      setHealthConsentOnFile(false);
+      showToast("经期记录已删除");
+    } catch {
+      setStatus("删除失败，请稍后重试。");
+    } finally {
+      setDeleting(false);
+      setConfirmingDelete(false);
+    }
+  }
+
   return (
     <PersonalToolShell
       description="点选实际经期日期；当前版本不做周期或排卵预测"
@@ -122,53 +143,73 @@ export function MenstrualTrackerView(props: {
             style={{
               alignItems: "center",
               display: "flex",
+              gap: 8,
               justifyContent: "space-between",
             }}
           >
-            <button
-              aria-label="上个月"
-              onClick={() => setViewMonth((current) => addMonths(current, -1))}
-              style={monthButtonStyle(theme)}
-              type="button"
+            <strong
+              style={{
+                color: theme.colors.ink,
+                ...TYPE.conclusion,
+                ...NUMERIC,
+              }}
             >
-              上月
-            </button>
-            <strong style={{ fontSize: 15 }}>
-              {viewMonth.getFullYear()} 年 {viewMonth.getMonth() + 1} 月
+              {viewMonth.getFullYear()}年{viewMonth.getMonth() + 1}月
             </strong>
-            <button
-              aria-label="下个月"
-              onClick={() => setViewMonth((current) => addMonths(current, 1))}
-              style={monthButtonStyle(theme)}
-              type="button"
-            >
-              下月
-            </button>
+            <div style={{ display: "flex", gap: 8 }}>
+              <IconButton
+                icon="chevron-left"
+                label="上个月"
+                onClick={() =>
+                  setViewMonth((current) => addMonths(current, -1))
+                }
+              />
+              <IconButton
+                icon="chevron-right"
+                label="下个月"
+                onClick={() => setViewMonth((current) => addMonths(current, 1))}
+              />
+            </div>
           </div>
 
-          <div style={{ display: "grid", gap: 5 }}>
+          <div style={{ display: "grid", gap: 4 }}>
             <div style={calendarGridStyle}>
               {WEEKDAYS.map((weekday) => (
-                <span key={weekday} style={weekdayStyle(theme)}>
+                <span
+                  key={weekday}
+                  style={{
+                    color: theme.colors.ink3,
+                    textAlign: "center",
+                    ...TYPE.small,
+                  }}
+                >
                   {weekday}
                 </span>
               ))}
             </div>
             <div style={calendarGridStyle}>
               {cells.map((cell) => {
+                if (!cell.current) {
+                  return (
+                    <span
+                      aria-hidden="true"
+                      key={cell.key}
+                      style={{ height: 44 }}
+                    />
+                  );
+                }
+
                 const selected = dates.includes(cell.key);
-                const isToday = cell.key === formatLocalDate(new Date());
                 return (
                   <button
                     aria-label={`${cell.day} 日${selected ? "，经期" : ""}`}
                     aria-pressed={selected}
-                    disabled={!cell.current || savingDate !== null}
+                    disabled={savingDate !== null}
                     key={cell.key}
                     onClick={() => void toggleDate(cell.key)}
                     style={dateButtonStyle(theme, {
-                      current: cell.current,
                       selected,
-                      today: isToday,
+                      today: cell.key === todayKey,
                     })}
                     type="button"
                   >
@@ -182,14 +223,16 @@ export function MenstrualTrackerView(props: {
           <div
             style={{
               background: theme.colors.sunk,
-              borderRadius: 12,
+              borderRadius: theme.radius.control,
               display: "grid",
-              gap: 4,
-              padding: "10px 12px",
+              gap: 2,
+              padding: "8px 12px",
             }}
           >
-            <strong style={{ fontSize: 12 }}>本月记录</strong>
-            <span style={{ color: theme.colors.ink2, fontSize: 11 }}>
+            <span style={{ color: theme.colors.ink2, ...TYPE.caption }}>
+              本月记录
+            </span>
+            <span style={{ color: theme.colors.ink, ...TYPE.body, ...NUMERIC }}>
               {ranges.length > 0
                 ? `${ranges.join("、")}，共 ${dates.length} 天`
                 : loading
@@ -202,6 +245,15 @@ export function MenstrualTrackerView(props: {
         </div>
       </Card>
 
+      {loadFailed ? (
+        <ErrorState
+          message="经期记录没加载出来。你标记的日期都还在，再试一次就好。"
+          onRetry={() => void load()}
+        />
+      ) : null}
+
+      {status ? <InlineStatus tone="error">{status}</InlineStatus> : null}
+
       {!healthConsentOnFile ? (
         <HealthConsentNotice
           accepted={consentAccepted}
@@ -213,15 +265,18 @@ export function MenstrualTrackerView(props: {
         <label
           style={{
             alignItems: "center",
+            cursor: "pointer",
             display: "flex",
-            fontSize: 13,
-            gap: 10,
+            gap: 12,
             justifyContent: "space-between",
+            minHeight: 44,
           }}
         >
-          <span>
-            <strong style={{ display: "block" }}>在历史日历中显示经期</strong>
-            <span style={{ color: theme.colors.ink2, fontSize: 11 }}>
+          <span style={{ display: "grid", gap: 2 }}>
+            <span style={{ color: theme.colors.ink, ...TYPE.row }}>
+              在历史日历中显示经期
+            </span>
+            <span style={{ color: theme.colors.ink3, ...TYPE.caption }}>
               仅显示日期标记，不展示预测信息
             </span>
           </span>
@@ -240,71 +295,47 @@ export function MenstrualTrackerView(props: {
         </label>
       </Card>
 
-      {status ? <InlineStatus tone="error">{status}</InlineStatus> : null}
+      {/* Always offered: the page reads one month, and records in other months
+          still need a way out. */}
+      <Button
+        onClick={() => setConfirmingDelete(true)}
+        style={{ color: theme.colors.danger, justifySelf: "center" }}
+        variant="text"
+      >
+        删除全部经期记录
+      </Button>
 
-      {loadFailed ? (
-        <Button onClick={() => void load()} variant="secondary">
-          重试加载经期记录
-        </Button>
-      ) : null}
-
-      {confirmingDelete ? (
-        <Card>
-          <div style={{ display: "grid", gap: 9 }}>
-            <InlineStatus>
-              删除全部经期日期？身体数据和训练记录不会被删除。
-            </InlineStatus>
-            <div
-              style={{
-                display: "grid",
-                gap: 8,
-                gridTemplateColumns: "1fr 1fr",
-              }}
-            >
-              <Button
-                onClick={() => setConfirmingDelete(false)}
-                variant="secondary"
-              >
-                取消
-              </Button>
-              <Button
-                onClick={() => {
-                  void deleteMenstrualRecords(props.token)
-                    .then(() => {
-                      setDates([]);
-                      setHealthConsentOnFile(false);
-                      setConfirmingDelete(false);
-                      setStatus("经期记录已删除。");
-                    })
-                    .catch(() => setStatus("删除失败，请稍后重试。"));
-                }}
-                style={{
-                  background: theme.colors.danger,
-                  color: theme.colors.onPrimary,
-                }}
-              >
-                确认删除
-              </Button>
-            </div>
-          </div>
-        </Card>
-      ) : (
-        <button
-          onClick={() => setConfirmingDelete(true)}
-          style={{
-            background: "transparent",
-            border: `1px solid ${theme.colors.line}`,
-            borderRadius: 12,
-            color: theme.colors.danger,
-            cursor: "pointer",
-            fontSize: 12,
-            padding: 10,
-          }}
-          type="button"
-        >
-          删除全部经期记录
-        </button>
-      )}
+      <ActionSheet
+        description="身体数据和训练记录不会被删除。删除后找不回来。"
+        onClose={() => {
+          if (!deleting) setConfirmingDelete(false);
+        }}
+        open={confirmingDelete}
+        title="删除全部经期记录？"
+        tone="danger"
+      >
+        <div style={{ display: "grid", gap: 8 }}>
+          <Button
+            disabled={deleting}
+            onClick={() => void confirmDeleteAll()}
+            size="lg"
+            style={{
+              backgroundColor: theme.colors.danger,
+              color: theme.colors.onPrimary,
+            }}
+            variant="danger"
+          >
+            {deleting ? "删除中…" : "删除全部经期记录"}
+          </Button>
+          <Button
+            disabled={deleting}
+            onClick={() => setConfirmingDelete(false)}
+            variant="secondary"
+          >
+            取消
+          </Button>
+        </div>
+      </ActionSheet>
     </PersonalToolShell>
   );
 }
@@ -332,58 +363,29 @@ function buildMonthCells(month: Date) {
 
 const calendarGridStyle: React.CSSProperties = {
   display: "grid",
-  gap: 5,
+  gap: "4px 2px",
   gridTemplateColumns: "repeat(7, minmax(0, 1fr))",
 };
 
-function weekdayStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    color: theme.colors.ink2,
-    fontSize: 10,
-    fontWeight: 700,
-    textAlign: "center",
-  };
-}
-
-function monthButtonStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    background: theme.colors.sunk,
-    border: `1px solid ${theme.colors.line}`,
-    borderRadius: 9,
-    color: theme.colors.ink2,
-    cursor: "pointer",
-    fontSize: 11,
-    padding: "6px 9px",
-  };
-}
-
+/** Same look as the 记录 calendar: marked days take the soft fill. */
 function dateButtonStyle(
   theme: ReturnType<typeof useTheme>["theme"],
-  state: { current: boolean; selected: boolean; today: boolean },
+  state: { selected: boolean; today: boolean },
 ): React.CSSProperties {
   return {
     alignItems: "center",
-    aspectRatio: "1",
-    background: state.selected
-      ? theme.colors.primary
-      : state.today
-        ? withAlpha(theme.colors.primary, 0.12)
-        : "transparent",
-    border: state.today
-      ? `1px solid ${theme.colors.primary}`
-      : "1px solid transparent",
-    borderRadius: 10,
-    color: state.selected ? theme.colors.onPrimary : theme.colors.ink,
-    cursor: state.current ? "pointer" : "default",
+    background: state.selected ? theme.colors.primarySoft : "transparent",
+    border: `1px solid ${state.today ? theme.colors.primary : "transparent"}`,
+    borderRadius: theme.radius.control,
+    color: state.selected ? theme.colors.primary : theme.colors.ink,
+    cursor: "pointer",
     display: "flex",
-    fontSize: 12,
-    fontWeight: state.selected || state.today ? 800 : 500,
+    height: 44,
     justifyContent: "center",
-    opacity: state.current ? 1 : 0.2,
+    minWidth: 0,
     padding: 0,
+    ...TYPE.body,
+    fontWeight: state.selected ? 700 : 400,
+    ...NUMERIC,
   };
 }

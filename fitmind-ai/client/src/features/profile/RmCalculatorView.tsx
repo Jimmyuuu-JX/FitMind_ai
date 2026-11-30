@@ -2,7 +2,9 @@ import { useMemo, useState } from "react";
 
 import { Card } from "../../components/Card";
 import { Input } from "../../components/Input";
+import { SegmentedControl } from "../../components/SegmentedControl";
 import { useTheme } from "../../theme/ThemeContext";
+import { NUMERIC, TYPE } from "../../theme/tokens";
 import {
   buildRmLoadTable,
   calculateEpleyOneRepMax,
@@ -10,6 +12,11 @@ import {
   roundToHalf,
   type WeightUnit,
 } from "./personal-tools-model";
+import {
+  fieldLabelStyle,
+  unitLabel,
+  UNIT_OPTIONS,
+} from "./personal-tool-styles";
 import { InlineStatus, PersonalToolShell } from "./PersonalToolShell";
 
 export function RmCalculatorView(props: { onBack: () => void }) {
@@ -36,47 +43,25 @@ export function RmCalculatorView(props: { onBack: () => void }) {
 
   return (
     <PersonalToolShell
-      description="输入一次真实完成的重量和次数，估算 1RM 与训练负荷"
+      description="输入一次真实完成的重量和次数，按 Epley 公式估算 1RM 与训练负荷"
       onBack={props.onBack}
       title="RM 计算器"
     >
       <Card>
-        <div style={{ display: "grid", gap: 12 }}>
-          <div style={{ display: "flex", gap: 5, justifyContent: "flex-end" }}>
-            {(["kg", "jin"] as const).map((value) => (
-              <button
-                aria-pressed={unit === value}
-                key={value}
-                onClick={() => changeUnit(value)}
-                style={{
-                  background:
-                    unit === value ? theme.colors.primary : theme.colors.sunk,
-                  border: `1px solid ${unit === value ? theme.colors.primary : theme.colors.line}`,
-                  borderRadius: 9,
-                  color:
-                    unit === value ? theme.colors.onPrimary : theme.colors.ink2,
-                  cursor: "pointer",
-                  fontSize: 11,
-                  padding: "7px 10px",
-                }}
-                type="button"
-              >
-                {value === "kg" ? "公斤" : "斤"}
-              </button>
-            ))}
+        <div style={{ display: "grid", gap: 16 }}>
+          <div style={{ justifySelf: "end", width: 136 }}>
+            <SegmentedControl
+              label="重量单位"
+              onChange={changeUnit}
+              options={UNIT_OPTIONS}
+              value={unit}
+            />
           </div>
           <div
-            style={{ display: "grid", gap: 10, gridTemplateColumns: "1fr 1fr" }}
+            style={{ display: "grid", gap: 12, gridTemplateColumns: "1fr 1fr" }}
           >
-            <label
-              style={{
-                color: theme.colors.ink2,
-                display: "grid",
-                fontSize: 11,
-                gap: 5,
-              }}
-            >
-              完成重量（{unit === "kg" ? "公斤" : "斤"}）
+            <label style={fieldLabelStyle(theme)}>
+              完成重量（{unitLabel(unit)}）
               <Input
                 inputMode="decimal"
                 min="0"
@@ -87,14 +72,7 @@ export function RmCalculatorView(props: { onBack: () => void }) {
                 value={weight}
               />
             </label>
-            <label
-              style={{
-                color: theme.colors.ink2,
-                display: "grid",
-                fontSize: 11,
-                gap: 5,
-              }}
-            >
+            <label style={fieldLabelStyle(theme)}>
               完成次数（1–12）
               <Input
                 inputMode="numeric"
@@ -111,38 +89,29 @@ export function RmCalculatorView(props: { onBack: () => void }) {
       </Card>
 
       {estimate > 0 ? (
-        <>
-          <Card>
-            <div style={{ textAlign: "center" }}>
-              <span
-                style={{
-                  color: theme.colors.ink2,
-                  display: "block",
-                  fontSize: 11,
-                }}
-              >
-                Epley 估算 1RM
+        <Card>
+          <div style={{ display: "grid", gap: 16 }}>
+            <div style={{ display: "grid", gap: 4 }}>
+              <span style={{ color: theme.colors.ink3, ...TYPE.caption }}>
+                估算 1RM
               </span>
               <strong
-                style={{
-                  color: theme.colors.primary,
-                  display: "block",
-                  fontSize: 28,
-                  marginTop: 6,
-                }}
+                style={{ color: theme.colors.ink, ...TYPE.number, ...NUMERIC }}
               >
                 {roundToHalf(estimate).toFixed(1)}{" "}
-                {unit === "kg" ? "公斤" : "斤"}
+                <span style={{ ...TYPE.body, color: theme.colors.ink2 }}>
+                  {unitLabel(unit)}
+                </span>
               </strong>
             </div>
-          </Card>
-          <Card>
-            <div style={{ display: "grid", gap: 10 }}>
-              <strong style={{ fontSize: 14 }}>训练负荷参考</strong>
+            <div style={{ display: "grid", gap: 8 }}>
+              <span style={{ color: theme.colors.ink2, ...TYPE.caption }}>
+                训练负荷参考
+              </span>
               <div
                 style={{
                   display: "grid",
-                  gap: 7,
+                  gap: 8,
                   gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
                 }}
               >
@@ -151,22 +120,29 @@ export function RmCalculatorView(props: { onBack: () => void }) {
                     key={item.percentage}
                     style={{
                       background: theme.colors.sunk,
-                      borderRadius: 10,
-                      padding: "9px 6px",
+                      borderRadius: theme.radius.control,
+                      display: "grid",
+                      gap: 2,
+                      padding: "8px 4px",
                       textAlign: "center",
                     }}
                   >
                     <span
                       style={{
-                        color: theme.colors.ink2,
-                        display: "block",
-                        fontSize: 10,
+                        color: theme.colors.ink3,
+                        ...TYPE.small,
+                        ...NUMERIC,
                       }}
                     >
                       {item.percentage}%
                     </span>
                     <strong
-                      style={{ display: "block", fontSize: 12, marginTop: 3 }}
+                      style={{
+                        color: theme.colors.ink,
+                        ...TYPE.body,
+                        fontWeight: 600,
+                        ...NUMERIC,
+                      }}
                     >
                       {item.weight.toFixed(1)}
                     </strong>
@@ -174,8 +150,8 @@ export function RmCalculatorView(props: { onBack: () => void }) {
                 ))}
               </div>
             </div>
-          </Card>
-        </>
+          </div>
+        </Card>
       ) : (
         <Card>
           <InlineStatus>

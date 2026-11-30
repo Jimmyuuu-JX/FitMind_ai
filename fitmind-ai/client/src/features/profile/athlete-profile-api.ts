@@ -8,6 +8,14 @@ export const TRAINING_GOALS = [
 ] as const;
 export type TrainingGoal = (typeof TRAINING_GOALS)[number];
 
+/** How each goal reads in the profile form and on 我的. */
+export const GOAL_LABEL: Record<TrainingGoal, string> = {
+  strength: "力量",
+  hypertrophy: "增肌",
+  endurance: "耐力",
+  general_fitness: "综合健身",
+};
+
 export const EQUIPMENT_OPTIONS = [
   "barbell",
   "dumbbell",

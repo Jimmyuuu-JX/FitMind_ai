@@ -93,8 +93,8 @@ test.describe("withdrawing injury data from the ordinary profile sheet", () => {
 
     // Withdrawing one category must not cost the user the settings they did
     // consent to. Goal and weekly days are still what was loaded.
-    await expect(page.getByLabel("训练目标")).toHaveValue("endurance");
-    await expect(page.getByLabel("每周训练天数")).toHaveValue("5");
+    await expect(page.getByRole("radio", { name: "耐力" })).toBeChecked();
+    await expect(page.getByRole("radio", { name: "每周 5 天" })).toBeChecked();
 
     // The permission is genuinely gone: typing an injury again brings the
     // consent question back rather than silently reusing the old agreement.

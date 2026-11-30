@@ -241,10 +241,9 @@ test("profile tools: loading/error never masquerades as empty and every Retry re
     {
       path: "**/api/body-measurements",
       tool: "身体数据",
-      loading: "正在加载身体数据…",
-      error: "身体数据暂时无法加载",
+      loading: page.getByRole("status", { name: "正在加载身体数据" }),
+      error: "身体数据没加载出来",
       empty: "还没有身体数据",
-      retry: "重试加载身体数据",
       data: {
         items: [],
         healthConsentOnFile: false,
@@ -254,10 +253,9 @@ test("profile tools: loading/error never masquerades as empty and every Retry re
     {
       path: "**/api/menstrual-records?**",
       tool: "经期记录",
-      loading: "正在加载…",
-      error: "经期记录暂时无法加载",
+      loading: page.getByText("正在加载…", { exact: true }),
+      error: "经期记录没加载出来",
       empty: "还没有标记日期",
-      retry: "重试加载经期记录",
       data: {
         dates: [],
         showInHistory: false,
@@ -268,10 +266,9 @@ test("profile tools: loading/error never masquerades as empty and every Retry re
     {
       path: "**/api/training-memos",
       tool: "训练备忘录",
-      loading: "正在加载训练备忘录…",
-      error: "训练备忘录暂时无法加载",
+      loading: page.getByRole("status", { name: "正在加载训练备忘录" }),
+      error: "训练备忘录没加载出来",
       empty: "还没有备忘录",
-      retry: "重试加载训练备忘录",
       data: { items: [] },
     },
   ];
@@ -302,13 +299,13 @@ test("profile tools: loading/error never masquerades as empty and every Retry re
     await tabTo(page, page.getByRole("button", { name: item.tool }));
     await page.keyboard.press("Enter");
     await expect.poll(() => calls.get(item.tool) ?? 0).toBeGreaterThan(0);
-    await expect(page.getByText(item.loading, { exact: true })).toBeVisible();
+    await expect(item.loading).toBeVisible();
     releases.get(item.tool)?.();
     await expect(page.getByText(item.error, { exact: false })).toBeVisible();
     await expect(page.getByText(item.empty, { exact: false })).toHaveCount(0);
     const initialCalls = calls.get(item.tool) ?? 0;
     recovering.add(item.tool);
-    await tabTo(page, page.getByRole("button", { name: item.retry }));
+    await tabTo(page, page.getByRole("button", { name: "再试一次" }));
     await page.keyboard.press("Enter");
     await expect(page.getByText(item.empty, { exact: false })).toBeVisible();
     expect(calls.get(item.tool)).toBe(initialCalls + 1);

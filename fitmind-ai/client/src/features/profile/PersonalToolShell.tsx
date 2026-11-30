@@ -1,10 +1,18 @@
 import { CURRENT_PRIVACY_POLICY_VERSION } from "../../../../shared/src/consent";
 
 import { Checkbox } from "../../components/Checkbox";
-import { Icon } from "../../components/Icon";
+import { IconButton } from "../../components/IconButton";
+import { MOTION } from "../../components/motion";
 import { useTheme } from "../../theme/ThemeContext";
-import { TYPE, withAlpha } from "../../theme/tokens";
+import { TYPE } from "../../theme/tokens";
 
+/**
+ * A page pushed in from 我的 (docs/UI_SPEC.md 4.7): 返回 on its own row, the
+ * page title, one line on what the page is for, then the page.
+ *
+ * @param props - Title, description, back handler and the page body
+ * @returns The page, sliding in from the right edge
+ */
 export function PersonalToolShell(props: {
   children: React.ReactNode;
   description: string;
@@ -14,49 +22,27 @@ export function PersonalToolShell(props: {
   const { theme } = useTheme();
 
   return (
-    <div style={{ display: "grid", gap: 12 }}>
-      <header
-        style={{
-          alignItems: "center",
-          display: "flex",
-          gap: 10,
-          minHeight: 44,
-        }}
-      >
-        <button
-          aria-label="返回我的"
-          onClick={props.onBack}
-          style={{
-            alignItems: "center",
-            background: theme.colors.sunk,
-            border: `1px solid ${theme.colors.line}`,
-            borderRadius: 10,
-            color: theme.colors.ink,
-            cursor: "pointer",
-            display: "flex",
-            height: 36,
-            justifyContent: "center",
-            padding: 0,
-            width: 36,
-          }}
-          type="button"
-        >
-          <span style={{ transform: "rotate(180deg)" }}>
-            <Icon name="chevron-right" size={18} />
-          </span>
-        </button>
-        <div style={{ minWidth: 0 }}>
-          <h2 style={{ fontSize: 18, lineHeight: 1.3, margin: 0 }}>
+    <div
+      style={{
+        animation: `fmPushFromRight ${MOTION.enterMs}ms ${MOTION.easeOut} both`,
+        display: "grid",
+        gap: 16,
+        paddingTop: "max(12px, env(safe-area-inset-top, 0px))",
+      }}
+    >
+      <header style={{ display: "grid", gap: 12 }}>
+        <div style={{ display: "flex" }}>
+          <IconButton
+            icon="chevron-left"
+            label="返回我的"
+            onClick={props.onBack}
+          />
+        </div>
+        <div style={{ display: "grid", gap: 4 }}>
+          <h2 style={{ color: theme.colors.ink, ...TYPE.title, margin: 0 }}>
             {props.title}
           </h2>
-          <p
-            style={{
-              color: theme.colors.ink2,
-              fontSize: 11,
-              lineHeight: 1.5,
-              margin: "3px 0 0",
-            }}
-          >
+          <p style={{ color: theme.colors.ink3, ...TYPE.caption, margin: 0 }}>
             {props.description}
           </p>
         </div>
@@ -76,15 +62,14 @@ export function HealthConsentNotice(props: {
     <label
       style={{
         alignItems: "flex-start",
-        background: withAlpha(theme.colors.primary, 0.08),
-        border: `1px solid ${withAlpha(theme.colors.primary, 0.28)}`,
-        borderRadius: 12,
+        background: theme.colors.sunk,
+        borderRadius: theme.radius.control,
         color: theme.colors.ink2,
         cursor: "pointer",
         display: "flex",
         ...TYPE.caption,
-        gap: 10,
-        padding: "12px",
+        gap: 12,
+        padding: 12,
       }}
     >
       <Checkbox checked={props.accepted} onChange={props.onChange} />
@@ -116,10 +101,10 @@ export function InlineStatus(props: {
       ? theme.colors.danger
       : props.tone === "success"
         ? theme.colors.ok
-        : theme.colors.ink2;
+        : theme.colors.ink3;
 
   return (
-    <p aria-live="polite" style={{ color, fontSize: 12, margin: 0 }}>
+    <p aria-live="polite" style={{ color, ...TYPE.caption, margin: 0 }}>
       {props.children}
     </p>
   );

@@ -49,6 +49,13 @@
 
 ## 3. 增量记录
 
+### 「我的」与子页面（2026-11-30）
+
+- `ProfileView` 分「身体 / 工具 / 其他」三组（每组是以组名命名的 `section`），规则见 `UI_SPEC.md` 4.7。身体三行右侧的摘要由 `use-profile-summaries.ts` 读，只在「我的」菜单显示时（`App.tsx` 传 `isActive`）、从子页面返回和训练档案保存后读；格式由 `profile-summary.ts` 的纯函数算。经期记录按月读，本月没有、或本月这段从 1 号开始时再读上个月。
+- 子页面共用 `PersonalToolShell`（返回、标题、说明，整页从右推入），表单标签、单位切换和多行输入的样式在 `personal-tool-styles.ts`。「关于 FitMind」是 `AboutView`，备案号和协议链接仍由 `site-footer-content.ts` 提供。
+- `ListRow` 支持 `href`：画成在新标签页打开的链接（隐私政策、用户协议）。
+- 训练档案的目标和每周天数是单选胶囊（`role="radio"`），器械是多选（`aria-pressed`）；保存和删除伤病信息的结果用提示条说。
+
 ### 教练页首屏只留提问（2026-11-29）
 
 - 还没开聊时 `AssistantWorkspace` 用 `firstScreenStyle` 占满导航以上的一屏：头部、问候（有周报时换成周报卡）、贴着输入条的建议问题。周报由 `use-weekly-report-digest.ts` 读，`AssistantWeeklyReportDigest` 只负责画。规则见 `UI_SPEC.md` 4.6.1。

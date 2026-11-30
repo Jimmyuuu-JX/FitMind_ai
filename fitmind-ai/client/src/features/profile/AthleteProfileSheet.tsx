@@ -7,9 +7,10 @@ import { ActionSheet } from "../../components/ActionSheet";
 import { Button } from "../../components/Button";
 import { Input } from "../../components/Input";
 import { useTheme } from "../../theme/ThemeContext";
-import { TYPE, withAlpha } from "../../theme/tokens";
+import { TYPE } from "../../theme/tokens";
 import {
   EQUIPMENT_OPTIONS,
+  GOAL_LABEL,
   TRAINING_GOALS,
   getAthleteProfile,
   parseInjuryTags,
@@ -27,13 +28,6 @@ export interface AthleteProfileSheetProps {
   onSaved?: ((label: string) => void) | undefined;
 }
 
-const GOAL_LABEL: Record<TrainingGoal, string> = {
-  strength: "力量",
-  hypertrophy: "增肌",
-  endurance: "耐力",
-  general_fitness: "综合健身",
-};
-
 const EQUIPMENT_LABEL: Record<Equipment, string> = {
   barbell: "杠铃",
   dumbbell: "哑铃",
@@ -48,8 +42,9 @@ const DEFAULT_GOAL: TrainingGoal = "hypertrophy";
 const DEFAULT_WEEKLY_DAYS = 3;
 
 /**
- * Athlete profile editor opened from the header. Loads the saved profile on
- * open and upserts goal / weekly days / equipment / injury constraints.
+ * 训练档案 form opened from 我的 (docs/UI_SPEC.md 4.7.1). Loads the saved
+ * profile on open and upserts goal / weekly days / equipment / injury
+ * constraints; goal and days are single-choice chips, equipment multi-choice.
  *
  * @param props - Open state, close handler, token, and saved callback
  * @returns The profile editing sheet
@@ -168,7 +163,7 @@ export function AthleteProfileSheet(props: AthleteProfileSheetProps) {
           ? { accepted: true, policy_version: CURRENT_PRIVACY_POLICY_VERSION }
           : undefined,
       });
-      props.onSaved?.("训练档案已保存。");
+      props.onSaved?.("训练档案已保存");
       props.onClose();
     } catch {
       setError("保存失败，请稍后再试。");
@@ -218,7 +213,7 @@ export function AthleteProfileSheet(props: AthleteProfileSheetProps) {
       applyWithdrawnState({
         healthConsentOnFile: result.health_consent_on_file,
       });
-      props.onSaved?.("伤病信息已删除；其他健康数据不受影响。");
+      props.onSaved?.("伤病信息已删除，其他健康数据不受影响");
     } catch {
       // "Your data was not changed" is not something this catch block knows.
       // The transaction is atomic, so a *refusal* means nothing moved — but a
@@ -237,7 +232,7 @@ export function AthleteProfileSheet(props: AthleteProfileSheetProps) {
           applyWithdrawnState({
             healthConsentOnFile: readback.healthConsentOnFile,
           });
-          props.onSaved?.("伤病信息已删除；其他健康数据不受影响。");
+          props.onSaved?.("伤病信息已删除，其他健康数据不受影响");
           return;
         }
 
@@ -260,7 +255,7 @@ export function AthleteProfileSheet(props: AthleteProfileSheetProps) {
 
   return (
     <ActionSheet
-      description="档案会注入下周计划：目标决定次数/强度，伤病/每周天数加保守提示。"
+      description="档案会用在教练排的计划里：目标决定次数和强度，伤病和每周天数会让计划更保守。"
       footer={
         <div style={footerRowStyle}>
           <Button onClick={props.onClose} type="button" variant="secondary">
@@ -280,50 +275,69 @@ export function AthleteProfileSheet(props: AthleteProfileSheetProps) {
       open={props.open}
       title="训练档案"
     >
-      <label style={fieldStyle}>
-        <span style={labelStyle(theme)}>训练目标</span>
-        <select
-          onChange={(event) => {
-            const next = TRAINING_GOALS.find(
-              (item) => item === event.target.value,
-            );
-            if (next) {
-              setGoal(next);
-            }
-          }}
-          style={selectStyle(theme)}
-          value={goal}
+      <div style={fieldStyle}>
+        <span id="athlete-goal-label" style={labelStyle(theme)}>
+          训练目标
+        </span>
+        <div
+          aria-labelledby="athlete-goal-label"
+          role="radiogroup"
+          style={chipRowStyle}
         >
           {TRAINING_GOALS.map((item) => (
-            <option key={item} value={item}>
+            <button
+              aria-checked={goal === item}
+              key={item}
+              onClick={() => setGoal(item)}
+              role="radio"
+              style={chipStyle(theme, goal === item)}
+              type="button"
+            >
               {GOAL_LABEL[item]}
-            </option>
+            </button>
           ))}
-        </select>
-      </label>
-
-      <label style={fieldStyle}>
-        <span style={labelStyle(theme)}>每周训练天数</span>
-        <select
-          onChange={(event) => setWeeklyDays(Number(event.target.value))}
-          style={selectStyle(theme)}
-          value={weeklyDays}
-        >
-          {WEEKLY_DAYS_OPTIONS.map((day) => (
-            <option key={day} value={day}>
-              {day} 天
-            </option>
-          ))}
-        </select>
-      </label>
+        </div>
+      </div>
 
       <div style={fieldStyle}>
-        <span style={labelStyle(theme)}>可用器械</span>
-        <div style={chipRowStyle}>
+        <span id="athlete-days-label" style={labelStyle(theme)}>
+          每周训练天数
+        </span>
+        <div
+          aria-labelledby="athlete-days-label"
+          role="radiogroup"
+          style={dayGridStyle}
+        >
+          {WEEKLY_DAYS_OPTIONS.map((day) => (
+            <button
+              aria-checked={weeklyDays === day}
+              aria-label={`每周 ${day} 天`}
+              key={day}
+              onClick={() => setWeeklyDays(day)}
+              role="radio"
+              style={{ ...chipStyle(theme, weeklyDays === day), padding: 0 }}
+              type="button"
+            >
+              {day}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div style={fieldStyle}>
+        <span id="athlete-equipment-label" style={labelStyle(theme)}>
+          可用器械
+        </span>
+        <div
+          aria-labelledby="athlete-equipment-label"
+          role="group"
+          style={chipRowStyle}
+        >
           {EQUIPMENT_OPTIONS.map((item) => {
             const active = equipment.has(item);
             return (
               <button
+                aria-pressed={active}
                 key={item}
                 onClick={() => toggleEquipment(item)}
                 style={chipStyle(theme, active)}
@@ -407,13 +421,14 @@ export function AthleteProfileSheet(props: AthleteProfileSheetProps) {
               </Button>
             </div>
           ) : (
-            <button
+            <Button
               onClick={() => setIsConfirmingWithdraw(true)}
-              style={withdrawTriggerStyle(theme)}
+              style={{ justifySelf: "start" }}
               type="button"
+              variant="secondary"
             >
               删除伤病信息
-            </button>
+            </Button>
           )}
         </div>
       ) : null}
@@ -428,14 +443,12 @@ function withdrawBlockStyle(
 ): React.CSSProperties {
   return {
     backgroundColor: theme.colors.sunk,
-    border: `1px solid ${theme.colors.line}`,
-    borderRadius: 12,
+    borderRadius: theme.radius.control,
     color: theme.colors.ink2,
     display: "grid",
-    fontSize: 12,
-    gap: 10,
-    lineHeight: 1.6,
-    padding: "10px 12px",
+    ...TYPE.caption,
+    gap: 12,
+    padding: 12,
   };
 }
 
@@ -444,25 +457,9 @@ const withdrawActionRowStyle: React.CSSProperties = {
   gap: 8,
 };
 
-function withdrawTriggerStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    backgroundColor: "transparent",
-    border: `1px solid ${theme.colors.line}`,
-    borderRadius: theme.radius.control,
-    color: theme.colors.ink,
-    cursor: "pointer",
-    fontSize: 12,
-    fontWeight: 600,
-    justifySelf: "start",
-    padding: "6px 12px",
-  };
-}
-
 const fieldStyle: React.CSSProperties = {
   display: "grid",
-  gap: 6,
+  gap: 8,
 };
 
 function healthConsentStyle(
@@ -471,38 +468,24 @@ function healthConsentStyle(
   return {
     alignItems: "flex-start",
     backgroundColor: theme.colors.sunk,
-    border: `1px solid ${theme.colors.line}`,
-    borderRadius: 12,
+    borderRadius: theme.radius.control,
     color: theme.colors.ink2,
     cursor: "pointer",
     display: "flex",
     ...TYPE.caption,
-    gap: 10,
-    padding: "12px",
+    gap: 12,
+    padding: 12,
   };
 }
 
+/** Field label: 13/600 ink2 (docs/UI_SPEC.md 4.7.1). */
 function labelStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
     color: theme.colors.ink2,
-    fontSize: 12,
-    fontWeight: 500,
-  };
-}
-
-function selectStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    backgroundColor: theme.colors.sunk,
-    border: `1px solid ${theme.colors.line}`,
-    borderRadius: theme.radius.control,
-    color: theme.colors.ink,
-    fontSize: 14,
-    padding: "10px 12px",
-    width: "100%",
+    ...TYPE.caption,
+    fontWeight: 600,
   };
 }
 
@@ -512,21 +495,30 @@ const chipRowStyle: React.CSSProperties = {
   gap: 8,
 };
 
+const dayGridStyle: React.CSSProperties = {
+  display: "grid",
+  gap: 6,
+  gridTemplateColumns: "repeat(7, minmax(0, 1fr))",
+};
+
+/** Chip: primarySoft fill and primary text when chosen, sunk otherwise. */
 function chipStyle(
   theme: ReturnType<typeof useTheme>["theme"],
   active: boolean,
 ): React.CSSProperties {
   return {
-    backgroundColor: active
-      ? withAlpha(theme.colors.primary, theme.isDark ? 0.18 : 0.12)
-      : theme.colors.sunk,
-    border: `1px solid ${active ? theme.colors.primary : theme.colors.line}`,
+    alignItems: "center",
+    backgroundColor: active ? theme.colors.primarySoft : theme.colors.sunk,
+    border: "none",
     borderRadius: theme.radius.full,
     color: active ? theme.colors.primary : theme.colors.ink2,
     cursor: "pointer",
-    fontSize: 12,
+    display: "inline-flex",
+    ...TYPE.body,
     fontWeight: 600,
-    padding: "6px 12px",
+    justifyContent: "center",
+    minHeight: 44,
+    padding: "0 16px",
   };
 }
 
@@ -540,7 +532,7 @@ function errorStyle(
 ): React.CSSProperties {
   return {
     color: theme.colors.danger,
-    fontSize: 12,
+    ...TYPE.caption,
     margin: 0,
   };
 }

@@ -333,6 +333,7 @@ export function App() {
           displayName={auth.user.display_name}
           email={auth.user.email}
           feedbackSourceRoute={getFeedbackSourceRoute(profileReturnTab)}
+          isActive={activeTab === "profile"}
           onBack={() => setActiveTab(profileReturnTab)}
           onLogout={auth.logout}
           token={auth.token}

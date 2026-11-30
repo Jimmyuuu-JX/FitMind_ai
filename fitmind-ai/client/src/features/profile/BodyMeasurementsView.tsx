@@ -5,11 +5,23 @@ import type {
   SaveBodyMeasurementRequest,
 } from "../../../../shared/src/personal-tools";
 
+import { ActionSheet } from "../../components/ActionSheet";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
+import { EmptyState } from "../../components/EmptyState";
+import { ErrorState } from "../../components/ErrorState";
+import { IconButton } from "../../components/IconButton";
 import { Input } from "../../components/Input";
+import { ListGroup } from "../../components/ListGroup";
 import { SegmentedControl } from "../../components/SegmentedControl";
+import { Skeleton } from "../../components/Skeleton";
+import { useToast } from "../../components/ToastProvider";
 import { useTheme } from "../../theme/ThemeContext";
+import { NUMERIC, TYPE } from "../../theme/tokens";
+import {
+  SKELETON_DELAY_MS,
+  useDelayedFlag,
+} from "../training/use-delayed-flag";
 import {
   deleteAllBodyMeasurements,
   deleteBodyMeasurement,
@@ -18,10 +30,16 @@ import {
 } from "./personal-tools-api";
 import { getPersonalToolWriteErrorMessage } from "./personal-tool-error-message";
 import {
+  fieldLabelStyle,
+  unitLabel,
+  UNIT_OPTIONS,
+} from "./personal-tool-styles";
+import {
   convertWeight,
   formatLocalDate,
   type WeightUnit,
 } from "./personal-tools-model";
+import { formatMonthDay } from "./profile-summary";
 import {
   HealthConsentNotice,
   InlineStatus,
@@ -56,6 +74,7 @@ export function BodyMeasurementsView(props: {
   token: string | null;
 }) {
   const { theme } = useTheme();
+  const { showToast } = useToast();
   const [items, setItems] = useState<BodyMeasurementDto[]>([]);
   const [tab, setTab] = useState<BodyTab>("data");
   const [unit, setUnit] = useState<WeightUnit>("kg");
@@ -66,8 +85,15 @@ export function BodyMeasurementsView(props: {
   const [status, setStatus] = useState<string | null>(null);
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [saving, setSaving] = useState(false);
-  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<BodyMeasurementDto | null>(
+    null,
+  );
   const [confirmingDeleteAll, setConfirmingDeleteAll] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const showSkeleton = useDelayedFlag(
+    loadState === "loading",
+    SKELETON_DELAY_MS,
+  );
 
   const load = useCallback(async () => {
     setLoadState("loading");
@@ -78,7 +104,6 @@ export function BodyMeasurementsView(props: {
       setHealthConsentOnFile(result.healthConsentOnFile);
       setLoadState("ready");
     } catch {
-      setStatus("身体数据暂时无法加载，请检查服务后重试。");
       setLoadState("error");
     }
   }, [props.token]);
@@ -139,7 +164,7 @@ export function BodyMeasurementsView(props: {
       setHealthConsentOnFile(true);
       setConsentAccepted(false);
       setFormOpen(false);
-      setStatus("身体数据已保存。");
+      showToast("身体数据已保存");
     } catch (error) {
       setStatus(
         getPersonalToolWriteErrorMessage(
@@ -152,6 +177,32 @@ export function BodyMeasurementsView(props: {
     }
   }
 
+  async function confirmDelete() {
+    setDeleting(true);
+    try {
+      if (confirmingDeleteAll) {
+        await deleteAllBodyMeasurements(props.token);
+        setItems([]);
+        setHealthConsentOnFile(false);
+        showToast("身体数据已全部删除");
+      } else if (deleteTarget) {
+        await deleteBodyMeasurement(props.token, deleteTarget.id);
+        setItems((current) =>
+          current.filter((item) => item.id !== deleteTarget.id),
+        );
+        showToast("已删除这一天的身体数据");
+      }
+    } catch {
+      setStatus("删除失败，请稍后重试。");
+    } finally {
+      setDeleting(false);
+      setDeleteTarget(null);
+      setConfirmingDeleteAll(false);
+    }
+  }
+
+  const isConfirmingDelete = confirmingDeleteAll || deleteTarget !== null;
+
   return (
     <PersonalToolShell
       description="按日期保存体重、体脂率与围度，支持公斤和斤"
@@ -160,10 +211,9 @@ export function BodyMeasurementsView(props: {
     >
       <div
         style={{
-          alignItems: "center",
-          display: "flex",
+          display: "grid",
           gap: 8,
-          justifyContent: "space-between",
+          gridTemplateColumns: "minmax(0, 1fr) 112px",
         }}
       >
         <SegmentedControl
@@ -176,49 +226,57 @@ export function BodyMeasurementsView(props: {
           ]}
           value={tab}
         />
-        <div style={{ display: "flex", flex: "0 0 auto", gap: 4 }}>
-          {(["kg", "jin"] as const).map((value) => (
-            <button
-              aria-pressed={unit === value}
-              key={value}
-              onClick={() => changeUnit(value)}
-              style={unitButtonStyle(theme, unit === value)}
-              type="button"
-            >
-              {value === "kg" ? "公斤" : "斤"}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          label="重量单位"
+          onChange={changeUnit}
+          options={UNIT_OPTIONS}
+          value={unit}
+        />
       </div>
 
       {loadState === "loading" ? (
-        <Card>
-          <InlineStatus>正在加载身体数据…</InlineStatus>
-        </Card>
-      ) : loadState === "error" ? null : tab === "data" ? (
-        <DataPanel
-          items={items}
-          latest={latest}
-          onDelete={setDeleteId}
-          onEdit={openMeasurement}
-          unit={unit}
+        showSkeleton ? (
+          <div
+            aria-label="正在加载身体数据"
+            role="status"
+            style={{ display: "grid", gap: 12 }}
+          >
+            <Skeleton height={72} radius={theme.radius.card} />
+            <Skeleton height={168} radius={theme.radius.card} />
+          </div>
+        ) : null
+      ) : loadState === "error" ? (
+        <ErrorState
+          message="身体数据没加载出来。你记下的数据都还在，再试一次就好。"
+          onRetry={() => void load()}
         />
+      ) : tab === "data" ? (
+        items.length === 0 && formOpen ? null : (
+          <DataPanel
+            items={items}
+            latest={latest}
+            onAdd={() => openMeasurement()}
+            onDelete={setDeleteTarget}
+            onEdit={openMeasurement}
+            unit={unit}
+          />
+        )
       ) : tab === "trend" ? (
         <TrendPanel items={items} unit={unit} />
       ) : (
         <BodyCalendar items={items} unit={unit} />
       )}
 
-      {!healthConsentOnFile ? (
+      {loadState === "ready" && !healthConsentOnFile ? (
         <HealthConsentNotice
           accepted={consentAccepted}
           onChange={setConsentAccepted}
         />
       ) : null}
 
-      {formOpen ? (
+      {loadState !== "ready" ? null : formOpen ? (
         <Card>
-          <div style={{ display: "grid", gap: 12 }}>
+          <div style={{ display: "grid", gap: 16 }}>
             <div
               style={{
                 alignItems: "center",
@@ -226,16 +284,14 @@ export function BodyMeasurementsView(props: {
                 justifyContent: "space-between",
               }}
             >
-              <strong style={{ fontSize: 14 }}>记录身体数据</strong>
-              <button
-                onClick={() => setFormOpen(false)}
-                style={textButtonStyle(theme)}
-                type="button"
-              >
+              <strong style={{ color: theme.colors.ink, ...TYPE.heading }}>
+                记录身体数据
+              </strong>
+              <Button onClick={() => setFormOpen(false)} variant="text">
                 收起
-              </button>
+              </Button>
             </div>
-            <label style={labelStyle(theme)}>
+            <label style={fieldLabelStyle(theme)}>
               日期
               <Input
                 onChange={(event) =>
@@ -251,17 +307,15 @@ export function BodyMeasurementsView(props: {
             <div
               style={{
                 display: "grid",
-                gap: 10,
+                gap: 12,
                 gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
               }}
             >
               {MEASUREMENT_FIELDS.map(([key, label, kind]) => (
-                <label key={key} style={labelStyle(theme)}>
+                <label key={key} style={fieldLabelStyle(theme)}>
                   {label}（
                   {kind === "weight"
-                    ? unit === "kg"
-                      ? "公斤"
-                      : "斤"
+                    ? unitLabel(unit)
                     : kind === "percent"
                       ? "%"
                       : "cm"}
@@ -283,114 +337,85 @@ export function BodyMeasurementsView(props: {
                 </label>
               ))}
             </div>
-            <Button disabled={saving} onClick={() => void submitMeasurement()}>
+            {status ? <InlineStatus tone="error">{status}</InlineStatus> : null}
+            <Button
+              disabled={saving}
+              onClick={() => void submitMeasurement()}
+              size="lg"
+            >
               {saving ? "保存中…" : "保存这一天"}
             </Button>
           </div>
         </Card>
-      ) : (
-        <Button onClick={() => openMeasurement()}>新增身体数据</Button>
-      )}
-
-      {deleteId ? (
-        <Card>
-          <div style={{ display: "grid", gap: 9 }}>
-            <InlineStatus>确认删除这条身体数据？</InlineStatus>
-            <div
-              style={{
-                display: "grid",
-                gap: 8,
-                gridTemplateColumns: "1fr 1fr",
-              }}
-            >
-              <Button onClick={() => setDeleteId(null)} variant="secondary">
-                取消
-              </Button>
-              <Button
-                onClick={() => {
-                  void deleteBodyMeasurement(props.token, deleteId)
-                    .then(() => {
-                      setItems((current) =>
-                        current.filter((item) => item.id !== deleteId),
-                      );
-                      setDeleteId(null);
-                    })
-                    .catch(() => setStatus("删除失败，请稍后重试。"));
-                }}
-                style={{
-                  background: theme.colors.danger,
-                  color: theme.colors.onPrimary,
-                }}
-              >
-                确认删除
-              </Button>
-            </div>
-          </div>
-        </Card>
-      ) : null}
-
-      {status ? (
-        <InlineStatus tone={status.includes("已保存") ? "success" : "error"}>
-          {status}
-        </InlineStatus>
-      ) : null}
-
-      {loadState === "error" ? (
-        <Button onClick={() => void load()} variant="secondary">
-          重试加载身体数据
+      ) : items.length > 0 ? (
+        <Button onClick={() => openMeasurement()} size="lg">
+          新增身体数据
         </Button>
       ) : null}
 
-      {items.length > 0 ? (
-        confirmingDeleteAll ? (
-          <Card>
-            <div style={{ display: "grid", gap: 9 }}>
-              <InlineStatus>
-                删除全部身体数据？训练记录不会被删除。
-              </InlineStatus>
-              <div
-                style={{
-                  display: "grid",
-                  gap: 8,
-                  gridTemplateColumns: "1fr 1fr",
-                }}
-              >
-                <Button
-                  onClick={() => setConfirmingDeleteAll(false)}
-                  variant="secondary"
-                >
-                  取消
-                </Button>
-                <Button
-                  onClick={() => {
-                    void deleteAllBodyMeasurements(props.token)
-                      .then(() => {
-                        setItems([]);
-                        setHealthConsentOnFile(false);
-                        setConfirmingDeleteAll(false);
-                      })
-                      .catch(() => setStatus("删除失败，请稍后重试。"));
-                  }}
-                  style={{
-                    background: theme.colors.danger,
-                    color: theme.colors.onPrimary,
-                  }}
-                >
-                  全部删除
-                </Button>
-              </div>
-            </div>
-          </Card>
-        ) : (
-          <button
-            onClick={() => setConfirmingDeleteAll(true)}
-            style={{ ...textButtonStyle(theme), color: theme.colors.danger }}
-            type="button"
-          >
-            删除全部身体数据
-          </button>
-        )
+      {status && !formOpen ? (
+        <InlineStatus tone="error">{status}</InlineStatus>
       ) : null}
+
+      {loadState === "ready" && items.length > 0 ? (
+        <Button
+          onClick={() => setConfirmingDeleteAll(true)}
+          style={{ color: theme.colors.danger, justifySelf: "center" }}
+          variant="text"
+        >
+          删除全部身体数据
+        </Button>
+      ) : null}
+
+      <ActionSheet
+        description={
+          confirmingDeleteAll
+            ? "训练记录不会被删除。删除后找不回来。"
+            : "只删这一天，其他日子的数据不受影响。删除后找不回来。"
+        }
+        onClose={() => {
+          if (!deleting) {
+            setDeleteTarget(null);
+            setConfirmingDeleteAll(false);
+          }
+        }}
+        open={isConfirmingDelete}
+        title={
+          confirmingDeleteAll
+            ? "删除全部身体数据？"
+            : `删除${deleteTarget ? formatMonthDay(deleteTarget.measuredOn) : ""}的身体数据？`
+        }
+        tone="danger"
+      >
+        <div style={{ display: "grid", gap: 8 }}>
+          <Button
+            disabled={deleting}
+            onClick={() => void confirmDelete()}
+            size="lg"
+            style={{
+              backgroundColor: theme.colors.danger,
+              color: theme.colors.onPrimary,
+            }}
+            variant="danger"
+          >
+            {deleting
+              ? "删除中…"
+              : confirmingDeleteAll
+                ? "删除全部身体数据"
+                : "删除这一天的数据"}
+          </Button>
+          <Button
+            disabled={deleting}
+            onClick={() => {
+              setDeleteTarget(null);
+              setConfirmingDeleteAll(false);
+            }}
+            variant="secondary"
+          >
+            取消
+          </Button>
+        </div>
+      </ActionSheet>
     </PersonalToolShell>
   );
 }
@@ -398,11 +423,24 @@ export function BodyMeasurementsView(props: {
 function DataPanel(props: {
   items: BodyMeasurementDto[];
   latest: BodyMeasurementDto | undefined;
-  onDelete: (id: string) => void;
+  onAdd: () => void;
+  onDelete: (item: BodyMeasurementDto) => void;
   onEdit: (item: BodyMeasurementDto) => void;
   unit: WeightUnit;
 }) {
   const { theme } = useTheme();
+
+  if (props.items.length === 0) {
+    return (
+      <EmptyState
+        actionLabel="记录身体数据"
+        description="先记录一次作为基线，之后这里会显示变化。"
+        onAction={props.onAdd}
+        title="还没有身体数据"
+      />
+    );
+  }
+
   return (
     <>
       <div
@@ -412,15 +450,15 @@ function DataPanel(props: {
           gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
         }}
       >
-        <SummaryCard
+        <SummaryTile
           label="当前体重"
           value={formatWeight(props.latest?.weightKg, props.unit)}
         />
-        <SummaryCard
+        <SummaryTile
           label="目标体重"
           value={formatWeight(props.latest?.targetWeightKg, props.unit)}
         />
-        <SummaryCard
+        <SummaryTile
           label="体脂率"
           value={
             props.latest?.bodyFatPercent == null
@@ -429,58 +467,68 @@ function DataPanel(props: {
           }
         />
       </div>
-      <Card>
-        <div style={{ display: "grid", gap: 9 }}>
-          <strong style={{ fontSize: 14 }}>最近记录</strong>
-          {props.items.length === 0 ? (
-            <InlineStatus>还没有身体数据，先记录一次作为基线。</InlineStatus>
-          ) : (
-            props.items.slice(0, 8).map((item) => (
-              <div
-                key={item.id}
+      <section style={{ display: "grid", gap: 8 }}>
+        <h3
+          style={{
+            color: theme.colors.ink3,
+            ...TYPE.caption,
+            margin: 0,
+            paddingLeft: 4,
+          }}
+        >
+          最近记录
+        </h3>
+        <ListGroup>
+          {props.items.slice(0, 8).map((item) => (
+            <div
+              key={item.id}
+              style={{ alignItems: "center", display: "flex", paddingRight: 8 }}
+            >
+              <button
+                aria-label={`编辑${formatMonthDay(item.measuredOn)}的身体数据`}
+                onClick={() => props.onEdit(item)}
                 style={{
-                  alignItems: "center",
-                  borderTop: `1px solid ${theme.colors.line}`,
-                  display: "flex",
-                  gap: 8,
-                  paddingTop: 9,
+                  background: "transparent",
+                  border: "none",
+                  color: theme.colors.ink,
+                  cursor: "pointer",
+                  display: "grid",
+                  flex: "1 1 auto",
+                  gap: 2,
+                  minHeight: 64,
+                  minWidth: 0,
+                  padding: "8px 16px",
+                  textAlign: "left",
                 }}
+                type="button"
               >
-                <button
-                  onClick={() => props.onEdit(item)}
+                <span style={{ ...TYPE.row, ...NUMERIC }}>
+                  {formatMonthDay(item.measuredOn)}
+                </span>
+                <span
                   style={{
-                    ...textButtonStyle(theme),
-                    flex: 1,
-                    textAlign: "left",
+                    color: theme.colors.ink3,
+                    ...TYPE.caption,
+                    ...NUMERIC,
                   }}
-                  type="button"
                 >
-                  <strong style={{ color: theme.colors.ink, display: "block" }}>
-                    {item.measuredOn}
-                  </strong>
-                  <span style={{ color: theme.colors.ink2, fontSize: 11 }}>
-                    {formatWeight(item.weightKg, props.unit)} ·{" "}
-                    {item.bodyFatPercent == null
-                      ? "体脂未填"
-                      : `体脂 ${item.bodyFatPercent}%`}{" "}
-                    · {summarizeCircumferences(item)}
-                  </span>
-                </button>
-                <button
-                  onClick={() => props.onDelete(item.id)}
-                  style={{
-                    ...textButtonStyle(theme),
-                    color: theme.colors.danger,
-                  }}
-                  type="button"
-                >
-                  删除
-                </button>
-              </div>
-            ))
-          )}
-        </div>
-      </Card>
+                  {formatWeight(item.weightKg, props.unit)} ·{" "}
+                  {item.bodyFatPercent == null
+                    ? "体脂未填"
+                    : `体脂 ${item.bodyFatPercent}%`}{" "}
+                  · {summarizeCircumferences(item)}
+                </span>
+              </button>
+              <IconButton
+                icon="trash"
+                label={`删除${formatMonthDay(item.measuredOn)}的身体数据`}
+                onClick={() => props.onDelete(item)}
+                tone="danger"
+              />
+            </div>
+          ))}
+        </ListGroup>
+      </section>
     </>
   );
 }
@@ -492,39 +540,57 @@ function TrendPanel(props: { items: BodyMeasurementDto[]; unit: WeightUnit }) {
     .slice(0, 10)
     .reverse();
   const weights = points.map((item) => item.weightKg ?? 0);
-  const min = Math.min(...weights, 0);
+  const floor = Math.max(0, Math.min(...weights, 0) - 5);
   const max = Math.max(...weights, 1);
 
   return (
     <Card>
       <div style={{ display: "grid", gap: 12 }}>
-        <strong style={{ fontSize: 14 }}>体重趋势</strong>
+        <strong style={{ color: theme.colors.ink, ...TYPE.heading }}>
+          体重趋势
+        </strong>
         {points.length < 2 ? (
           <InlineStatus>至少记录两次体重后，这里会显示变化趋势。</InlineStatus>
         ) : (
           points.map((point) => {
             const value = point.weightKg ?? 0;
+            const share =
+              max > floor ? Math.max(0, (value - floor) / (max - floor)) : 0;
             return (
               <div key={point.id} style={{ display: "grid", gap: 4 }}>
                 <div
                   style={{
-                    color: theme.colors.ink2,
                     display: "flex",
-                    fontSize: 11,
                     justifyContent: "space-between",
+                    ...TYPE.caption,
+                    ...NUMERIC,
                   }}
                 >
-                  <span>{point.measuredOn}</span>
+                  <span style={{ color: theme.colors.ink3 }}>
+                    {formatMonthDay(point.measuredOn)}
+                  </span>
                   <strong style={{ color: theme.colors.ink }}>
                     {formatWeight(value, props.unit)}
                   </strong>
                 </div>
-                <meter
-                  max={max}
-                  min={Math.max(0, min - 5)}
-                  style={{ accentColor: theme.colors.primary, width: "100%" }}
-                  value={value}
-                />
+                <div
+                  aria-hidden="true"
+                  style={{
+                    background: theme.colors.sunk,
+                    borderRadius: theme.radius.full,
+                    height: 6,
+                    overflow: "hidden",
+                  }}
+                >
+                  <div
+                    style={{
+                      background: theme.colors.primary,
+                      borderRadius: theme.radius.full,
+                      height: "100%",
+                      width: `${Math.round(share * 100)}%`,
+                    }}
+                  />
+                </div>
               </div>
             );
           })
@@ -544,40 +610,41 @@ function BodyCalendar(props: {
   const byDate = new Map(props.items.map((item) => [item.measuredOn, item]));
   return (
     <Card>
-      <div style={{ display: "grid", gap: 10 }}>
+      <div style={{ display: "grid", gap: 12 }}>
         <div
           style={{
             alignItems: "center",
             display: "flex",
+            gap: 8,
             justifyContent: "space-between",
           }}
         >
-          <button
-            onClick={() =>
-              setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))
-            }
-            style={textButtonStyle(theme)}
-            type="button"
+          <strong
+            style={{ color: theme.colors.ink, ...TYPE.conclusion, ...NUMERIC }}
           >
-            上月
-          </button>
-          <strong>
-            {month.getFullYear()} 年 {month.getMonth() + 1} 月
+            {month.getFullYear()}年{month.getMonth() + 1}月
           </strong>
-          <button
-            onClick={() =>
-              setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))
-            }
-            style={textButtonStyle(theme)}
-            type="button"
-          >
-            下月
-          </button>
+          <div style={{ display: "flex", gap: 8 }}>
+            <IconButton
+              icon="chevron-left"
+              label="上个月"
+              onClick={() =>
+                setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))
+              }
+            />
+            <IconButton
+              icon="chevron-right"
+              label="下个月"
+              onClick={() =>
+                setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))
+              }
+            />
+          </div>
         </div>
         <div
           style={{
             display: "grid",
-            gap: 4,
+            gap: "4px 2px",
             gridTemplateColumns: "repeat(7, minmax(0, 1fr))",
           }}
         >
@@ -585,39 +652,61 @@ function BodyCalendar(props: {
             <span
               key={day}
               style={{
-                color: theme.colors.ink2,
-                fontSize: 10,
+                color: theme.colors.ink3,
                 textAlign: "center",
+                ...TYPE.small,
               }}
             >
               {day}
             </span>
           ))}
           {cells.map((cell) => {
+            if (!cell.current) {
+              return (
+                <span
+                  aria-hidden="true"
+                  key={cell.key}
+                  style={{ height: 48 }}
+                />
+              );
+            }
             const item = byDate.get(cell.key);
             return (
               <div
                 key={cell.key}
                 style={{
-                  background: item ? theme.colors.sunk : "transparent",
-                  border: `1px solid ${item ? theme.colors.line : "transparent"}`,
-                  borderRadius: 8,
-                  display: "grid",
-                  fontSize: 10,
+                  alignItems: "center",
+                  background: item ? theme.colors.primarySoft : "transparent",
+                  borderRadius: theme.radius.control,
+                  display: "flex",
+                  flexDirection: "column",
                   gap: 2,
-                  minHeight: 48,
-                  opacity: cell.current ? 1 : 0.22,
-                  padding: 4,
-                  textAlign: "center",
+                  height: 48,
+                  justifyContent: "center",
+                  minWidth: 0,
                 }}
               >
-                <span>{cell.day}</span>
+                <span
+                  style={{
+                    color: theme.colors.ink,
+                    ...TYPE.body,
+                    ...NUMERIC,
+                    lineHeight: "20px",
+                  }}
+                >
+                  {cell.day}
+                </span>
                 {item?.weightKg != null ? (
-                  <strong style={{ color: theme.colors.primary, fontSize: 9 }}>
-                    {formatWeight(item.weightKg, props.unit)
-                      .replace(" 公斤", "")
-                      .replace(" 斤", "")}
-                  </strong>
+                  <span
+                    style={{
+                      color: theme.colors.primary,
+                      ...TYPE.small,
+                      fontWeight: 600,
+                      ...NUMERIC,
+                    }}
+                  >
+                    {convertWeight(item.weightKg, "kg", props.unit).toFixed(1)}
+                  </span>
                 ) : null}
               </div>
             );
@@ -628,23 +717,33 @@ function BodyCalendar(props: {
   );
 }
 
-function SummaryCard(props: { label: string; value: string }) {
+function SummaryTile(props: { label: string; value: string }) {
   const { theme } = useTheme();
   return (
     <div
       style={{
         background: theme.colors.card,
         border: `1px solid ${theme.colors.line}`,
-        borderRadius: 14,
-        padding: "12px 10px",
+        borderRadius: theme.radius.card,
+        display: "grid",
+        gap: 4,
+        minWidth: 0,
+        padding: 12,
       }}
     >
-      <span
-        style={{ color: theme.colors.ink2, display: "block", fontSize: 10 }}
-      >
+      <span style={{ color: theme.colors.ink3, ...TYPE.small }}>
         {props.label}
       </span>
-      <strong style={{ display: "block", fontSize: 15, marginTop: 5 }}>
+      <strong
+        style={{
+          color: theme.colors.ink,
+          ...TYPE.heading,
+          ...NUMERIC,
+          overflow: "hidden",
+          textOverflow: "ellipsis",
+          whiteSpace: "nowrap",
+        }}
+      >
         {props.value}
       </strong>
     </div>
@@ -749,38 +848,4 @@ function buildCalendar(month: Date) {
       key: formatLocalDate(date),
     };
   });
-}
-
-function labelStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return { color: theme.colors.ink2, display: "grid", fontSize: 11, gap: 5 };
-}
-
-function unitButtonStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-  active: boolean,
-): React.CSSProperties {
-  return {
-    background: active ? theme.colors.primary : theme.colors.sunk,
-    border: `1px solid ${active ? theme.colors.primary : theme.colors.line}`,
-    borderRadius: 9,
-    color: active ? theme.colors.onPrimary : theme.colors.ink2,
-    cursor: "pointer",
-    fontSize: 10,
-    padding: "7px 8px",
-  };
-}
-
-function textButtonStyle(
-  theme: ReturnType<typeof useTheme>["theme"],
-): React.CSSProperties {
-  return {
-    background: "transparent",
-    border: "none",
-    color: theme.colors.ink2,
-    cursor: "pointer",
-    fontSize: 11,
-    padding: 4,
-  };
 }

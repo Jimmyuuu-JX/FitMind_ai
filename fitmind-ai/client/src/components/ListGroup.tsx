@@ -55,18 +55,23 @@ export interface ListRowProps {
   trailing?: React.ReactNode | undefined;
   /** When set the whole row is tappable and shows an arrow. */
   onClick?: (() => void) | undefined;
+  /**
+   * Makes the row a link that opens in a new tab, for pages outside the app
+   * (e.g. the privacy policy). Takes the place of `onClick`.
+   */
+  href?: string | undefined;
 }
 
 /**
  * Row inside a {@link ListGroup}: at least 56px high (64 with a subtitle).
  *
- * @param props - Row content and optional tap handler
- * @returns A button when tappable, otherwise a plain row
+ * @param props - Row content and optional tap handler or link
+ * @returns A link with `href`, a button with `onClick`, otherwise a plain row
  */
 export function ListRow(props: ListRowProps) {
   const { theme } = useTheme();
   const [pressed, setPressed] = useState(false);
-  const tappable = props.onClick !== undefined;
+  const tappable = props.onClick !== undefined || props.href !== undefined;
   const style: React.CSSProperties = {
     alignItems: "center",
     backgroundColor: pressed ? theme.colors.sunk : "transparent",
@@ -112,13 +117,31 @@ export function ListRow(props: ListRowProps) {
     return <div style={style}>{content}</div>;
   }
 
+  const pressHandlers = {
+    onPointerCancel: () => setPressed(false),
+    onPointerDown: () => setPressed(true),
+    onPointerLeave: () => setPressed(false),
+    onPointerUp: () => setPressed(false),
+  };
+
+  if (props.href !== undefined) {
+    return (
+      <a
+        href={props.href}
+        rel="noreferrer"
+        style={{ ...style, textDecoration: "none" }}
+        target="_blank"
+        {...pressHandlers}
+      >
+        {content}
+      </a>
+    );
+  }
+
   return (
     <button
       onClick={props.onClick}
-      onPointerCancel={() => setPressed(false)}
-      onPointerDown={() => setPressed(true)}
-      onPointerLeave={() => setPressed(false)}
-      onPointerUp={() => setPressed(false)}
+      {...pressHandlers}
       style={style}
       type="button"
     >

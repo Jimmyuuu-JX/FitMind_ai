@@ -1,16 +1,29 @@
 import { useCallback, useEffect, useState } from "react";
 import type { TrainingMemoDto } from "../../../../shared/src/personal-tools";
 
+import { ActionSheet } from "../../components/ActionSheet";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
+import { EmptyState } from "../../components/EmptyState";
+import { ErrorState } from "../../components/ErrorState";
+import { IconButton } from "../../components/IconButton";
 import { Input } from "../../components/Input";
+import { Pill } from "../../components/Pill";
+import { Skeleton } from "../../components/Skeleton";
+import { useToast } from "../../components/ToastProvider";
 import { useTheme } from "../../theme/ThemeContext";
+import { NUMERIC, TYPE } from "../../theme/tokens";
+import {
+  SKELETON_DELAY_MS,
+  useDelayedFlag,
+} from "../training/use-delayed-flag";
 import {
   createTrainingMemo,
   deleteTrainingMemo,
   getTrainingMemos,
   updateTrainingMemo,
 } from "./personal-tools-api";
+import { fieldLabelStyle, textAreaStyle } from "./personal-tool-styles";
 import { InlineStatus, PersonalToolShell } from "./PersonalToolShell";
 
 type LoadState = "loading" | "ready" | "error";
@@ -20,24 +33,30 @@ export function TrainingMemosView(props: {
   token: string | null;
 }) {
   const { theme } = useTheme();
+  const { showToast } = useToast();
   const [items, setItems] = useState<TrainingMemoDto[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [editorOpen, setEditorOpen] = useState(false);
+  const [editorError, setEditorError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [deleteId, setDeleteId] = useState<string | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<TrainingMemoDto | null>(
+    null,
+  );
+  const [deleting, setDeleting] = useState(false);
   const [loadState, setLoadState] = useState<LoadState>("loading");
+  const showSkeleton = useDelayedFlag(
+    loadState === "loading",
+    SKELETON_DELAY_MS,
+  );
 
   const load = useCallback(async () => {
     setLoadState("loading");
-    setStatus(null);
     try {
       setItems(await getTrainingMemos(props.token));
       setLoadState("ready");
     } catch {
-      setStatus("训练备忘录暂时无法加载，请检查服务后重试。");
       setLoadState("error");
     }
   }, [props.token]);
@@ -50,17 +69,17 @@ export function TrainingMemosView(props: {
     setEditingId(item?.id ?? null);
     setTitle(item?.title ?? "");
     setContent(item?.content ?? "");
+    setEditorError(null);
     setEditorOpen(true);
-    setStatus(null);
   }
 
   async function saveMemo() {
     if (title.trim() === "" || content.trim() === "") {
-      setStatus("标题和内容都需要填写。");
+      setEditorError("标题和内容都需要填写。");
       return;
     }
     setSaving(true);
-    setStatus(null);
+    setEditorError(null);
     try {
       const saved = editingId
         ? await updateTrainingMemo(props.token, editingId, {
@@ -75,9 +94,9 @@ export function TrainingMemosView(props: {
         sortMemos([saved, ...current.filter((item) => item.id !== saved.id)]),
       );
       setEditorOpen(false);
-      setStatus("备忘录已保存。");
+      showToast("备忘录已保存");
     } catch {
-      setStatus("备忘录没有保存成功，请稍后重试。");
+      setEditorError("备忘录没有保存成功，请稍后重试。");
     } finally {
       setSaving(false);
     }
@@ -94,9 +113,28 @@ export function TrainingMemosView(props: {
         ),
       );
     } catch {
-      setStatus("置顶状态没有保存成功。");
+      showToast("置顶状态没有保存成功");
     }
   }
+
+  async function confirmDelete() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await deleteTrainingMemo(props.token, deleteTarget.id);
+      setItems((current) =>
+        current.filter((item) => item.id !== deleteTarget.id),
+      );
+      showToast("已删除这条备忘录");
+    } catch {
+      showToast("没删掉，这条备忘录还在，稍后再试");
+    } finally {
+      setDeleting(false);
+      setDeleteTarget(null);
+    }
+  }
+
+  const isEmpty = loadState === "ready" && items.length === 0;
 
   return (
     <PersonalToolShell
@@ -104,238 +142,188 @@ export function TrainingMemosView(props: {
       onBack={props.onBack}
       title="训练备忘录"
     >
-      {editorOpen ? (
-        <Card>
-          <div style={{ display: "grid", gap: 10 }}>
-            <strong style={{ fontSize: 14 }}>
-              {editingId ? "编辑备忘录" : "新建备忘录"}
-            </strong>
-            <label
-              style={{
-                color: theme.colors.ink2,
-                display: "grid",
-                fontSize: 11,
-                gap: 5,
-              }}
-            >
-              标题
-              <Input
-                maxLength={80}
-                onChange={(event) => setTitle(event.target.value)}
-                placeholder="例如：下次练胸"
-                value={title}
-              />
-            </label>
-            <label
-              style={{
-                color: theme.colors.ink2,
-                display: "grid",
-                fontSize: 11,
-                gap: 5,
-              }}
-            >
-              内容
-              <textarea
-                maxLength={4000}
-                onChange={(event) => setContent(event.target.value)}
-                placeholder="记录要调整的重量、动作顺序或技术提示…"
-                rows={7}
-                style={{
-                  background: theme.colors.sunk,
-                  border: `1px solid ${theme.colors.line}`,
-                  borderRadius: 12,
-                  color: theme.colors.ink,
-                  font: "inherit",
-                  lineHeight: 1.6,
-                  padding: "10px 12px",
-                  resize: "vertical",
-                  width: "100%",
-                }}
-                value={content}
-              />
-            </label>
-            <div
-              style={{
-                display: "grid",
-                gap: 8,
-                gridTemplateColumns: "1fr 1fr",
-              }}
-            >
-              <Button onClick={() => setEditorOpen(false)} variant="secondary">
-                取消
-              </Button>
-              <Button disabled={saving} onClick={() => void saveMemo()}>
-                {saving ? "保存中…" : "保存"}
-              </Button>
-            </div>
-          </div>
-        </Card>
-      ) : (
-        <Button onClick={() => openEditor()}>新增备忘录</Button>
-      )}
-
-      {status ? (
-        <InlineStatus tone={status.includes("已保存") ? "success" : "error"}>
-          {status}
-        </InlineStatus>
-      ) : null}
-
-      {loadState === "loading" ? (
-        <Card>
-          <InlineStatus>正在加载训练备忘录…</InlineStatus>
-        </Card>
-      ) : null}
-
-      {loadState === "error" ? (
-        <Button onClick={() => void load()} variant="secondary">
-          重试加载训练备忘录
+      {loadState === "ready" && !isEmpty ? (
+        <Button onClick={() => openEditor()} size="lg">
+          新增备忘录
         </Button>
       ) : null}
 
-      {loadState === "ready" && items.length === 0 && !editorOpen ? (
-        <Card>
-          <div style={{ padding: "18px 4px", textAlign: "center" }}>
-            <strong style={{ display: "block", fontSize: 14 }}>
-              还没有备忘录
-            </strong>
-            <span
-              style={{
-                color: theme.colors.ink2,
-                display: "block",
-                fontSize: 11,
-                marginTop: 5,
-              }}
-            >
-              记下训练前后容易忘的细节，下次打开就能接着看。
-            </span>
+      {loadState === "loading" ? (
+        showSkeleton ? (
+          <div
+            aria-label="正在加载训练备忘录"
+            role="status"
+            style={{ display: "grid", gap: 12 }}
+          >
+            <Skeleton height={112} radius={theme.radius.card} />
+            <Skeleton height={112} radius={theme.radius.card} />
           </div>
-        </Card>
-      ) : loadState === "ready" && items.length > 0 ? (
+        ) : null
+      ) : loadState === "error" ? (
+        <ErrorState
+          message="训练备忘录没加载出来。你记下的内容都还在，再试一次就好。"
+          onRetry={() => void load()}
+        />
+      ) : isEmpty ? (
+        <EmptyState
+          actionLabel="新增备忘录"
+          description="记下训练前后容易忘的细节，下次打开就能接着看。"
+          onAction={() => openEditor()}
+          title="还没有备忘录"
+        />
+      ) : (
         items.map((item) => (
           <Card key={item.id}>
-            <div style={{ display: "grid", gap: 9 }}>
-              <div
-                style={{ alignItems: "flex-start", display: "flex", gap: 8 }}
+            <div style={{ display: "grid", gap: 8 }}>
+              <button
+                aria-label={`编辑备忘录：${item.title}`}
+                onClick={() => openEditor(item)}
+                style={memoBodyStyle(theme)}
+                type="button"
               >
-                <button
-                  onClick={() => openEditor(item)}
-                  style={{
-                    background: "transparent",
-                    border: "none",
-                    color: theme.colors.ink,
-                    cursor: "pointer",
-                    flex: 1,
-                    padding: 0,
-                    textAlign: "left",
-                  }}
-                  type="button"
-                >
-                  <strong style={{ display: "block", fontSize: 14 }}>
+                <span style={{ alignItems: "center", display: "flex", gap: 8 }}>
+                  <strong
+                    style={{ ...TYPE.heading, flex: "1 1 auto", minWidth: 0 }}
+                  >
                     {item.title}
                   </strong>
-                  <span
-                    style={{
-                      color: theme.colors.ink2,
-                      display: "-webkit-box",
-                      fontSize: 12,
-                      lineHeight: 1.6,
-                      marginTop: 5,
-                      overflow: "hidden",
-                      WebkitBoxOrient: "vertical",
-                      WebkitLineClamp: 3,
-                    }}
-                  >
-                    {item.content}
-                  </span>
-                </button>
-                {item.isPinned ? (
-                  <span
-                    style={{
-                      background: theme.colors.primary,
-                      borderRadius: 999,
-                      color: theme.colors.onPrimary,
-                      fontSize: 9,
-                      fontWeight: 800,
-                      padding: "4px 7px",
-                    }}
-                  >
-                    置顶
-                  </span>
-                ) : null}
-              </div>
+                  {item.isPinned ? <Pill tone="accent">置顶</Pill> : null}
+                </span>
+                <span
+                  style={{
+                    color: theme.colors.ink2,
+                    display: "-webkit-box",
+                    ...TYPE.body,
+                    overflow: "hidden",
+                    WebkitBoxOrient: "vertical",
+                    WebkitLineClamp: 3,
+                    whiteSpace: "pre-line",
+                  }}
+                >
+                  {item.content}
+                </span>
+              </button>
               <div
                 style={{
                   alignItems: "center",
-                  borderTop: `1px solid ${theme.colors.line}`,
                   display: "flex",
+                  gap: 4,
                   justifyContent: "space-between",
-                  paddingTop: 8,
                 }}
               >
-                <span style={{ color: theme.colors.ink3, fontSize: 10 }}>
+                <span
+                  style={{
+                    color: theme.colors.ink3,
+                    ...TYPE.caption,
+                    ...NUMERIC,
+                  }}
+                >
                   更新于 {formatTimestamp(item.updatedAt)}
                 </span>
-                <div style={{ display: "flex", gap: 8 }}>
-                  <button
+                <span style={{ alignItems: "center", display: "flex" }}>
+                  <Button
                     onClick={() => void togglePinned(item)}
-                    style={smallButtonStyle(theme)}
-                    type="button"
+                    variant="text"
                   >
                     {item.isPinned ? "取消置顶" : "置顶"}
-                  </button>
-                  <button
-                    onClick={() => setDeleteId(item.id)}
-                    style={{
-                      ...smallButtonStyle(theme),
-                      color: theme.colors.danger,
-                    }}
-                    type="button"
-                  >
-                    删除
-                  </button>
-                </div>
+                  </Button>
+                  <IconButton
+                    icon="trash"
+                    label={`删除备忘录：${item.title}`}
+                    onClick={() => setDeleteTarget(item)}
+                    tone="danger"
+                  />
+                </span>
               </div>
             </div>
           </Card>
         ))
-      ) : null}
+      )}
 
-      {deleteId ? (
-        <Card>
-          <div style={{ display: "grid", gap: 9 }}>
-            <InlineStatus>确认删除这条备忘录？</InlineStatus>
-            <div
-              style={{
-                display: "grid",
-                gap: 8,
-                gridTemplateColumns: "1fr 1fr",
-              }}
+      <ActionSheet
+        footer={
+          <div style={{ display: "flex", gap: 8 }}>
+            <Button
+              onClick={() => setEditorOpen(false)}
+              type="button"
+              variant="secondary"
             >
-              <Button onClick={() => setDeleteId(null)} variant="secondary">
-                取消
-              </Button>
-              <Button
-                onClick={() => {
-                  void deleteTrainingMemo(props.token, deleteId)
-                    .then(() => {
-                      setItems((current) =>
-                        current.filter((item) => item.id !== deleteId),
-                      );
-                      setDeleteId(null);
-                    })
-                    .catch(() => setStatus("删除失败，请稍后重试。"));
-                }}
-                style={{
-                  background: theme.colors.danger,
-                  color: theme.colors.onPrimary,
-                }}
-              >
-                确认删除
-              </Button>
-            </div>
+              取消
+            </Button>
+            <Button
+              disabled={saving}
+              onClick={() => void saveMemo()}
+              style={{ flex: 2 }}
+              type="button"
+            >
+              {saving ? "保存中…" : "保存"}
+            </Button>
           </div>
-        </Card>
-      ) : null}
+        }
+        onClose={() => {
+          if (!saving) setEditorOpen(false);
+        }}
+        open={editorOpen}
+        title={editingId ? "编辑备忘录" : "新建备忘录"}
+      >
+        <div style={{ display: "grid", gap: 16 }}>
+          <label style={fieldLabelStyle(theme)}>
+            标题
+            <Input
+              maxLength={80}
+              onChange={(event) => setTitle(event.target.value)}
+              placeholder="例如：下次练胸"
+              value={title}
+            />
+          </label>
+          <label style={fieldLabelStyle(theme)}>
+            内容
+            <textarea
+              maxLength={4000}
+              onChange={(event) => setContent(event.target.value)}
+              placeholder="记录要调整的重量、动作顺序或技术提示…"
+              rows={7}
+              style={textAreaStyle(theme)}
+              value={content}
+            />
+          </label>
+          {editorError ? (
+            <InlineStatus tone="error">{editorError}</InlineStatus>
+          ) : null}
+        </div>
+      </ActionSheet>
+
+      <ActionSheet
+        description="删除后找不回来，其他备忘录不受影响。"
+        onClose={() => {
+          if (!deleting) setDeleteTarget(null);
+        }}
+        open={deleteTarget !== null}
+        title="删除这条备忘录？"
+        tone="danger"
+      >
+        <div style={{ display: "grid", gap: 8 }}>
+          <Button
+            disabled={deleting}
+            onClick={() => void confirmDelete()}
+            size="lg"
+            style={{
+              backgroundColor: theme.colors.danger,
+              color: theme.colors.onPrimary,
+            }}
+            variant="danger"
+          >
+            {deleting ? "删除中…" : "删除这条备忘录"}
+          </Button>
+          <Button
+            disabled={deleting}
+            onClick={() => setDeleteTarget(null)}
+            variant="secondary"
+          >
+            取消
+          </Button>
+        </div>
+      </ActionSheet>
     </PersonalToolShell>
   );
 }
@@ -359,15 +347,18 @@ function formatTimestamp(value: string) {
       }).format(date);
 }
 
-function smallButtonStyle(
+function memoBodyStyle(
   theme: ReturnType<typeof useTheme>["theme"],
 ): React.CSSProperties {
   return {
     background: "transparent",
     border: "none",
-    color: theme.colors.ink2,
+    color: theme.colors.ink,
     cursor: "pointer",
-    fontSize: 10,
-    padding: 2,
+    display: "grid",
+    gap: 4,
+    padding: 0,
+    textAlign: "left",
+    width: "100%",
   };
 }
