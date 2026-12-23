@@ -52,9 +52,13 @@ import { buildCoachSystemPrompt, COACH_TOOL_SPECS } from "./coach-prompt.js";
 const MAX_MODEL_CALLS = 6;
 /** Earlier messages (user and assistant) sent as conversation history. */
 const HISTORY_MESSAGE_LIMIT = 8;
-const MAX_OUTPUT_TOKENS = 900;
+/**
+ * Reasoning tokens count against this limit too. At 900 a longer question used
+ * it up before the answer was written, and the reply came back empty or cut.
+ */
+const MAX_OUTPUT_TOKENS = 4_000;
 /** Later calls carry several tool results, so they get more time than routing calls. */
-const MODEL_CALL_TIMEOUT_MS = 45_000;
+const MODEL_CALL_TIMEOUT_MS = 90_000;
 const ANSWER_DELTA_CHUNK_SIZE = 24;
 const FALLBACK_TIME_ZONE = "Asia/Shanghai";
 
@@ -199,10 +203,11 @@ export function historyVerifiedNumbersFrom(rows: ChatMessageRow[]): number[] {
     }
 
     numbers.push(
-      ...verifiedNumbersIn(
-        answerToHistoryText(output.answer),
-        output.faithfulness.unverifiedClaims,
-      ),
+      ...verifiedNumbersIn(answerToHistoryText(output.answer), [
+        ...output.faithfulness.unverifiedClaims,
+        // Advice given earlier is not something the user lifted.
+        ...(output.faithfulness.suggestedNumbers ?? []),
+      ]),
     );
   }
 
@@ -262,6 +267,7 @@ async function finishTurn(input: {
         answer,
         input.runs.filter((run) => run.ok).map((run) => run.output),
         input.carriedNumbers,
+        { allowAdvice: true },
       )
     : undefined;
   const response: MockAssistantTurnResponseData = {
@@ -438,7 +444,7 @@ async function runCoachTurn(
         tools: COACH_TOOL_SPECS,
         toolChoice: lastCall ? "none" : "auto",
         maxTokens: MAX_OUTPUT_TOKENS,
-        temperature: 0.2,
+        temperature: 0.5,
       },
       config,
       { timeoutMs: MODEL_CALL_TIMEOUT_MS },

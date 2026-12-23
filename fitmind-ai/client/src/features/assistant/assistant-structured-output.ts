@@ -27,6 +27,7 @@ function normalizeFaithfulness(
     checkedNumbers: faithfulness.checkedNumbers ?? 0,
     unverifiedClaimCount: faithfulness.unverifiedClaims?.length ?? 0,
     unverifiedClaims: faithfulness.unverifiedClaims ?? [],
+    suggestedNumbers: faithfulness.suggestedNumbers ?? [],
   };
 }
 

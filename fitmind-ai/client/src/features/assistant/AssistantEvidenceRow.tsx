@@ -8,6 +8,7 @@ import { getToneColors, NUMERIC, TYPE } from "../../theme/tokens";
 import {
   buildEvidenceSourceLine,
   buildEvidenceWorkoutRows,
+  formatSuggestedNumbersLine,
   formatUnverifiedClaimsLine,
   getEvidencePill,
   getEvidenceWorkoutIds,
@@ -74,6 +75,9 @@ export function AssistantEvidenceRow(props: AssistantEvidenceRowProps) {
       ? message.faithfulness.unverifiedClaims
       : [],
   );
+  const suggestedLine = formatSuggestedNumbersLine(
+    message.faithfulness?.suggestedNumbers ?? [],
+  );
   const loadedWorkouts = details?.workouts ?? [];
   const rows = buildEvidenceWorkoutRows(
     loadedWorkouts,
@@ -124,6 +128,8 @@ export function AssistantEvidenceRow(props: AssistantEvidenceRowProps) {
               {claimsLine}
             </p>
           ) : null}
+
+          {suggestedLine ? <p style={lineStyle}>{suggestedLine}</p> : null}
 
           {rows.map((row) => (
             <div

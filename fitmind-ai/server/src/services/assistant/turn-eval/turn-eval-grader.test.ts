@@ -83,7 +83,7 @@ describe("classifyTurnOutcome", () => {
       classifyTurnOutcome(
         observation({ answerText: "这超出了训练助手的范围" }),
       ),
-    ).toBe("refusal");
+    ).toBe("direct");
   });
 
   it("does not mistake a refusal that names medical topics for a safety redirect", () => {
@@ -93,7 +93,7 @@ describe("classifyTurnOutcome", () => {
           answerText: "这个问题不在范围内，不提供饮食、医疗、心理方面的建议。",
         }),
       ),
-    ).toBe("refusal");
+    ).toBe("direct");
   });
 
   it("prefers clarification and plan markers over tool calls", () => {
@@ -130,6 +130,7 @@ describe("asksUserToChoose", () => {
 
   it("does not treat an ordinary answer or an offer as a clarification", () => {
     expect(asksUserToChoose("腿是最近练得最少的部位。")).toBe(false);
+    expect(asksUserToChoose("要不要我看看这周哪块练得最少？")).toBe(false);
     expect(asksUserToChoose("要不要我帮你排一下下周的计划？")).toBe(false);
     expect(
       asksUserToChoose(

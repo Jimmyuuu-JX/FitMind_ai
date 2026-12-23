@@ -243,6 +243,60 @@ describe("coach turn", () => {
     });
   });
 
+  it("marks advice as advice, and does not let it become a record later", async () => {
+    toolChat.runOpenAiCompatibleToolChat.mockResolvedValueOnce(
+      reply({ content: "下次可以试 80kg" }),
+    );
+
+    const first = await runAssistantTurn(
+      "u1",
+      { mode: "auto", message: "下次卧推做多重" },
+      { providerGuard: guard(["allow"]) },
+    );
+
+    expect(first.response).toMatchObject({
+      faithfulness: { status: "verified", suggestedNumbers: ["80"] },
+    });
+
+    chatRepo.listMessagesForSession.mockResolvedValueOnce([
+      { role: "assistant", content: [], structured_output: first.response },
+    ]);
+    toolChat.runOpenAiCompatibleToolChat.mockResolvedValueOnce(
+      reply({ content: "你上次做到 80kg" }),
+    );
+
+    const second = await runAssistantTurn(
+      "u1",
+      {
+        mode: "auto",
+        message: "我上次做了多重",
+        session_id: "22222222-2222-4222-8222-222222222222",
+      },
+      { providerGuard: guard(["allow"]) },
+    );
+
+    expect(second.response).toMatchObject({
+      faithfulness: { status: "flagged", unverifiedClaims: ["80"] },
+    });
+  });
+
+  it("leaves room for reasoning before the answer", async () => {
+    toolChat.runOpenAiCompatibleToolChat.mockResolvedValueOnce(
+      reply({ content: "好" }),
+    );
+
+    await runAssistantTurn(
+      "u1",
+      { mode: "auto", message: "给我一套练胸方案" },
+      { providerGuard: guard(["allow"]) },
+    );
+
+    // 900 was used up by reasoning and left the reply empty.
+    expect(
+      toolChat.runOpenAiCompatibleToolChat.mock.calls[0]![0].maxTokens,
+    ).toBeGreaterThanOrEqual(3_000);
+  });
+
   it("sends earlier turns of the session as history", async () => {
     chatRepo.listMessagesForSession.mockResolvedValueOnce([
       {
@@ -360,7 +414,7 @@ describe("coach turn", () => {
       },
     ]);
     toolChat.runOpenAiCompatibleToolChat.mockResolvedValueOnce(
-      reply({ content: "照 82.5kg 的节奏，往 120kg 走" }),
+      reply({ content: "你最近做到 82.5kg，之前还推过 120kg" }),
     );
 
     const result = await runAssistantTurn(

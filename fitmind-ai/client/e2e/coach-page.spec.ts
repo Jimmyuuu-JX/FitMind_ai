@@ -118,7 +118,7 @@ test.describe("coach page before the first question", () => {
       page.getByText("练了 3 次，卧推又涨了 2.5 公斤。"),
     ).toHaveCount(0);
     await expect(page.getByText("想问什么都可以")).toBeVisible();
-    await expect(page.getByText("我会先看你的训练记录再回答")).toBeVisible();
+    await expect(page.getByText("训练、吃睡、随便聊都行")).toBeVisible();
     const suggestions = page
       .getByRole("group", { name: "建议问题" })
       .getByRole("button");

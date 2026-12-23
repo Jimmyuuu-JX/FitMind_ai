@@ -509,7 +509,7 @@ export function AssistantWorkspace(props: AssistantWorkspaceProps) {
                 想问什么都可以
               </strong>
               <span style={{ color: theme.colors.ink3, ...TYPE.body }}>
-                我会先看你的训练记录再回答
+                训练、吃睡、随便聊都行
               </span>
             </div>
           )}

@@ -54,6 +54,10 @@ describe("buildCoachAnswer", () => {
       "每次都是 4 组 5 次",
     ]);
     expect(answer.recommendation).toBe("下周小幅加重");
+    // The chat shows the reply as written, numbered lines included.
+    expect(answerToHistoryText(answer)).toBe(
+      "卧推这四周没有再涨\n- 最大重量停在 77.5kg\n2. 每次都是 4 组 5 次\n建议：下周小幅加重",
+    );
   });
 
   it("takes evidence and sources from tool results, not from the text", () => {
@@ -111,5 +115,13 @@ describe("answerToHistoryText", () => {
     const answer = buildCoachAnswer("结论\n- 依据\n建议：做法", []);
 
     expect(answerToHistoryText(answer)).toBe("结论\n- 依据\n建议：做法");
+    // Answers stored before the reply text was kept.
+    expect(answerToHistoryText({ ...answer, text: undefined })).toBe(
+      "结论\n- 依据\n建议：做法",
+    );
+    // Prose stays prose instead of turning into bullets.
+    expect(answerToHistoryText(buildCoachAnswer("第一段\n\n第二段", []))).toBe(
+      "第一段\n第二段",
+    );
   });
 });

@@ -7,7 +7,7 @@ import type { AssistantChatMessage } from "./assistant-types";
 /** The capsule under a finished answer (docs/UI_SPEC.md 4.6.2). */
 export interface EvidencePill {
   label: string;
-  tone: "success" | "warning";
+  tone: "success" | "warning" | "neutral";
   /** Whether tapping opens the evidence underneath. */
   isExpandable: boolean;
 }
@@ -28,8 +28,8 @@ export interface EvidenceWorkoutRow {
  * What the capsule says for an answer, or null when it shows none.
  *
  * @remarks
- * No capsule without a check result, and none on a medical-boundary answer,
- * which quotes no training data at all.
+ * No capsule without a check result, on a medical-boundary answer, or on an
+ * answer with nothing to check. Advice numbers are never called checked.
  *
  * @param message - A finished coach answer
  * @returns The capsule, or null
@@ -54,6 +54,23 @@ export function getEvidencePill(
     };
   }
 
+  const hasAdvice = faithfulness.suggestedNumbers.length > 0;
+
+  if (hasAdvice) {
+    const basis =
+      workoutCount > 0
+        ? `依据 ${workoutCount} 次训练 · `
+        : sourceCount > 0
+          ? `参考 ${sourceCount} 篇资料 · `
+          : "";
+
+    return {
+      isExpandable: basis !== "",
+      label: basis === "" ? "数字是教练的建议" : `${basis}含教练建议`,
+      tone: "neutral",
+    };
+  }
+
   if (workoutCount > 0) {
     return {
       isExpandable: true,
@@ -70,7 +87,9 @@ export function getEvidencePill(
     };
   }
 
-  return { isExpandable: false, label: "数字已核对", tone: "success" };
+  return faithfulness.checkedNumbers > 0
+    ? { isExpandable: false, label: "数字已核对", tone: "success" }
+    : null;
 }
 
 /**
@@ -92,6 +111,18 @@ export function getEvidenceWorkoutIds(message: AssistantChatMessage): string[] {
 export function formatUnverifiedClaimsLine(claims: string[]): string | null {
   return claims.length > 0
     ? `这几个数字没在你的记录里对上：${claims.join("、")}`
+    : null;
+}
+
+/**
+ * Line of opened evidence naming the numbers the coach suggested.
+ *
+ * @param numbers - Advice numbers, as written in the answer
+ * @returns The line, or null when the answer suggests none
+ */
+export function formatSuggestedNumbersLine(numbers: string[]): string | null {
+  return numbers.length > 0
+    ? `这些数字是教练的建议，不是你的记录：${[...new Set(numbers)].join("、")}`
     : null;
 }
 

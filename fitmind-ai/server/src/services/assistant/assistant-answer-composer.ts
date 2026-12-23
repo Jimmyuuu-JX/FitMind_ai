@@ -63,6 +63,8 @@ export interface AssistantAnswerSource {
 }
 
 export interface AssistantStructuredAnswer {
+  /** The coach's reply with its own line breaks and lists, when it wrote one. */
+  text?: string | undefined;
   summary: string;
   bullets: string[];
   conclusion: string;

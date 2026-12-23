@@ -1638,3 +1638,37 @@ Rejected:
   so it would accept numbers the model could only have made up.
 - Accepting every number in the history. A flagged number would become
   "checked" just by being repeated.
+
+---
+
+## [D64] The coach answers open questions and may suggest numbers
+
+- **Date**: 2026-12-23
+- **Status**: Accepted / implemented
+
+The coach refused anything outside training, would not name a protein amount or
+a next weight, forced every reply into conclusion, bullets and 建议, and
+sometimes returned nothing: reasoning tokens count against the output limit,
+and 900 ran out before the answer was written. Now:
+
+- The prompt answers training, food, supplements, sleep and small talk, and
+  looks up records only when the question is about the user's own training.
+  Pain, medication and hormones still go to a doctor; the medical gate still
+  runs before the model.
+- The output limit is 4000 tokens and a call may take 90 seconds.
+- `answer.text` keeps the reply as written, and the chat shows that.
+- The check (D21, D63) splits unmatched numbers by the nearest wording before
+  them in the sentence. Said about what the user lifted, a number is still
+  flagged. Said as advice or general knowledge, it goes to `suggestedNumbers`
+  and is labelled as the coach's advice. Advice does not carry over as checked,
+  so 「你上次做到 80 kg」 is flagged when 80 was only a suggestion.
+
+The split goes by wording, so a made-up record phrased without any record word
+is shown as advice. It is never shown as checked.
+
+Rejected:
+
+- Asking the model to tag its own advice numbers: a model that invents a
+  record would tag it just as easily.
+- Dropping the check for numbers: the user could no longer tell a record from
+  a suggestion.

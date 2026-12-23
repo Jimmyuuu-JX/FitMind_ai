@@ -201,6 +201,8 @@ export interface AssistantMessageFaithfulness {
   unverifiedClaimCount: number;
   /** The numbers the server could not match to the user's records. */
   unverifiedClaims: string[];
+  /** Numbers the coach gave as advice; they are not from the records. */
+  suggestedNumbers: string[];
 }
 
 /** Set only on answers the server stopped at the medical boundary. */
@@ -364,6 +366,7 @@ export interface AssistantStructuredOutput {
         status?: string | undefined;
         checkedNumbers?: number | undefined;
         unverifiedClaims?: string[] | undefined;
+        suggestedNumbers?: string[] | undefined;
       }
     | undefined;
   safety?: { boundary?: string | undefined } | undefined;

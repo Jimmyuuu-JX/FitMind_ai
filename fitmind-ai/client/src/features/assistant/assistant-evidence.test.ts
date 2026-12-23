@@ -4,6 +4,7 @@ import type { WorkoutDetailDto } from "../../../../shared/src/training";
 import {
   buildEvidenceSourceLine,
   buildEvidenceWorkoutRows,
+  formatSuggestedNumbersLine,
   formatUnverifiedClaimsLine,
   getEvidenceExerciseIds,
   getEvidencePill,
@@ -75,6 +76,7 @@ describe("getEvidencePill", () => {
             status: "verified",
             unverifiedClaimCount: 0,
             unverifiedClaims: [],
+            suggestedNumbers: [],
           },
         }),
       ),
@@ -87,10 +89,11 @@ describe("getEvidencePill", () => {
 
   it("falls back to knowledge sources, then to a plain label", () => {
     const verified = {
-      checkedNumbers: 0,
+      checkedNumbers: 1,
       status: "verified" as const,
       unverifiedClaimCount: 0,
       unverifiedClaims: [],
+      suggestedNumbers: [],
     };
     const source = {
       category: "c",
@@ -113,6 +116,51 @@ describe("getEvidencePill", () => {
     });
   });
 
+  it("says which part is advice, and never calls it checked", () => {
+    const advised = {
+      checkedNumbers: 2,
+      status: "verified" as const,
+      suggestedNumbers: ["80"],
+      unverifiedClaimCount: 0,
+      unverifiedClaims: [],
+    };
+
+    expect(
+      getEvidencePill(
+        answer({ evidence: evidence(["w1"]), faithfulness: advised }),
+      ),
+    ).toEqual({
+      isExpandable: true,
+      label: "依据 1 次训练 · 含教练建议",
+      tone: "neutral",
+    });
+    expect(getEvidencePill(answer({ faithfulness: advised }))).toEqual({
+      isExpandable: false,
+      label: "数字是教练的建议",
+      tone: "neutral",
+    });
+    expect(formatSuggestedNumbersLine(["80", "5", "80"])).toBe(
+      "这些数字是教练的建议，不是你的记录：80、5",
+    );
+    expect(formatSuggestedNumbersLine([])).toBeNull();
+  });
+
+  it("shows nothing when the answer holds no number and no evidence", () => {
+    expect(
+      getEvidencePill(
+        answer({
+          faithfulness: {
+            checkedNumbers: 0,
+            status: "verified",
+            suggestedNumbers: [],
+            unverifiedClaimCount: 0,
+            unverifiedClaims: [],
+          },
+        }),
+      ),
+    ).toBeNull();
+  });
+
   it("counts the unmatched numbers on a flagged answer", () => {
     expect(
       getEvidencePill(
@@ -123,6 +171,7 @@ describe("getEvidencePill", () => {
             status: "flagged",
             unverifiedClaimCount: 2,
             unverifiedClaims: ["92.5", "3"],
+            suggestedNumbers: [],
           },
         }),
       ),
@@ -143,6 +192,7 @@ describe("getEvidencePill", () => {
             status: "verified",
             unverifiedClaimCount: 0,
             unverifiedClaims: [],
+            suggestedNumbers: [],
           },
           safety: { boundary: "medical_boundary" },
         }),

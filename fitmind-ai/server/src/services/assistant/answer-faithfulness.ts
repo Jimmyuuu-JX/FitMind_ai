@@ -17,13 +17,23 @@ const RATIO_PERCENT_MULTIPLIER = 100;
  * 这些是结构性序号，不是绑定到工具数据的事实声明，校验它们会制造噪声。
  */
 const ORDINAL_STRIP_PATTERN = /第\s*\d+/gu;
+/** The "1." or "2、" opening a list line; "2.5 kg" is not one. */
+const LIST_MARKER_STRIP_PATTERN = /^\s*\d+(?:[、)]|\.(?!\d))/gmu;
+/** After the number, only wording that says it is the user's own counts. */
+const OWN_RECORD_PATTERN = /是你|你的|你做|你练/u;
+/** 「最近 30 天」 names the period looked at, not something in it. */
+const PERIOD_PATTERN =
+  /(?:最近|近|过去|前)(?:这|的)?\s*\d+\s*(?:天|周|个月|年)/gu;
+const SENTENCE_END_PATTERN = /[。；;！!？?]/u;
 /** "1RM" names a measure; its 1 is not a claim. */
 const UNIT_NAME_STRIP_PATTERN = /\b(?:e)?1\s*RM\b/giu;
 /** UUID 形态的引用 id（workout/set/source）。 */
 const UUID_PATTERN =
   /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/giu;
-/** 文案中的数字 token：支持千分位逗号、小数、尾随百分号。 */
-const NUMBER_TOKEN_PATTERN = /(\d[\d,]*(?:\.\d+)?)(%?)/gu;
+/** 文案中的数字 token：支持千分位逗号、小数、尾随百分号或「吨」。 */
+const NUMBER_TOKEN_PATTERN = /(\d[\d,]*(?:\.\d+)?)(%|\s*吨)?/gu;
+/** 工具里的训练量是 kg，文案可能写成「10.4 吨」。 */
+const KG_PER_TONNE = 1_000;
 /** 字符串值里内嵌的数字（如日期 "2026-06-01"、"102.5 kg"）。 */
 const EMBEDDED_NUMBER_PATTERN = /\d+(?:\.\d+)?/gu;
 
@@ -37,7 +47,21 @@ export interface AnswerFaithfulnessResult {
   status: "verified" | "flagged";
   checkedNumbers: number;
   unverifiedClaims: string[];
+  /**
+   * 教练建议或常识里的数字（下次的重量、蛋白质克数），不来自用户记录，也没有冒充
+   * 记录。只在 `allowAdvice` 时出现，不计入 `unverifiedClaims`。
+   */
+  suggestedNumbers?: string[] | undefined;
 }
+
+/**
+ * 说的是用户练过什么：其后的数字必须能在记录里找到。
+ */
+const RECORD_MARKER_PATTERN =
+  /记录|记下|练了|练过|做了|做过|做到|举起|推起|完成了|累计|共|总训练量|上次|上回|上周|上个月|昨天|前天|最近|近期|过去|之前|此前|目前|现在是|已经|一直|停在|涨到|涨了|从\s*\d|估算|最大重量|最高重量|最好成绩|最好(?=\s*\d)|你的[^，。；,;]{0,12}(?:是|有|为)/gu;
+/** 说的是接下来怎么做，或一般常识：其后的数字是建议，不是记录。 */
+const ADVICE_MARKER_PATTERN =
+  /建议|可以|不妨|试试|试着|尝试|下次|下回|下周|下一|接下来|以后|之后|目标|直接上|退回|加到|加重到|提到|降到|减到|改成|换成|安排|每公斤|每天|每日|每晚|一般|通常|大约需要|推荐|参考|左右就|如果|先做|再做|热身|休息/gu;
 
 /**
  * 确定性校验：结构化答案文本里出现的「数字与引用」是否都能在本轮工具输出里找到。
@@ -49,6 +73,9 @@ export interface AnswerFaithfulnessResult {
  * @param toolOutputs - 本轮实际执行过的工具结果对象集合（agent 路径为聚合后的结果集）
  * @param carriedNumbers - 模型在本轮上下文里看得到、此前已核对过的数字，
  *   见 {@link verifiedNumbersIn}；默认没有
+ * @param options - `allowAdvice`：教练可以给建议数字时开启。对不上的数字按它前面
+ *   最近的说法区分：说的是练过什么 → 仍算未验证；说的是建议或常识 → 记入
+ *   `suggestedNumbers`
  * @returns 校验结果：status + 已核对数字数量 + 未验证声明列表
  *
  * @remarks
@@ -62,6 +89,7 @@ export function verifyAnswerFaithfulness(
   answer: AssistantStructuredAnswer,
   toolOutputs: unknown[],
   carriedNumbers: readonly number[] = [],
+  options: { allowAdvice?: boolean | undefined } = {},
 ): AnswerFaithfulnessResult {
   const acceptableNumbers: number[] = [...carriedNumbers];
   for (const output of toolOutputs) {
@@ -92,18 +120,77 @@ export function verifyAnswerFaithfulness(
 
   // 2) 逐个核对数字 token。
   let checkedNumbers = 0;
-  for (const token of extractClaimNumbers(rawText)) {
-    checkedNumbers += 1;
-    if (!isNumberAcceptable(token.value, acceptableNumbers)) {
-      unverifiedClaims.push(token.raw);
+  const advised: { matched: boolean; token: NumberToken }[] = [];
+  const recordValues = new Set<number>();
+  for (const line of rawText.split("\n")) {
+    const claimText =
+      options.allowAdvice === true
+        ? claimTextOf(line).replace(PERIOD_PATTERN, "最近")
+        : claimTextOf(line);
+
+    for (const token of extractNumberTokens(claimText)) {
+      checkedNumbers += 1;
+      const matched = isNumberAcceptable(token.value, acceptableNumbers);
+      const context =
+        options.allowAdvice === true
+          ? numberContext(claimText, token.index)
+          : "record";
+
+      if (context === "advice" || (context === "unmarked" && !matched)) {
+        advised.push({ matched, token });
+      } else if (matched) {
+        recordValues.add(token.value);
+      } else {
+        unverifiedClaims.push(token.raw);
+      }
     }
   }
+
+  // 建议「试 80 kg」可能碰巧等于某个统计数；只有这条回答也把它当记录说过，才不算建议。
+  const suggestedNumbers = advised
+    .filter(({ matched, token }) => !matched || !recordValues.has(token.value))
+    .map(({ token }) => token.raw);
 
   return {
     status: unverifiedClaims.length === 0 ? "verified" : "flagged",
     checkedNumbers,
     unverifiedClaims,
+    ...(suggestedNumbers.length === 0 ? {} : { suggestedNumbers }),
   };
+}
+
+/**
+ * What the number at `index` is said about: the user's own training, or what
+ * to do next and general knowledge.
+ *
+ * The nearest marker before the number in the same sentence decides; without
+ * one, a record marker later in the same clause does (「82.5kg 是你的最大重量」).
+ */
+function numberContext(
+  line: string,
+  index: number,
+): "record" | "advice" | "unmarked" {
+  const before = line.slice(0, index).split(SENTENCE_END_PATTERN).at(-1) ?? "";
+  const record = lastMatchIndex(before, RECORD_MARKER_PATTERN);
+  const advice = lastMatchIndex(before, ADVICE_MARKER_PATTERN);
+
+  if (record !== -1 || advice !== -1) {
+    return record > advice ? "record" : "advice";
+  }
+
+  const clauseRest = line.slice(index).split(/[，。；,;！？!?]/u)[0] ?? "";
+
+  return OWN_RECORD_PATTERN.test(clauseRest) ? "record" : "unmarked";
+}
+
+function lastMatchIndex(text: string, pattern: RegExp): number {
+  let last = -1;
+
+  for (const match of text.matchAll(pattern)) {
+    last = match.index;
+  }
+
+  return last;
 }
 
 /**
@@ -133,12 +220,15 @@ export function verifiedNumbersIn(
 
 /** Number tokens of answer text, without ids, ordinals and the 1 of 1RM. */
 function extractClaimNumbers(text: string): NumberToken[] {
-  return extractNumberTokens(
-    text
-      .replace(UUID_PATTERN, " ")
-      .replace(ORDINAL_STRIP_PATTERN, " ")
-      .replace(UNIT_NAME_STRIP_PATTERN, " "),
-  );
+  return extractNumberTokens(claimTextOf(text));
+}
+
+function claimTextOf(text: string): string {
+  return text
+    .replace(LIST_MARKER_STRIP_PATTERN, " ")
+    .replace(UUID_PATTERN, " ")
+    .replace(ORDINAL_STRIP_PATTERN, " ")
+    .replace(UNIT_NAME_STRIP_PATTERN, " ");
 }
 
 /**
@@ -172,6 +262,8 @@ export function enforceFaithfulnessInDev(
 }
 
 interface NumberToken {
+  /** Offset in the scanned text. */
+  index: number;
   raw: string;
   value: number;
 }
@@ -180,14 +272,18 @@ function extractNumberTokens(text: string): NumberToken[] {
   const tokens: NumberToken[] = [];
 
   for (const match of text.matchAll(NUMBER_TOKEN_PATTERN)) {
-    const [raw, digits] = match;
+    const [, digits, unit] = match;
     if (digits === undefined) {
       continue;
     }
 
     const value = Number(digits.replace(/,/gu, ""));
     if (Number.isFinite(value)) {
-      tokens.push({ raw, value });
+      tokens.push({
+        index: match.index,
+        raw: unit === "%" ? `${digits}%` : digits,
+        value: unit?.endsWith("吨") === true ? value * KG_PER_TONNE : value,
+      });
     }
   }
 

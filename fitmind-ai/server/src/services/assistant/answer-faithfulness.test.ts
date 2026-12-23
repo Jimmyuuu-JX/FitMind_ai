@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { AssistantStructuredAnswer } from "./assistant-answer-composer.js";
 import {
   enforceFaithfulnessInDev,
+  verifiedNumbersIn,
   verifyAnswerFaithfulness,
 } from "./answer-faithfulness.js";
 
@@ -185,5 +186,94 @@ describe("enforceFaithfulnessInDev", () => {
     if (previous !== undefined) {
       process.env.FAITHFULNESS_STRICT = previous;
     }
+  });
+});
+
+describe("advice numbers", () => {
+  const bench = { best_weight_kg: 77.5, sets: 4, reps: 5 };
+  const check = (summary: string, allowAdvice = true) =>
+    verifyAnswerFaithfulness(
+      buildAnswer({ summary, conclusion: "", recommendation: "" }),
+      [bench],
+      [],
+      { allowAdvice },
+    );
+
+  it.each([
+    ["下次可以试 80 kg，做 3 组", ["80", "3"]],
+    ["每天每公斤体重 1.6–2.2 克蛋白质", ["1.6", "2.2"]],
+    ["你一直停在 77.5 kg；直接上 80 kg 容易掉次数", ["80"]],
+    ["有氧 30 分钟就够", ["30"]],
+    ["1.6–2.0 克就已经够用", ["1.6", "2.0"]],
+  ])("keeps advice apart from the records: %s", (text, suggested) => {
+    expect(check(text)).toMatchObject({
+      status: "verified",
+      suggestedNumbers: suggested,
+      unverifiedClaims: [],
+    });
+  });
+
+  it.each([
+    ["你的卧推已经 82.5kg", ["82.5"]],
+    ["最近 30 天练了 12 次，最大重量 90 kg", ["12", "90"]],
+    ["82.5kg 是你的最大重量", ["82.5"]],
+    ["建议下次加一点，你上次做到 85 kg", ["85"]],
+    ["下次试 80 kg。你的记录里最高是 85 kg", ["85"]],
+  ])("still flags a made-up record: %s", (text, unverified) => {
+    expect(check(text)).toMatchObject({
+      status: "flagged",
+      unverifiedClaims: unverified,
+    });
+  });
+
+  it("flags every unmatched number unless advice is allowed", () => {
+    expect(check("下次可以试 80 kg", false)).toEqual({
+      status: "flagged",
+      checkedNumbers: 1,
+      unverifiedClaims: ["80"],
+    });
+  });
+
+  it("calls advice advice even when it happens to equal some statistic", () => {
+    const run = (summary: string) =>
+      verifyAnswerFaithfulness(
+        buildAnswer({ summary, conclusion: "", recommendation: "" }),
+        [bench, { total_reps: 80 }],
+        [],
+        { allowAdvice: true },
+      );
+
+    expect(run("建议下次试 80 kg")).toMatchObject({
+      status: "verified",
+      suggestedNumbers: ["80"],
+    });
+    // Falling back to a weight the answer quoted from the records is no news.
+    expect(
+      run("你最近都是 77.5 kg。建议吃力就退回 77.5 kg").suggestedNumbers,
+    ).toBeUndefined();
+  });
+
+  it("does not count the period looked at as a claim", () => {
+    expect(check("你说个名字，我去看最近这 30 天的变化")).toEqual({
+      status: "verified",
+      checkedNumbers: 0,
+      unverifiedClaims: [],
+    });
+  });
+
+  it("reads tonnes against the kilograms in the records", () => {
+    const volume = (text: string) =>
+      verifyAnswerFaithfulness(buildAnswer({ summary: text }), [
+        { total_volume: 10390 },
+      ]).status;
+
+    expect(volume("最近 总训练量约 10.4 吨")).toBe("verified");
+    expect(volume("最近 总训练量约 12 吨")).toBe("flagged");
+  });
+
+  it("does not read a list number as a claim", () => {
+    expect(verifiedNumbersIn("1. 卧推 80 kg\n2. 划船 2.5 kg", [])).toEqual([
+      80, 2.5,
+    ]);
   });
 });

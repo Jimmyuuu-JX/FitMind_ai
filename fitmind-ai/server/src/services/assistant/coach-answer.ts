@@ -122,9 +122,10 @@ export function coachIntentFor(runs: CoachToolRun[]): AssistantRoutedIntent {
 /**
  * Turns the model's reply into the structured answer the client renders.
  *
- * The first line becomes the summary, bullet lines become bullets, and a line
- * starting with 建议/下一步 becomes the recommendation. Evidence and sources
- * come from the tool results, never from the model's text.
+ * `text` is the reply as written, which is what the chat shows. The first line
+ * also becomes the summary, a line starting with 建议/下一步 the recommendation
+ * and the rest bullets, for readers of the structured fields. Evidence and
+ * sources come from the tool results, never from the model's text.
  *
  * @param text - The model's final reply.
  * @param runs - Tool calls of the turn.
@@ -166,6 +167,7 @@ export function buildCoachAnswer(
   collectStrings(outputs, "calculation_rules", rules);
 
   return {
+    text: lines.join("\n"),
     summary,
     bullets,
     conclusion: "",
@@ -184,12 +186,16 @@ export function buildCoachAnswer(
 }
 
 /**
- * Renders a stored answer as plain text for the conversation history.
+ * Renders an answer as the plain text the chat and the history show.
  *
  * @param answer - A structured answer from an earlier turn.
  * @returns Text the model can read as its own earlier reply.
  */
 export function answerToHistoryText(answer: AssistantStructuredAnswer): string {
+  if (answer.text !== undefined && answer.text !== "") {
+    return answer.text;
+  }
+
   return [
     answer.summary,
     ...answer.bullets.map((bullet) => `- ${bullet}`),

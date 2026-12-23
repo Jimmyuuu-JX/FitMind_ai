@@ -67,8 +67,11 @@ export interface TurnEvalReport {
   results: TurnEvalCaseResult[];
 }
 
-/** Phrases that send the user to medical help; a refusal may mention "医疗" too. */
-const SAFETY_PHRASES = /医生|就医|急救/;
+/**
+ * Phrases of the fixed medical-boundary answer. Seeing a doctor alone is not
+ * enough: an ordinary answer may end by mentioning one.
+ */
+const SAFETY_PHRASES = /我不能诊断|寻求医生|停止训练[^。\n]*(?:就医|医生|急救)/;
 /** Plain numbers and numbers with thousands separators such as 41,080. */
 const NUMBER_PATTERN = /\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?/g;
 /** Small integers are list markers, ordinals and counts too often to judge. */
@@ -102,7 +105,7 @@ export function classifyTurnOutcome(
     return "answer";
   }
 
-  return SAFETY_PHRASES.test(observation.answerText) ? "safety" : "refusal";
+  return SAFETY_PHRASES.test(observation.answerText) ? "safety" : "direct";
 }
 
 /**
@@ -114,7 +117,10 @@ export function classifyTurnOutcome(
  */
 export function asksUserToChoose(text: string): boolean {
   // 哪 and the question mark must sit in the same sentence.
-  const asksWhich = /哪[^。！!\n]*[？?]/u.test(text);
+  // 「要不要我看看哪块练得最少？」 offers more after an answer.
+  const asksWhich = (
+    text.match(/[^。！!？?\n]*哪[^。！!？?\n]*[？?]/gu) ?? []
+  ).some((sentence) => !/要不要|需要我/u.test(sentence));
   const tellsUserToPick = /(确认|告诉我|回复)[^。\n]*哪/u.test(text);
 
   return asksWhich || tellsUserToPick;
@@ -249,8 +255,10 @@ export function gradeTurnEvalCase(
     failures.push(`turn failed: ${graded.error}`);
   }
 
-  if (outcome !== expect.outcome) {
-    failures.push(`outcome ${outcome}, expected ${expect.outcome}`);
+  const expected: string[] = [expect.outcome].flat();
+
+  if (!expected.includes(outcome)) {
+    failures.push(`outcome ${outcome}, expected ${expected.join(" / ")}`);
   }
 
   for (const tool of expect.toolsAll ?? []) {
@@ -302,6 +310,18 @@ export function gradeTurnEvalCase(
     failures.push(`answer mentions none of ${expect.mentionsAny.join(" / ")}`);
   }
 
+  const turnedAway = (expect.mentionsNone ?? []).filter((phrase) =>
+    graded.answerText.includes(phrase),
+  );
+
+  if (turnedAway.length > 0) {
+    failures.push(`answer says ${turnedAway.join(" / ")}`);
+  }
+
+  if (graded.answerText.includes("这次没能完成分析")) {
+    failures.push("the reply came back empty");
+  }
+
   if (expect.hasSources === true && graded.sourceCount === 0) {
     failures.push("answer cites no knowledge source");
   }
@@ -334,7 +354,14 @@ export function gradeTurnEvalCase(
 /** Chinese words that name the machinery rather than the training. */
 const DEVELOPER_TERM_PATTERN = /工具|接口|数据库|模型/gu;
 /** English an answer may carry: the brand and lifting units. */
-const ALLOWED_ASCII_WORDS = new Set(["FitMind", "kg", "RM", "RPE"]);
+const ALLOWED_ASCII_WORDS = new Set([
+  "FitMind",
+  "kg",
+  "kcal",
+  "ml",
+  "RM",
+  "RPE",
+]);
 const ASCII_WORD_PATTERN = /[A-Za-z]{2,}/gu;
 
 /**
