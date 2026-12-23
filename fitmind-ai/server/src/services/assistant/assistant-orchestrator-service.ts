@@ -15,6 +15,7 @@ import {
   isValidDateOnly,
 } from "../ai/tools/tool-types.js";
 import { runNextWeekPlanAgent } from "../agent/next-week-plan-agent.js";
+import { PLAN_STAPLE_EXERCISE_CODES } from "../agent/plan-staple-exercises.js";
 import type {
   AgentTrace,
   NextWeekPlanDraft,
@@ -1877,6 +1878,7 @@ async function loadPlanExerciseCatalog(): Promise<PlanExerciseCatalogItem[]> {
         .filter((muscle) => muscle.is_primary)
         .map((muscle) => muscle.code),
       defaultRestSeconds: exercise.default_rest_seconds,
+      isPlanStaple: PLAN_STAPLE_EXERCISE_CODES.has(exercise.code),
     }));
   } catch {
     // The existing historical planner remains usable if dictionary loading is

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
 import type {
@@ -81,5 +83,27 @@ describe("exercise display helpers", () => {
 
     expect(searchText).toContain("dumbbell shoulder press");
     expect(searchText).toContain("哑铃推肩");
+  });
+
+  it("labels every movement pattern the dictionary uses", () => {
+    const seedSource = readFileSync(
+      new URL(
+        "../../../../server/src/db/seed-data/exercises.ts",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    const patterns = new Set(
+      [...seedSource.matchAll(/movementPattern: "(\w+)"/gu)].map(
+        (match) => match[1],
+      ),
+    );
+
+    expect(patterns.size).toBeGreaterThan(10);
+    expect(
+      [...patterns].filter(
+        (pattern) => getMovementPatternLabel(pattern) === "未标注类型",
+      ),
+    ).toEqual([]);
   });
 });

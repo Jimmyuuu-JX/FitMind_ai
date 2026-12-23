@@ -2,6 +2,19 @@ import { describe, expect, it } from "vitest";
 
 import { exerciseMuscleSeeds } from "./exercise-muscles.js";
 import { exerciseSeeds } from "./exercises.js";
+import { muscleGroupSeeds } from "./muscle-groups.js";
+import {
+  BROAD_EXERCISE_ALIASES,
+  SYSTEM_EXERCISE_ALIASES,
+} from "../../services/training/exercise-aliases.js";
+import { matchExercise } from "../../services/training/exercise-matching-service.js";
+
+const dictionary = exerciseSeeds.map((exercise) => ({
+  id: exercise.code,
+  code: exercise.code,
+  name_en: exercise.nameEn,
+  name_zh: exercise.nameZh,
+}));
 
 describe("exercise dictionary expansion seeds", () => {
   it("includes common intake exercises requested by Chinese workout logging", () => {
@@ -71,6 +84,69 @@ describe("exercise dictionary expansion seeds", () => {
         exercise.equipmentNotesZh.trim().length,
         `${exercise.code} should include equipment notes`,
       ).toBeGreaterThan(0);
+    }
+  });
+
+  it("gives every exercise one primary muscle that exists", () => {
+    const muscleCodes = new Set<string>(
+      muscleGroupSeeds.map((muscle) => muscle.code),
+    );
+
+    for (const exercise of exerciseSeeds) {
+      const mappings = exerciseMuscleSeeds.filter(
+        (mapping) => mapping.exerciseCode === exercise.code,
+      );
+
+      expect(
+        new Set(
+          mappings
+            .filter((mapping) => mapping.isPrimary)
+            .map((mapping) => mapping.muscleCode),
+        ).size,
+        `${exercise.code} should have one primary muscle`,
+      ).toBe(1);
+      expect(
+        mappings.every((mapping) => muscleCodes.has(mapping.muscleCode)),
+        `${exercise.code} should only map to known muscles`,
+      ).toBe(true);
+    }
+  });
+
+  it("keeps codes and names unique", () => {
+    for (const key of ["code", "nameEn", "nameZh"] as const) {
+      const values = exerciseSeeds.map((exercise) => exercise[key]);
+
+      expect(new Set(values).size, key).toBe(values.length);
+    }
+  });
+
+  it("resolves every name and alias to exactly its own exercise", () => {
+    const phrases: Array<readonly [string, string]> = [
+      ...exerciseSeeds.flatMap((exercise) => [
+        [exercise.nameZh, exercise.code] as const,
+        [exercise.nameEn, exercise.code] as const,
+      ]),
+      ...Object.entries(SYSTEM_EXERCISE_ALIASES).flatMap(([code, aliases]) =>
+        aliases.map((alias) => [alias, code] as const),
+      ),
+    ];
+
+    for (const [phrase, code] of phrases) {
+      expect(
+        matchExercise(phrase, dictionary).matched_exercise_id,
+        `${phrase} should resolve to ${code}`,
+      ).toBe(code);
+    }
+  });
+
+  it("offers only existing exercises for broad names", () => {
+    const codes = new Set<string>(
+      exerciseSeeds.map((exercise) => exercise.code),
+    );
+
+    for (const [phrase, candidates] of Object.entries(BROAD_EXERCISE_ALIASES)) {
+      expect(candidates.filter((code) => !codes.has(code))).toEqual([]);
+      expect(matchExercise(phrase, dictionary).match_status).toBe("ambiguous");
     }
   });
 });

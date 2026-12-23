@@ -122,6 +122,9 @@ export function generateNextWeekPlan(
   const allowedCatalog = rawCatalog.filter((exercise) =>
     isExerciseAllowed(exercise, settings.availableEquipment, settings.injuries),
   );
+  const introducibleCatalog = allowedCatalog.filter(
+    (exercise) => exercise.isPlanStaple !== false,
+  );
   const catalogIsAuthoritative = rawCatalog.length > 0;
   const catalogById = new Map(
     rawCatalog.map((exercise) => [exercise.exerciseId, exercise]),
@@ -205,7 +208,7 @@ export function generateNextWeekPlan(
   }
 
   const starterExercises = rankStarterExercises(
-    allowedCatalog,
+    introducibleCatalog,
     settings.focusAreas,
     input.weakArea,
     candidates.flatMap((candidate) => (candidate.meta ? [candidate.meta] : [])),
@@ -239,7 +242,11 @@ export function generateNextWeekPlan(
   );
   exercises = exercises.map((exercise) => ({
     ...exercise,
-    alternatives: buildAlternatives(exercise, allowedCatalog, selectedNames),
+    alternatives: buildAlternatives(
+      exercise,
+      introducibleCatalog,
+      selectedNames,
+    ),
   }));
 
   return {

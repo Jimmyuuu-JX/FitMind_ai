@@ -75,6 +75,8 @@ export interface PlanExerciseCatalogItem {
   movementPattern: string | null;
   primaryMuscles: string[];
   defaultRestSeconds: number;
+  /** False keeps the planner from introducing it; own history still can. */
+  isPlanStaple?: boolean | undefined;
 }
 
 export type PlanAdherenceExerciseStatus = "done" | "partial" | "missed";
