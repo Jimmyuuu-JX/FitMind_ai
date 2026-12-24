@@ -30,6 +30,7 @@ The application workspace lives in [`fitmind-ai/`](fitmind-ai/). Its [full READM
 FitMind/
 └── fitmind-ai/
     ├── client/   # React + Vite frontend
+    ├── ios/      # Native iPhone app (SwiftUI)
     ├── server/   # Express API and application services
     ├── shared/   # Shared DTOs and schemas
     ├── deploy/   # Tencent Cloud Docker/Nginx release assets

@@ -1,0 +1,92 @@
+# 工程文件由 XcodeGen 生成：改这里，然后在本目录运行 `xcodegen`。
+name: FitMind
+options:
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+configs:
+  Debug: debug
+  Release: release
+configFiles:
+  Debug: Config/Base.xcconfig
+  Release: Config/Base.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Automatic
+    TARGETED_DEVICE_FAMILY: "1"
+    DEVELOPMENT_LANGUAGE: zh-Hans
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+  configs:
+    Debug:
+      FM_API_BASE_URL: http://localhost:3000
+    Release:
+      FM_API_BASE_URL: https://fitmind.jimmyuuu.com
+targets:
+  FitMind:
+    type: application
+    platform: iOS
+    sources: [FitMind, Shared]
+    dependencies:
+      - target: FitMindWidgets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(FM_BUNDLE_ID)
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: FitMind/Info.plist
+      properties:
+        CFBundleDisplayName: FitMind
+        CFBundleDevelopmentRegion: zh-Hans
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        FMAPIBaseURL: $(FM_API_BASE_URL)
+        NSSupportsLiveActivities: true
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        ITSAppUsesNonExemptEncryption: false
+  FitMindWidgets:
+    type: app-extension
+    platform: iOS
+    sources: [FitMindWidgets, Shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(FM_BUNDLE_ID).widgets
+    info:
+      path: FitMindWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: FitMind
+        CFBundleDevelopmentRegion: zh-Hans
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+  FitMindTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [FitMindTests]
+    dependencies:
+      - target: FitMind
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(FM_BUNDLE_ID).tests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  # 装到手机上用：连线上服务。
+  FitMind:
+    build:
+      targets: { FitMind: all }
+    run: { config: Release }
+  # 开发和测试用：连本机服务。
+  FitMind Local:
+    build:
+      targets: { FitMind: all, FitMindTests: [test] }
+    run: { config: Debug }
+    test:
+      config: Debug
+      targets: [FitMindTests]

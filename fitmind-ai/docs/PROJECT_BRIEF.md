@@ -159,7 +159,8 @@ RM 计算器、训练备忘录、周报摘要、收藏洞察、产品反馈、�
 
 | 部分     | 形态                                                                 | 具体值去哪读                               |
 | -------- | -------------------------------------------------------------------- | ------------------------------------------ |
-| 客户端   | React + TypeScript + Vite 的移动优先 PWA；状态切换导航，主题 token 内联样式 | `client/package.json`、[`UI_SPEC.md`](./UI_SPEC.md) |
+| 网页端   | React + TypeScript + Vite 的移动优先 PWA；状态切换导航，主题 token 内联样式 | `client/package.json`、[`UI_SPEC.md`](./UI_SPEC.md) |
+| iPhone app | SwiftUI 原生 app，与网页端共用服务端和账号；分工见 [`ai-decisions.md`](./ai-decisions.md) D65 | `ios/project.yml`、[`ios/README.md`](../ios/README.md) |
 | 服务端   | Node.js + Express + TypeScript；边界用 Zod 校验                      | `server/package.json`、[`api-contract.md`](./api-contract.md) |
 | 数据库   | PostgreSQL + pgvector，顺序迁移                                      | [`db-schema.md`](./db-schema.md)、`server/migrations/` |
 | 计算层   | 服务端确定性训练计算                                                 | [`calculation-layer.md`](./calculation-layer.md) |

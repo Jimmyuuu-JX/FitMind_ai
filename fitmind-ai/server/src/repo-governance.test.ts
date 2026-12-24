@@ -14,7 +14,7 @@ const smokeChecklistPath = resolve(
 const architectureManifestPattern =
   /<!-- architecture-manifest:start -->([\s\S]*?)<!-- architecture-manifest:end -->/u;
 const documentedDirectoryPattern = /`([^`]+\/)`/gu;
-const productionSourcePattern = /\.(?:js|ts|tsx)$/u;
+const productionSourcePattern = /\.(?:js|swift|ts|tsx)$/u;
 const nonProductionSourcePattern = /(?:\.d|\.test)\.tsx?$/u;
 
 interface ResolvedArea {

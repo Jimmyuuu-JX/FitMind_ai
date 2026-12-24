@@ -1672,3 +1672,34 @@ Rejected:
   record would tag it just as easily.
 - Dropping the check for numbers: the user could no longer tell a record from
   a suggestion.
+
+## [D65] Build the iPhone client natively, in this repository
+
+- **Date**: 2026-12-24
+- **Status**: Accepted / session screen implemented as a prototype
+
+Logging happens one-handed, between sets, with the phone locking and other apps
+opening in between. The web client cannot give haptics on iPhone, a reliable
+alert when a rest ends, or a countdown on the lock screen, and drag-to-dismiss
+and back swipes would have to be imitated. So:
+
+- The iPhone app is SwiftUI, in `ios/`, next to the server whose contract it
+  uses. It has no dependencies.
+- The server did not change. The app uses the same HttpOnly cookie session,
+  kept by the system's cookie storage.
+- An unfinished workout is written to disk as it changes and reopens after the
+  app is killed.
+- A save whose reply is lost must not create a second workout. The API has no
+  idempotency key, so before retrying the app looks up the workout by its start
+  time: same sets means it was saved; different sets means the user changed
+  something since, and the earlier copy is deleted and saved again.
+- The web client stays as it is, fixes only, until the app covers daily
+  training. It then becomes the large-screen version in place.
+
+Rejected:
+
+- Wrapping the web client (Capacitor): it adds distribution work and keeps the
+  web feel that prompted the change.
+- A second web project now: three interfaces to maintain.
+- An idempotency column on workouts: a schema and API change for one client;
+  worth revisiting if another client needs it.

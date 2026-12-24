@@ -1,0 +1,5 @@
+// 本机的签名团队和包名写在 Local.xcconfig（不提交），例如：
+//   DEVELOPMENT_TEAM = ABCDE12345
+//   FM_BUNDLE_ID = com.yourname.fitmind
+FM_BUNDLE_ID = com.jimmyuuu.fitmind
+#include? "Local.xcconfig"

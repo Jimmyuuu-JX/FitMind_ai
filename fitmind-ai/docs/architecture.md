@@ -41,6 +41,8 @@ shared/  客户端与服务端共用的跨边界类型
 - **样式。** 主题 token 定义在 `theme/`，组件用内联样式引用 token；深浅色默认跟随系统、可在「我的」→「外观」固定，组件里的十六进制色值由 ESLint 拦截。界面规范以 [`UI_SPEC.md`](./UI_SPEC.md) 为准。
 - **PWA。** 生产构建注册 service worker，缓存应用外壳和静态资源，离线时显示兜底页。
 
+iPhone app 在 `ios/`，用同一套 HTTP 接口和 cookie 会话，结构见 [`ios/README.md`](../ios/README.md)。
+
 ---
 
 ## 3. 服务端

@@ -1,0 +1,7 @@
+*.xcodeproj
+Config/Local.xcconfig
+FitMind/Info.plist
+FitMindWidgets/Info.plist
+build/
+xcuserdata/
+.DS_Store

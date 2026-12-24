@@ -17,3 +17,4 @@ blob-report
 .playwright
 client/debug.log
 docs
+ios

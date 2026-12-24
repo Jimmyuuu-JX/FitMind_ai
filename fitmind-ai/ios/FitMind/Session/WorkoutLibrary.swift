@@ -1,0 +1,87 @@
+import Foundation
+import Observation
+
+/// 动作库和最近的训练：首页、选动作和「上次」都从这里读。
+@MainActor @Observable
+final class WorkoutLibrary {
+    enum LoadState: Equatable { case loading, loaded, failed }
+
+    private(set) var state: LoadState = .loading
+    private(set) var exercises: [String: Exercise] = [:]
+    private(set) var recent: [WorkoutSummary] = []
+    private var hasOlder = false
+    private var details: [String: WorkoutDetail] = [:]
+    private let api: APIClient
+    private let onUnauthorized: () -> Void
+
+    init(api: APIClient, onUnauthorized: @escaping () -> Void) {
+        self.api = api
+        self.onUnauthorized = onUnauthorized
+    }
+
+    func load() async {
+        if state == .failed { state = .loading }
+        do {
+            async let dictionary: Items<Exercise> = api.get("/api/exercises", cached: true)
+            async let workouts: Items<WorkoutSummary> = api.get("/api/workouts", query: ["limit": "100"], cached: true)
+            let (exerciseItems, workoutItems) = try await (dictionary, workouts)
+            exercises = Dictionary(exerciseItems.items.map { ($0.id, $0) }) { first, _ in first }
+            recent = workoutItems.items
+            hasOlder = workoutItems.nextCursor != nil
+            state = .loaded
+            // 提前取最近几次的明细，点开就有数字。
+            for workout in recent.prefix(5) where details[workout.id] == nil {
+                _ = try? await detail(workout.id)
+            }
+        } catch is CancellationError {
+        } catch APIError.unauthorized {
+            onUnauthorized()
+        } catch {
+            if state != .loaded { state = .failed }
+        }
+    }
+
+    func detail(_ workoutID: String) async throws -> WorkoutDetail {
+        struct Body: Decodable, Sendable { var workout: WorkoutDetail }
+        if let known = details[workoutID] { return known }
+        let body: Body = try await api.get("/api/workouts/\(workoutID)", cached: true)
+        details[workoutID] = body.workout
+        return body.workout
+    }
+
+    /// 上一次练某个动作的各组；没练过返回空。
+    func previousSets(of exerciseID: String) async throws -> [PreviousSet] {
+        guard let workoutID = try await latestWorkout(with: exerciseID) else { return [] }
+        return try await detail(workoutID).previousSets(of: exerciseID)
+    }
+
+    /// 最近练过的动作，新的在前。
+    var recentExerciseIDs: [String] {
+        var seen = Set<String>()
+        return recent.flatMap { $0.exerciseIds ?? [] }.filter { exercises[$0] != nil && seen.insert($0).inserted }
+    }
+
+    private func latestWorkout(with exerciseID: String) async throws -> String? {
+        if let workout = recent.first(where: { $0.exerciseIds?.contains(exerciseID) == true }) { return workout.id }
+        guard hasOlder else { return nil }
+
+        struct Progress: Decodable, Sendable {
+            struct Session: Decodable, Sendable { var workoutId: String; var performedAt: Date }
+            var sessions: [Session]
+        }
+        let progress: Progress = try await api.get("/api/training/exercise-progress", query: [
+            "exercise_id": exerciseID,
+            "start_date": "2000-01-01",
+            "end_date": Date.now.addingTimeInterval(86400).formatted(.iso8601.year().month().day()),
+        ], cached: true)
+        return progress.sessions.max { $0.performedAt < $1.performedAt }?.workoutId
+    }
+}
+
+extension WorkoutDetail {
+    func previousSets(of exerciseID: String) -> [PreviousSet] {
+        sets.filter { $0.exerciseId == exerciseID }
+            .sorted { $0.setIndex < $1.setIndex }
+            .map { PreviousSet(weightKg: $0.weightKg, reps: $0.reps, isWarmup: $0.isWarmup) }
+    }
+}

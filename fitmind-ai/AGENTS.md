@@ -10,7 +10,7 @@
 - API / HTTP 行为：`docs/api-contract.md`
 - 数据库与迁移：`docs/db-schema.md`
 - 助手、Tool Calling、RAG、模型成本：`docs/architecture.md`、`docs/ai-decisions.md`
-- 前端交互与合规文案：`docs/UI_SPEC.md`
+- 前端交互与合规文案：`docs/UI_SPEC.md`；iPhone app 的运行与目录：`ios/README.md`
 - 结构总览：`docs/architecture.md`
 - 部署与线上验证：`docs/production-smoke-checklist.md`、`deploy/README.md`
 - 历史与当前进度：`docs/INDEX.md`、`docs/progress.md`
@@ -29,7 +29,7 @@
 
 ## 3. 真实仓库地图
 
-workspace 包为 `client`、`server`、`shared`。以下 manifest 由测试解析；新增、移动或删除架构目录时，源码与本节必须在同一批更新。
+workspace 包为 `client`、`server`、`shared`；`ios` 是 Xcode 工程，不属于 pnpm workspace。以下 manifest 由测试解析；新增、移动或删除架构目录时，源码与本节必须在同一批更新。
 
 <!-- architecture-manifest:start -->
 
@@ -49,6 +49,9 @@ workspace 包为 `client`、`server`、`shared`。以下 manifest 由测试解�
 - `server/src/db/` — repository、连接池与数据库边界
 - `server/src/utils/` — 通用服务端工具
 - `shared/src/` — client/server 共同消费的跨边界契约
+- `ios/FitMind/` — iPhone 原生 app
+- `ios/FitMindWidgets/` — 锁屏与灵动岛的训练卡片
+- `ios/Shared/` — app 与训练卡片共用的颜色和数据
 
 <!-- architecture-manifest:end -->
 
@@ -101,7 +104,7 @@ workspace 包为 `client`、`server`、`shared`。以下 manifest 由测试解�
 
 ## 8. 安全与合规
 
-- 认证使用 HttpOnly cookie，Bearer 只为受控脚本兼容；客户端不持久化 token。
+- 认证使用 HttpOnly cookie，Bearer 只为受控脚本兼容；客户端不持久化 token。iPhone app 同样走 cookie，由系统的 cookie 存储保管。
 - 用户输入、provider 输出、路径参数和游标均在边界校验；错误响应不泄露其他用户资源存在性。
 - 健康数据写入受当前版本同意约束；分类删除和撤回路径不能被 pending-consent gate 阻断。
 - 改隐私文案、同意版本、数据驻留或跨境行为时，同步 API/UI/政策契约和合规 E2E。
@@ -121,6 +124,7 @@ pnpm eval
 - 目标单测：`pnpm test:unit -- <files>`
 - 合规浏览器门禁：`pnpm test:e2e:release`
 - 构建：`pnpm --filter @fitmind/server build`、`pnpm --filter @fitmind/client build`
+- 改动 `ios/`：在装有 Xcode 的 Mac 上跑 `ios/README.md` 里的测试命令；GitHub Actions 不构建 app。
 - 改动教练行为（路由、工具、提供方、提示词、答案组织）：在本地评测库跑 `pnpm --filter @fitmind/server eval:turns`，与上一次的分数对照；做法见 `docs/local-run-guide.md` 8.6 节
 - 迁移/SQL/部署 smoke：仅在所需数据库、容器、密钥和授权真实存在时运行；未运行就明确写“未验证”。
 
