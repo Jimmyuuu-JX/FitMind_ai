@@ -6,6 +6,8 @@ struct SessionDraft: Codable, Equatable, Sendable {
     var exercises: [DraftExercise] = []
     var note = ""
     var rest: RestState?
+    /// 正在练的动作；空就从头找第一组没做的。
+    var focusID: String?
     /// 用户动过任何东西；没动过的训练可以直接关掉，不用确认。
     var isTouched = false
     /// 发出过保存请求但没收到结果。服务端可能已经存下，再存之前要先查。
@@ -25,6 +27,19 @@ struct DraftExercise: Codable, Equatable, Identifiable, Sendable {
     var sets: [DraftSet]
     /// 上一次练这个动作的各组。
     var previous: [PreviousSet] = []
+    /// 加减一次多少公斤。
+    var step: Double?
+    var restSeconds: TimeInterval?
+    /// 这次的数字为什么和上次不一样。
+    var note: String?
+    var adjustment: Adjustment?
+
+    /// 按「刚才那组怎么样」调过后面的组。留着调之前的数字，改口时能从头算。
+    struct Adjustment: Codable, Equatable, Sendable {
+        var setID: UUID
+        var before: [UUID: PreviousSet]
+        var note: String?
+    }
 }
 
 struct DraftSet: Codable, Equatable, Identifiable, Sendable {
@@ -34,12 +49,17 @@ struct DraftSet: Codable, Equatable, Identifiable, Sendable {
     var isWarmup = false
     var effort = Effort.normal
     var isCompleted = false
+    /// 原定做几次；做少了才知道没做满。
+    var goalReps: Int?
+    /// 用户答过「刚才那组怎么样」。
+    var isRated: Bool?
 }
 
 struct PreviousSet: Codable, Equatable, Sendable {
     var weightKg: Double
     var reps: Int
     var isWarmup: Bool
+    var rpe: Double?
 }
 
 enum Effort: String, Codable, CaseIterable, Sendable {
@@ -47,9 +67,9 @@ enum Effort: String, Codable, CaseIterable, Sendable {
 
     var label: String {
         switch self {
-        case .easy: "简单"
-        case .normal: "正常"
-        case .hard: "困难"
+        case .easy: "轻松"
+        case .normal: "正好"
+        case .hard: "吃力"
         }
     }
 
@@ -83,32 +103,61 @@ struct RestState: Codable, Equatable, Sendable {
 enum SetField: String, Sendable { case weight, reps }
 
 struct NextSet: Equatable {
+    var setID: UUID
     var exerciseID: String
     var exerciseName: String
-    var number: Int
+    /// 「第 2 组」或「热身」。
+    var label: String
+    /// 「第 2 组，共 4 组」
+    var position: String
     var set: DraftSet
+    var isValid: Bool
 
     var summary: String {
         let load = set.loadText
-        return "\(exerciseName) 第 \(number) 组" + (load.isEmpty ? "" : " · \(load)")
+        return "\(exerciseName) \(label)" + (load.isEmpty ? "" : " · \(load)")
     }
 }
 
 // MARK: - 读
 
 extension DraftExercise {
-    /// 各组按上次的数字填好；没练过就给一个空组。
-    init(_ exercise: Exercise, previous: [PreviousSet] = []) {
+    /// 各组的数字按以前练的定好；没练过就给三个空组，填了第一组后面跟着填。
+    init(_ exercise: Exercise, history: [PastSession] = [], now: Date = .now) {
+        let step = exercise.loadStep
+        let plan = LoadRule.opening(history: history, step: step, now: now)
         self.init(
             id: exercise.id, name: exercise.nameZh, allowsBlankWeight: exercise.allowsBlankWeight,
-            sets: Self.sets(from: previous), previous: previous
+            sets: Self.sets(from: plan.sets), previous: history.first?.sets ?? [], step: step,
+            restSeconds: exercise.defaultRestSeconds, note: plan.note
         )
     }
 
-    static func sets(from previous: [PreviousSet]) -> [DraftSet] {
-        previous.isEmpty
-            ? [DraftSet()]
-            : previous.map { DraftSet(weightKg: $0.weightKg, reps: $0.reps, isWarmup: $0.isWarmup) }
+    static func sets(from planned: [PreviousSet]) -> [DraftSet] {
+        planned.isEmpty
+            ? [DraftSet(), DraftSet(), DraftSet()]
+            : planned.map {
+                DraftSet(weightKg: $0.weightKg, reps: $0.reps, isWarmup: $0.isWarmup, goalReps: $0.reps)
+            }
+    }
+
+    /// 不要这次的调整，照上次的来。
+    mutating func repeatPrevious() {
+        sets = Self.sets(from: previous)
+        note = nil
+    }
+
+    /// 最重那组做多少，给今天页一眼看的。
+    var topLoad: String? {
+        let working = sets.filter { !$0.isWarmup && $0.reps != nil }
+        return working.max { ($0.weightKg ?? 0) < ($1.weightKg ?? 0) }?.loadText
+    }
+
+    var plannedSummary: String? {
+        let planned = sets.compactMap { set in
+            set.reps.map { PreviousSet(weightKg: set.weightKg ?? 0, reps: $0, isWarmup: set.isWarmup) }
+        }
+        return Self.summary(of: planned)
     }
 
     func isValid(_ set: DraftSet) -> Bool {
@@ -117,6 +166,17 @@ extension DraftExercise {
     }
 
     var isDone: Bool { !sets.isEmpty && sets.allSatisfy(\.isCompleted) }
+
+    /// 正式组从 1 数起，热身不占号，和训练详情里一样。
+    func number(at index: Int) -> Int? {
+        sets[index].isWarmup ? nil : sets[...index].count { !$0.isWarmup }
+    }
+
+    func label(at index: Int) -> String { number(at: index).map { "第 \($0) 组" } ?? "热身" }
+
+    func position(at index: Int) -> String {
+        label(at: index) + (sets[index].isWarmup ? "" : "，共 \(sets.count { !$0.isWarmup }) 组")
+    }
 
     /// 热身组和上次的热身组比，正式组和正式组比。
     func previousSet(at index: Int) -> PreviousSet? {
@@ -127,9 +187,11 @@ extension DraftExercise {
     }
 
     /// 「上次 100 kg × 5 × 3」；各组不同就逐组列出。
-    var previousSummary: String? {
-        let working = previous.filter { !$0.isWarmup }
-        let shown = working.isEmpty ? previous : working
+    var previousSummary: String? { Self.summary(of: previous) }
+
+    private static func summary(of sets: [PreviousSet]) -> String? {
+        let working = sets.filter { !$0.isWarmup }
+        let shown = working.isEmpty ? sets : working
         guard let first = shown.first else { return nil }
         if shown.allSatisfy({ $0.weightKg == first.weightKg && $0.reps == first.reps }) {
             return shown.count > 1 ? "\(first.loadText) × \(shown.count)" : first.loadText
@@ -165,20 +227,34 @@ extension SessionDraft {
         exercises.flatMap(\.sets).filter(\.isCompleted).reduce(0) { $0 + ($1.weightKg ?? 0) * Double($1.reps ?? 0) }
     }
 
-    /// 某一组之后要做的：先看同一动作里后面的组，再看后面的动作。
-    func nextSet(after setID: UUID?) -> NextSet? {
-        let source = exercises.firstIndex { $0.sets.contains { $0.id == setID } }
-        for index in (source ?? 0)..<max(source ?? 0, exercises.count) {
-            let exercise = exercises[index]
-            let start = index == source ? (exercise.sets.firstIndex { $0.id == setID } ?? -1) + 1 : 0
-            if let position = exercise.sets.indices.first(where: { $0 >= start && !exercise.sets[$0].isCompleted }) {
-                return NextSet(
-                    exerciseID: exercise.id, exerciseName: exercise.name,
-                    number: position + 1, set: exercise.sets[position]
-                )
-            }
+    /// 接下来要做的一组：先把正在练的动作做完，再往后找，最后回头补前面漏的。
+    var current: NextSet? {
+        let start = exercises.firstIndex { $0.id == focusID } ?? 0
+        for offset in exercises.indices {
+            let exercise = exercises[(start + offset) % exercises.count]
+            guard let index = exercise.sets.firstIndex(where: { !$0.isCompleted }) else { continue }
+            let set = exercise.sets[index]
+            return NextSet(
+                setID: set.id, exerciseID: exercise.id, exerciseName: exercise.name, label: exercise.label(at: index),
+                position: exercise.position(at: index), set: set, isValid: exercise.isValid(set)
+            )
         }
         return nil
+    }
+
+    /// 练完就把下次定好：这次做的加上之前那次，按同一套规则算。
+    func nextTimes(now: Date) -> [SessionStore.NextTime] {
+        exercises.compactMap { exercise in
+            let done = exercise.sets.filter { $0.isCompleted && exercise.isValid($0) }.map {
+                PreviousSet(weightKg: $0.weightKg ?? 0, reps: $0.reps ?? 0, isWarmup: $0.isWarmup, rpe: $0.effort.rpe)
+            }
+            guard done.contains(where: { !$0.isWarmup }) else { return nil }
+            var history = [PastSession(date: now, sets: done)]
+            if !exercise.previous.isEmpty { history.append(PastSession(date: now, sets: exercise.previous)) }
+            let plan = LoadRule.opening(history: history, step: exercise.step ?? 2.5, now: now)
+            guard let top = plan.sets.filter({ !$0.isWarmup }).max(by: { $0.weightKg < $1.weightKg }) else { return nil }
+            return .init(id: exercise.id, name: exercise.name, load: top.loadText, note: plan.note)
+        }
     }
 
     func makeRequest(endedAt: Date) -> CreateWorkoutRequest? {
@@ -240,7 +316,17 @@ extension SessionDraft {
             }
         }
         updateSet(setID, apply)
-        guard value != nil, let at = locate(setID) else { return }
+        guard let at = locate(setID) else { return }
+        let set = exercises[at.exercise].sets[at.set]
+        exercises[at.exercise].note = nil
+        // 做完了再改次数，是在报实际做了几个，不动后面的安排；答过感觉的按新次数重算。
+        if value != nil, field == .reps, set.isCompleted {
+            if set.isRated == true { rate(setID, as: set.effort) }
+            return
+        }
+        // 用户自己定了数字，之前替他调的就不再提。
+        exercises[at.exercise].adjustment = nil
+        guard value != nil else { return }
         let isWarmup = exercises[at.exercise].sets[at.set].isWarmup
         for index in exercises[at.exercise].sets.indices.dropFirst(at.set + 1) {
             let set = exercises[at.exercise].sets[index]
@@ -248,11 +334,92 @@ extension SessionDraft {
         }
     }
 
+    /// 做完一组：打勾、记住在练哪个动作、开始休息。全部做完就不用歇了。
+    mutating func complete(_ setID: UUID, now: Date) {
+        guard let at = locate(setID), exercises[at.exercise].isValid(exercises[at.exercise].sets[at.set]) else { return }
+        updateSet(setID) { $0.isCompleted = true }
+        focusID = exercises[at.exercise].id
+        let usual = exercises[at.exercise].restSeconds ?? RestState.defaultSeconds
+        let seconds = exercises[at.exercise].sets[at.set].isWarmup ? min(usual, LoadRule.warmupRest) : usual
+        rest = current == nil ? nil : RestState(
+            startedAt: now, endsAt: now.addingTimeInterval(seconds), sourceSetID: setID
+        )
+    }
+
+    /// 刚做完、还能问一句「怎么样」的那组。热身不问。
+    var ratable: DraftSet? {
+        rest.flatMap { set($0.sourceSetID) }.flatMap { $0.isCompleted && !$0.isWarmup ? $0 : nil }
+    }
+
+    /// 按感觉调同一动作后面的组：轻松就加一点，没做满就减一点，吃力但做满了就多歇会儿。
+    mutating func rate(_ setID: UUID, as effort: Effort) {
+        guard let at = locate(setID) else { return }
+        var exercise = exercises[at.exercise]
+        let wasHard = exercise.sets[at.set].isRated == true && exercise.sets[at.set].effort == .hard
+        exercise.sets[at.set].effort = effort
+        exercise.sets[at.set].isRated = true
+        if rest?.sourceSetID == setID, wasHard != (effort == .hard) {
+            rest?.endsAt += effort == .hard ? LoadRule.extraRestWhenHard : -LoadRule.extraRestWhenHard
+        }
+
+        let open = exercise.sets.indices.filter { index in
+            index > at.set && !exercise.sets[index].isCompleted && !exercise.sets[index].isWarmup
+        }
+        var before = exercise.adjustment?.setID == setID ? exercise.adjustment?.before ?? [:] : [:]
+        for index in open where before[exercise.sets[index].id] == nil {
+            guard let reps = exercise.sets[index].reps else { continue }
+            before[exercise.sets[index].id] = PreviousSet(weightKg: exercise.sets[index].weightKg ?? 0, reps: reps, isWarmup: false)
+        }
+        let targets = open.filter { before[exercise.sets[$0].id] != nil }
+        let base = targets.compactMap { before[exercise.sets[$0].id] }
+        let step = exercise.step ?? 2.5
+        let done = exercise.sets[at.set]
+        var next = base
+        var note: String?
+        switch effort {
+        case .normal: break
+        case .easy:
+            if let lightest = base.map(\.weightKg).min(), lightest > (done.weightKg ?? 0) {
+                note = "后面本来就会加重"
+            } else if let raised = LoadRule.raise(base, step: step) { (next, note) = (raised.sets, "刚才轻松，\(raised.change)") }
+        case .hard:
+            let isShort = (done.reps ?? 0) < (done.goalReps ?? 0)
+            if isShort, base.allSatisfy({ $0.weightKg > step }) {
+                next = zip(targets, base).map { index, planned in
+                    PreviousSet(
+                        weightKg: planned.weightKg - step, reps: exercise.sets[index].goalReps ?? planned.reps, isWarmup: false
+                    )
+                }
+                note = "刚才没做满，减 \(step.kg) kg"
+            } else {
+                note = "重量不变，多歇 \(Int(LoadRule.extraRestWhenHard)) 秒"
+            }
+        }
+        for (index, value) in zip(targets, next) {
+            // 自重动作原来没填重量的，继续空着。
+            if exercise.sets[index].weightKg != nil { exercise.sets[index].weightKg = value.weightKg }
+            exercise.sets[index].reps = value.reps
+        }
+        exercise.adjustment = .init(setID: setID, before: before, note: open.isEmpty ? nil : note)
+        exercises[at.exercise] = exercise
+    }
+
+    /// 器械被人占着：先练后面一个动作，这个排到它后面。
+    mutating func postpone(_ exerciseID: String) {
+        guard let index = exercises.firstIndex(where: { $0.id == exerciseID }) else { return }
+        guard let next = exercises.indices.first(where: { $0 > index && !exercises[$0].isDone })
+            ?? exercises.indices.first(where: { $0 < index && !exercises[$0].isDone }) else { return }
+        focusID = exercises[next].id
+        if next > index { exercises.insert(exercises.remove(at: index), at: next) }
+        isTouched = true
+    }
+
     mutating func addSet(to exerciseID: String) {
         guard let index = exercises.firstIndex(where: { $0.id == exerciseID }) else { return }
         var set = exercises[index].sets.last ?? DraftSet()
         set.id = UUID()
         set.isCompleted = false
+        set.isRated = nil
         exercises[index].sets.append(set)
         isTouched = true
     }
@@ -262,6 +429,7 @@ extension SessionDraft {
         var copy = exercises[at.exercise].sets[at.set]
         copy.id = UUID()
         copy.isCompleted = false
+        copy.isRated = nil
         exercises[at.exercise].sets.insert(copy, at: at.set + 1)
         isTouched = true
     }

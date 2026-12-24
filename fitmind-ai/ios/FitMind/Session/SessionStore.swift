@@ -12,6 +12,8 @@ final class SessionStore {
         let id = UUID()
         var text: String
         var undo: SessionDraft.Removed?
+        /// 说错或听错时整个退回去。
+        var before: SessionDraft?
         var isError = false
     }
 
@@ -20,6 +22,15 @@ final class SessionStore {
         var sets: Int
         var volumeKg: Double
         var skippedSets: Int
+        /// 每个动作下次做多少。
+        var next: [NextTime]
+    }
+
+    struct NextTime: Equatable, Identifiable {
+        var id: String
+        var name: String
+        var load: String
+        var note: String?
     }
 
     struct Preparation: Equatable {
@@ -42,6 +53,7 @@ final class SessionStore {
     // 触感反馈的触发器：数值一变就震一次。
     private(set) var startedTick = 0
     private(set) var completedTick = 0
+    private(set) var ratedTick = 0
     private(set) var rejectedTick = 0
 
     private let file: DraftFile
@@ -138,7 +150,8 @@ final class SessionStore {
             try await saver.save(request, mayHaveLanded: mayHaveLanded)
             summary = Summary(
                 duration: now.timeIntervalSince(draft.startedAt), sets: request.sets.count,
-                volumeKg: draft.volumeKg, skippedSets: draft.totalSets - draft.completedSets
+                volumeKg: draft.volumeKg, skippedSets: draft.totalSets - draft.completedSets,
+                next: draft.nextTimes(now: now)
             )
             notice = nil
             close()
@@ -178,13 +191,56 @@ final class SessionStore {
         }
         completedTick += 1
         editing = nil
-        change { draft in
-            draft.updateSet(setID) { $0.isCompleted = true }
-            let now = Date.now
-            draft.rest = draft.nextSet(after: nil) == nil ? nil : RestState(
-                startedAt: now, endsAt: now.addingTimeInterval(RestState.defaultSeconds), sourceSetID: setID
-            )
+        change { $0.complete(setID, now: .now) }
+    }
+
+    /// 大按钮：做完当前这组。缺数字就打开那个数字。
+    func completeCurrent() {
+        if let current = draft?.current { toggle(current.setID) }
+    }
+
+    func rate(as effort: Effort) {
+        guard let set = draft?.ratable else { return }
+        ratedTick += 1
+        change { $0.rate(set.id, as: effort) }
+    }
+
+    func postpone(_ exerciseID: String) { change { $0.postpone(exerciseID) } }
+
+    func focus(on exerciseID: String) { change { $0.focusID = exerciseID } }
+
+    /// 用户说的一句话。记下了什么写在提示里，可以整个撤销。
+    func hear(_ sentence: String) {
+        guard let before = draft else { return }
+        guard !sentence.isEmpty, let spoken = SpokenSet(sentence) else {
+            rejectedTick += 1
+            notice = Notice(text: sentence.isEmpty ? "没听到声音，再说一次" : "没听懂「\(sentence)」，试试「八十公斤八个」")
+            return
         }
+        let wasResting = before.rest != nil && !isRestFinished
+        var said: [String] = []
+        // 休息时只说感觉，是在说刚才那组；连着数字或「做完了」一起说，是在说这一组。
+        if spoken.skipsRest { endRest() }
+        if let set = draft?.current, spoken.weightKg != nil || spoken.weightDelta != nil || spoken.reps != nil || spoken.isDone {
+            if let weight = spoken.weightKg ?? spoken.weightDelta.map({ max(0, (set.set.weightKg ?? 0) + $0) }) {
+                change { $0.setValue(weight, for: .weight, of: set.setID) }
+            }
+            if let reps = spoken.reps { change { $0.setValue(Double(reps), for: .reps, of: set.setID) } }
+            if spoken.isDone { completeCurrent() }
+            if let now = draft?.set(set.setID) { said.append((now.isCompleted ? "记下 " : "改成 ") + now.loadText) }
+        }
+        if let effort = spoken.effort, wasResting || spoken.isDone, draft?.ratable != nil {
+            rate(as: effort)
+            said.append(effort.label)
+        }
+        if !said.isEmpty { notice = Notice(text: said.joined(separator: " · "), before: before) }
+    }
+
+    /// 锁屏、灵动岛和 Siri 上的按钮。等锁屏卡片更新完再返回，免得系统先把 app 挂起。
+    func handle(_ action: WorkoutControl.Action) async {
+        change { $0.apply(action, now: .now) }
+        persistNow()
+        await alerts?.settle()
     }
 
     func value(of cell: Cell) -> Double? {
@@ -238,9 +294,10 @@ final class SessionStore {
 
     func move(_ exerciseID: String, by offset: Int) { change { $0.moveExercise(exerciseID, by: offset) } }
 
-    func undo(_ removed: SessionDraft.Removed) {
-        notice = nil
-        change { $0.restore(removed) }
+    func undo(_ notice: Notice) {
+        self.notice = nil
+        if let removed = notice.undo { change { $0.restore(removed) } }
+        if let before = notice.before { change { $0 = before } }
     }
 
     func setNote(_ note: String) {
@@ -259,13 +316,15 @@ final class SessionStore {
     /// 历史晚到时，只有用户还没动过这个动作的各组才替换；「上次」一栏总是更新。
     private func fillHistory(of exerciseID: String) async {
         guard let expected = draft?.exercises.first(where: { $0.id == exerciseID })?.sets,
-              let previous = try? await library.previousSets(of: exerciseID), !previous.isEmpty,
+              let exercise = library.exercises[exerciseID],
+              let prepared = try? await library.prepared(exercise), !prepared.previous.isEmpty,
               let index = draft?.exercises.firstIndex(where: { $0.id == exerciseID }),
-              let current = draft?.exercises[index], current.previous != previous else { return }
+              let current = draft?.exercises[index], current.previous != prepared.previous else { return }
         change { draft in
-            draft.exercises[index].previous = previous
             if current.sets == expected && editing.map({ cell in !expected.contains { $0.id == cell.setID } }) ?? true {
-                draft.exercises[index].sets = DraftExercise.sets(from: previous)
+                draft.exercises[index] = prepared
+            } else {
+                draft.exercises[index].previous = prepared.previous
             }
         }
     }

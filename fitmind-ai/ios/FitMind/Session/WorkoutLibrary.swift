@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// 动作库和最近的训练：首页、选动作和「上次」都从这里读。
+/// 动作库和最近的训练：各页都从这里读。
 @MainActor @Observable
 final class WorkoutLibrary {
     enum LoadState: Equatable { case loading, loaded, failed }
@@ -95,10 +95,16 @@ final class WorkoutLibrary {
         }
     }
 
-    /// 上一次练某个动作的各组；没练过返回空。
-    func previousSets(of exerciseID: String) async throws -> [PreviousSet] {
-        guard let workoutID = try await latestWorkout(with: exerciseID) else { return [] }
-        return try await detail(workoutID).previousSets(of: exerciseID)
+    /// 按最近两次练它的情况，定好这次每组做多少。
+    func prepared(_ exercise: Exercise) async throws -> DraftExercise {
+        var ids = recent.filter { $0.exerciseIds?.contains(exercise.id) == true }.prefix(2).map(\.id)
+        if ids.isEmpty, let older = try await latestWorkout(with: exercise.id) { ids = [older] }
+        var history: [PastSession] = []
+        for id in ids {
+            let detail = try await detail(id)
+            history.append(PastSession(date: detail.performedAt, sets: detail.previousSets(of: exercise.id)))
+        }
+        return DraftExercise(exercise, history: history)
     }
 
     /// 最近练过的动作，新的在前。
@@ -128,6 +134,6 @@ extension WorkoutDetail {
     func previousSets(of exerciseID: String) -> [PreviousSet] {
         sets.filter { $0.exerciseId == exerciseID }
             .sorted { $0.setIndex < $1.setIndex }
-            .map { PreviousSet(weightKg: $0.weightKg, reps: $0.reps, isWarmup: $0.isWarmup) }
+            .map { PreviousSet(weightKg: $0.weightKg, reps: $0.reps, isWarmup: $0.isWarmup, rpe: $0.rpe) }
     }
 }

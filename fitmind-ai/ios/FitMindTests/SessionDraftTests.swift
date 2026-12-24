@@ -75,8 +75,9 @@ struct SessionDraftTests {
     @Test func nextSetSkipsTickedOnesAndMovesToTheNextExercise() {
         var draft = draft([DraftSet(weightKg: 1, reps: 1, isCompleted: true), DraftSet(weightKg: 1, reps: 1, isCompleted: true)])
         draft.exercises.append(DraftExercise(id: "b", name: "腿举", allowsBlankWeight: false, sets: [DraftSet(weightKg: 160, reps: 10)]))
-        #expect(draft.nextSet(after: draft.exercises[0].sets[0].id)?.summary == "腿举 第 1 组 · 160 kg × 10")
-        #expect(draft.nextSet(after: draft.exercises[1].sets[0].id) == nil)
+        #expect(draft.current?.summary == "腿举 第 1 组 · 160 kg × 10")
+        draft.complete(draft.exercises[1].sets[0].id, now: draft.startedAt)
+        #expect(draft.current == nil && draft.rest == nil)
     }
 
     @Test func finishedRestStaysFinished() {

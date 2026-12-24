@@ -20,6 +20,7 @@ struct SessionView: View {
         .presentationCornerRadius(28)
         .sensoryFeedback(.impact(weight: .heavy), trigger: session.startedTick)
         .sensoryFeedback(.impact(weight: .medium), trigger: session.completedTick)
+        .sensoryFeedback(.selection, trigger: session.ratedTick)
         .sensoryFeedback(.warning, trigger: session.rejectedTick)
         .sensoryFeedback(trigger: session.isRestFinished) { _, finished in finished ? .success : nil }
     }
@@ -28,13 +29,53 @@ struct SessionView: View {
 private struct ActiveSessionView: View {
     let draft: SessionDraft
     @Environment(SessionStore.self) private var session
+    @Environment(WorkoutLibrary.self) private var library
     @State private var picker: PickerPurpose?
     @State private var isNoteOpen = false
     @State private var isConfirmingDiscard = false
     @State private var isConfirmingFinish = false
+    /// 平时只看下一组；要改顺序、改前面的组时才翻开整张单子。
+    @State private var showsAll = false
 
     var body: some View {
         NavigationStack {
+            Group {
+                if showsAll || draft.exercises.isEmpty {
+                    list.transition(.move(edge: .bottom).combined(with: .opacity))
+                } else if let next = draft.current {
+                    StageView(draft: draft, next: next, onShowAll: { showsAll = true }) { picker = .replace(next.exerciseID) }
+                        .transition(.opacity)
+                } else {
+                    AllDoneView(draft: draft, onAdd: { picker = .add }, onFinish: finish).transition(.opacity)
+                }
+            }
+            .animation(.smooth(duration: 0.35), value: showsAll)
+            .animation(.smooth(duration: 0.35), value: draft.current == nil)
+            .safeAreaInset(edge: .bottom, spacing: 0) { bottomPanels }
+            .toolbar { toolbar }
+            .toolbarBackground(.hidden, for: .navigationBar)
+            // 黄底在深色模式下也是黄的，按钮跟着用浅色样式。
+            .toolbarColorScheme(isYellow ? .light : nil, for: .navigationBar)
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .sheet(item: $picker) { purpose in
+            ExercisePicker(purpose: purpose, present: Set(draft.exercises.map(\.id)), part: part(for: purpose)) { ids in
+                switch purpose {
+                case .add: session.add(ids)
+                case .view: break
+                case .replace(let old): if let id = ids.first { session.replace(old, with: id) }
+                }
+            }
+        }
+        .sheet(isPresented: $isNoteOpen) { NoteEditor(text: draft.note) }
+    }
+
+    /// 换动作时先列同一部位的。
+    private func part(for purpose: PickerPurpose) -> BodyPart? {
+        if case .replace(let id) = purpose { library.exercises[id]?.bodyPart } else { nil }
+    }
+
+    private var list: some View {
             ScrollViewReader { proxy in
                 List {
                     ForEach(draft.exercises) { exercise in
@@ -73,20 +114,6 @@ private struct ActiveSessionView: View {
                 }
             }
             .safeAreaInset(edge: .top, spacing: 0) { ProgressLine(done: draft.completedSets, total: draft.totalSets) }
-            .safeAreaInset(edge: .bottom, spacing: 0) { bottomPanels }
-            .toolbar { toolbar }
-            .navigationBarTitleDisplayMode(.inline)
-        }
-        .sheet(item: $picker) { purpose in
-            ExercisePicker(purpose: purpose, present: Set(draft.exercises.map(\.id))) { ids in
-                switch purpose {
-                case .add: session.add(ids)
-                case .view: break
-                case .replace(let old): if let id = ids.first { session.replace(old, with: id) }
-                }
-            }
-        }
-        .sheet(isPresented: $isNoteOpen) { NoteEditor(text: draft.note) }
     }
 
     /// 等拨盘或键盘升起来，再把正在改的那行让到露出来的部分中间。
@@ -105,8 +132,12 @@ private struct ActiveSessionView: View {
         VStack(spacing: 8) {
             NoticeBar()
             // 调数字时倒计时并进拨盘里，给列表多留地方。
-            if let rest = draft.rest, session.editing == nil {
-                RestBar(rest: rest, next: draft.nextSet(after: rest.sourceSetID))
+            if let rest = draft.rest, session.editing == nil, showsAll, !session.isRestFinished {
+                RestBar(rest: rest, next: draft.current)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            if showsAll, session.editing == nil, draft.current != nil {
+                FilledButton(title: "回到下一组", icon: "chevron.down") { showsAll = false }
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             if let cell = session.editing, let exercise = draft.exercise(owning: cell.setID) {
@@ -124,12 +155,20 @@ private struct ActiveSessionView: View {
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
             Menu("本次训练", systemImage: "ellipsis") {
+                if !showsAll, let next = draft.current {
+                    Button("器械被占，先练别的", systemImage: "arrow.uturn.right") { session.postpone(next.exerciseID) }
+                        .disabled(draft.exercises.count { !$0.isDone } < 2)
+                    Button("换个动作", systemImage: "arrow.left.arrow.right") { picker = .replace(next.exerciseID) }
+                    Button("加动作", systemImage: "plus") { picker = .add }
+                    Divider()
+                }
                 Button("写备注", systemImage: "square.and.pencil") { isNoteOpen = true }
                 Button("先收起来", systemImage: "chevron.down") { session.isPresented = false }
                 Button("放弃这次训练", systemImage: "trash", role: .destructive) {
                     if draft.isTouched { isConfirmingDiscard = true } else { session.discard() }
                 }
             }
+            .tint(isYellow ? Palette.onSun : Palette.primary)
             .confirmationDialog("放弃后这次记的数据不会保存", isPresented: $isConfirmingDiscard, titleVisibility: .visible) {
                 Button("放弃", role: .destructive, action: session.discard)
                 Button("再练一会儿", role: .cancel) {}
@@ -140,11 +179,11 @@ private struct ActiveSessionView: View {
                 Text(draft.startedAt, style: .timer).font(.fmHeading).monospacedDigit()
                     .multilineTextAlignment(.center)
                 Text("\(draft.completedSets)/\(draft.totalSets) 组")
-                    .font(.fmCaption).monospacedDigit().foregroundStyle(Palette.ink3)
+                    .font(.fmCaption).monospacedDigit().opacity(0.75)
                     .contentTransition(.numericText(value: Double(draft.completedSets)))
                     .animation(.snappy, value: draft.completedSets)
             }
-            .foregroundStyle(Palette.ink)
+            .foregroundStyle(isYellow ? Palette.onSun : Palette.ink)
         }
         ToolbarItem(placement: .topBarTrailing) {
             Button {
@@ -153,6 +192,7 @@ private struct ActiveSessionView: View {
             } label: {
                 if session.saveState == .saving { ProgressView() } else { Text("完成").fontWeight(.semibold) }
             }
+            .tint(isYellow ? Palette.onSun : Palette.primary)
             .disabled(session.saveState == .saving)
             .confirmationDialog(
                 "还有 \(draft.totalSets - draft.completedSets) 组没打勾，不会记入",
@@ -162,6 +202,11 @@ private struct ActiveSessionView: View {
                 Button("再练一会儿", role: .cancel) {}
             }
         }
+    }
+
+    /// 该上了，或者都做完了：整屏是黄的，标题要用深色。
+    private var isYellow: Bool {
+        !showsAll && !draft.exercises.isEmpty && (draft.current == nil || draft.rest != nil && session.isRestFinished)
     }
 
     private func finish() { Task { await session.finish() } }
@@ -197,7 +242,7 @@ private struct ExerciseSection: View {
             header.id(exercise.id)
             ForEach(Array(exercise.sets.enumerated()), id: \.element.id) { index, set in
                 SetRow(
-                    set: set, label: set.isWarmup ? "热" : "\(index + 1)",
+                    set: set, label: exercise.number(at: index).map(String.init) ?? "热",
                     previous: exercise.previousSet(at: index), exerciseName: exercise.name
                 )
                 .id(set.id)
@@ -231,6 +276,7 @@ private struct ExerciseSection: View {
             }
             Spacer(minLength: 0)
             Menu {
+                if !exercise.isDone { Button("现在练这个", systemImage: "scope") { session.focus(on: exercise.id) } }
                 Button("换动作", systemImage: "arrow.left.arrow.right", action: onReplace)
                 if exercise.id != draft.exercises.first?.id {
                     Button("上移", systemImage: "arrow.up") { session.move(exercise.id, by: -1) }
@@ -366,8 +412,8 @@ struct NoticeBar: View {
             HStack(spacing: 12) {
                 Text(notice.text).font(.fmBody).foregroundStyle(Palette.onFloat)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if let undo = notice.undo {
-                    Button("撤销") { session.undo(undo) }
+                if notice.undo != nil || notice.before != nil {
+                    Button("撤销") { session.undo(notice) }
                         .font(.fmBody.weight(.semibold)).foregroundStyle(Palette.sun)
                         .frame(minWidth: 44, minHeight: 44)
                 } else {

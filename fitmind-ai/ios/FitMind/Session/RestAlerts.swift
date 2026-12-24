@@ -24,7 +24,7 @@ final class RestAlerts {
 
         let content = UNMutableNotificationContent()
         content.title = "休息结束"
-        content.body = draft.nextSet(after: rest.sourceSetID)?.summary ?? "可以继续了"
+        content.body = draft.current?.summary ?? "可以继续了"
         content.sound = .default
         content.interruptionLevel = .timeSensitive
 
@@ -38,15 +38,28 @@ final class RestAlerts {
         }
     }
 
+    /// 等通知和锁屏卡片都更新完。
+    func settle() async {
+        await scheduling?.value
+        await activityUpdates?.value
+    }
+
     private func syncActivity(_ draft: SessionDraft?) {
-        guard let draft, draft.completedSets > 0 else { return enqueue { await Self.endActivities() } }
+        guard let draft, draft.totalSets > 0 else { return enqueue { await Self.endActivities() } }
         let rest = draft.rest.flatMap { rest in
             rest.remaining(at: .now) > 0
                 ? WorkoutActivityAttributes.ContentState.Rest(startedAt: rest.startedAt, endsAt: rest.endsAt) : nil
         }
         let state = WorkoutActivityAttributes.ContentState(
             completedSets: draft.completedSets, totalSets: draft.totalSets,
-            next: draft.nextSet(after: draft.rest?.sourceSetID)?.summary, rest: rest
+            next: draft.current.map { next in
+                .init(
+                    exercise: next.exerciseName, position: next.position,
+                    load: next.set.loadText, canComplete: next.isValid
+                )
+            },
+            rest: rest, asksEffort: draft.ratable != nil,
+            effort: draft.ratable.flatMap { $0.isRated == true ? $0.effort.rawValue : nil }
         )
         let startedAt = draft.startedAt
         enqueue { await Self.show(state, startedAt: startedAt) }

@@ -27,6 +27,7 @@ struct Exercise: Codable, Identifiable, Equatable, Sendable {
     var nameEn: String
     var nameZh: String
     var equipment: String?
+    var defaultRestSeconds: Double?
     var muscles: [Muscle]
 }
 

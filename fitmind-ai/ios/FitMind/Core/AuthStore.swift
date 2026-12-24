@@ -79,6 +79,11 @@ final class AuthStore {
         if state != .signedIn(user) { state = .signedIn(user) }
     }
 
+    /// 只为锁屏按钮在后台醒来时用，不联网。
+    static var rememberedUserID: String? {
+        UserDefaults.standard.data(forKey: userKey).flatMap { try? JSONDecoder().decode(User.self, from: $0) }?.id
+    }
+
     private var rememberedUser: User? {
         get {
             UserDefaults.standard.data(forKey: Self.userKey).flatMap { try? JSONDecoder().decode(User.self, from: $0) }

@@ -12,6 +12,7 @@ struct FitMindApp: App {
         self.api = api
         _auth = State(initialValue: AuthStore(api: api))
         UNUserNotificationCenter.current().delegate = foregroundNotifications
+        WorkoutRemote.connect()
     }
 
     var body: some Scene {
@@ -80,6 +81,7 @@ private struct SignedInView: View {
             .environment(library)
             .environment(session)
             .environment(coach)
+            .onAppear { WorkoutRemote.store = session }
             .task { await library.load() }
             .task { await coach.restore() }
             .onChange(of: scenePhase) { _, phase in

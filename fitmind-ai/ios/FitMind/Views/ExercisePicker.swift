@@ -19,6 +19,13 @@ struct ExercisePicker: View {
     @State private var part: BodyPart?
     @State private var chosen: [String] = []
 
+    init(purpose: PickerPurpose, present: Set<String>, part: BodyPart? = nil, onPick: @escaping ([String]) -> Void) {
+        self.purpose = purpose
+        self.present = present
+        self.onPick = onPick
+        _part = State(initialValue: part)
+    }
+
     var body: some View {
         NavigationStack {
             content

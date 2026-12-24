@@ -1676,7 +1676,7 @@ Rejected:
 ## [D65] Build the iPhone client natively, in this repository
 
 - **Date**: 2026-12-24
-- **Status**: Accepted / session screen implemented as a prototype
+- **Status**: Accepted / training, history, progress and coach implemented; not yet tried on a real iPhone
 
 Logging happens one-handed, between sets, with the phone locking and other apps
 opening in between. The web client cannot give haptics on iPhone, a reliable
@@ -1703,3 +1703,33 @@ Rejected:
 - A second web project now: three interfaces to maintain.
 - An idempotency column on workouts: a schema and API change for one client;
   worth revisiting if another client needs it.
+
+## [D66] The iPhone app sets the next load with fixed rules on the phone
+
+- **Date**: 2026-12-24
+- **Status**: Accepted / implemented in `ios/`
+
+During a session the user has seconds, wet hands and often no signal. The app
+therefore decides the next set itself, says why in one line, and asks for one
+tap at most:
+
+- Loads come from fixed rules (`ios/FitMind/Session/LoadRule.swift`; the rules
+  are listed in UI_SPEC 10.2). They work offline, give the same answer every
+  time, and are unit tested.
+- The rules hold when in doubt. A load goes up after an easy session or two
+  full ones, never on one ordinary session.
+- Every change shows its reason and can be undone. A number the user typed
+  always wins.
+- "Easy / just right / hard" is stored as RPE 6 / 8 / 9 in the existing field,
+  so the API and database did not change.
+- Lock screen buttons run in the app process. If the system has closed the app,
+  they change the draft on disk directly, using the same rules.
+- Speech becomes a set through a local parser. Recognition runs on the phone
+  when the device supports it, and through Apple otherwise.
+
+Rejected:
+
+- Asking a model for the next load: slow, needs a connection, and may answer
+  differently for the same history.
+- Changing loads silently: the user would not trust a number they cannot
+  explain.

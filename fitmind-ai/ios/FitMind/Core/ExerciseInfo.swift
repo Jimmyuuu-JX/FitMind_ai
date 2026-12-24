@@ -37,6 +37,9 @@ extension Exercise {
         }
     }
 
+    /// 加减一次多少公斤：插片器械一片 5 公斤，其余 2.5。
+    var loadStep: Double { ["machine", "cable"].contains(equipment) ? 5 : 2.5 }
+
     /// 重量可以留空（按 0 记）的动作：自重和计时类。
     var allowsBlankWeight: Bool {
         if equipment == "bodyweight" || code.hasSuffix("_bodyweight") { return true }

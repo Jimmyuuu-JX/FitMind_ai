@@ -57,10 +57,10 @@ struct HomeView: View {
                     FilledButton(title: "再练一次", kind: .secondary) { session.prepare() }
                 }
             } else if let suggestion = TodaySuggestion(workouts: library.recent, now: .now) {
-                heading(suggestion.title, caption: "今天的建议") {
+                heading(suggestion.title, caption: "今天") {
                     if let reason = suggestion.reason { Text(reason) }
                 }
-                if let workout = suggestion.workout { preview(workout) }
+                if let workout = suggestion.workout { PlanPreview(workout: workout) }
                 FilledButton(title: "准备训练") { session.prepare(from: suggestion.workout) }
             } else {
                 heading("从这里开始") { Text("练完一次，下次的重量就会自动填好") }
@@ -84,19 +84,6 @@ struct HomeView: View {
                 detail().font(.fmBody).foregroundStyle(Palette.ink2)
             }
         }
-    }
-
-    private func preview(_ workout: WorkoutSummary) -> some View {
-        let names = (workout.exerciseIds ?? []).compactMap { library.exercises[$0]?.nameZh }
-        return VStack(alignment: .leading, spacing: 4) {
-            Text(names.prefix(3).joined(separator: " · ") + (names.count > 3 ? " 等" : ""))
-                .font(.fmBody.weight(.semibold)).foregroundStyle(Palette.ink)
-            Text("\(names.count) 个动作 · \(workout.setsCount) 组 · 按上次的重量填好")
-                .font(.fmCaption).monospacedDigit().foregroundStyle(Palette.ink3)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(Palette.sunk, in: .rect(cornerRadius: 12))
     }
 
     // MARK: - 最近训练
@@ -133,6 +120,49 @@ struct HomeView: View {
         case 11..<13: "中午好"
         case 13..<18: "下午好"
         default: "晚上好"
+        }
+    }
+}
+
+/// 今天每个动作做多重，不用点进去就知道。
+private struct PlanPreview: View {
+    let workout: WorkoutSummary
+    @Environment(WorkoutLibrary.self) private var library
+    @State private var planned: [String: DraftExercise] = [:]
+
+    private static let shownCount = 5
+
+    var body: some View {
+        let exercises = (workout.exerciseIds ?? []).compactMap { library.exercises[$0] }
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(exercises.prefix(Self.shownCount)) { exercise in
+                let plan = planned[exercise.id]
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(exercise.nameZh).font(.fmBody).foregroundStyle(Palette.ink)
+                        Spacer(minLength: 12)
+                        Text(plan?.topLoad ?? " ").font(.fmBody.weight(.semibold)).monospacedDigit()
+                            .foregroundStyle(Palette.ink)
+                    }
+                    .lineLimit(1)
+                    if let note = plan?.note { Text(note).font(.fmCaption).foregroundStyle(Palette.primary) }
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if exercises.count > Self.shownCount {
+                Text("还有 \(exercises.count - Self.shownCount) 个动作").font(.fmCaption).foregroundStyle(Palette.ink3)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(Palette.sunk, in: .rect(cornerRadius: 16))
+        .animation(.smooth(duration: 0.25), value: planned)
+        .task(id: "\(workout.id) \(library.revision)") {
+            var result: [String: DraftExercise] = [:]
+            for exercise in exercises.prefix(Self.shownCount) {
+                result[exercise.id] = try? await library.prepared(exercise)
+            }
+            if !Task.isCancelled { planned = result }
         }
     }
 }

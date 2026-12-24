@@ -1,0 +1,330 @@
+import SwiftUI
+
+/// 训练时的主画面：只有下一组。休息时水涨上来，涨满变黄就该上了。
+struct StageView: View {
+    let draft: SessionDraft
+    let next: NextSet
+    var onShowAll: () -> Void
+    var onReplace: () -> Void
+    @Environment(SessionStore.self) private var session
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.openURL) private var openURL
+    @State private var slosh = Slosh()
+    @State private var listener = SetListener()
+
+    enum Tone { case dry, wet, ready }
+
+    private var isResting: Bool { draft.rest != nil && !session.isRestFinished }
+    private var isReady: Bool { draft.rest != nil && session.isRestFinished }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let bottomInset = proxy.safeAreaInsets.bottom
+            ZStack {
+                (isReady ? Palette.sun : Palette.bg).ignoresSafeArea()
+                content(isReady ? .ready : .dry)
+                if let rest = draft.rest, isResting {
+                    TimelineView(.animation(minimumInterval: 1.0 / 30)) { timeline in
+                        let water = water(rest, at: timeline.date, bottomInset: bottomInset)
+                        ZStack {
+                            water.fill(Palette.primary)
+                            // 同一份画面用反色再画一遍，只露出泡在水里的部分。
+                            content(.wet).mask { water }
+                        }
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                    .transition(.opacity)
+                }
+                controls
+            }
+        }
+        // 主要的字本来就够大，说明文字不必跟到最大一档，免得挤掉按钮。
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .animation(.smooth(duration: 0.45), value: isReady)
+        .animation(.smooth(duration: 0.3), value: isResting)
+        .onAppear { if !reduceMotion { slosh.start() } }
+        .onDisappear {
+            slosh.stop()
+            listener.stop()
+        }
+    }
+
+    private func water(_ rest: RestState, at now: Date, bottomInset: CGFloat) -> WaterShape {
+        let elapsed = now.timeIntervalSince(rest.startedAt)
+        let level = min(1, max(0, elapsed / max(1, rest.endsAt.timeIntervalSince(rest.startedAt))))
+        // 刚做完那一下溅得高，慢慢静下来。
+        let splash = 20 * exp(-elapsed * 0.9)
+        return WaterShape(
+            level: reduceMotion ? level : level + 0.05 * exp(-elapsed * 1.6) * sin(elapsed * 6),
+            phase: reduceMotion ? 0 : elapsed * 1.7, amplitude: reduceMotion ? 0 : 5 + splash,
+            tilt: reduceMotion ? 0 : slosh.tilt(at: now), bottomInset: bottomInset
+        )
+    }
+
+    // MARK: - 画面
+
+    private struct Colors {
+        var ink: Color
+        var soft: Color
+        var track: Color
+
+        init(_ tone: Tone) {
+            switch tone {
+            case .dry: (ink, soft, track) = (Palette.ink, Palette.ink2, Palette.lineStrong)
+            case .wet: (ink, soft, track) = (Palette.onPrimary, Palette.onPrimary.opacity(0.85), Palette.onPrimary.opacity(0.35))
+            case .ready: (ink, soft, track) = (Palette.onSun, Palette.onSun.opacity(0.8), Palette.onSun.opacity(0.25))
+            }
+        }
+    }
+
+    private func content(_ tone: Tone) -> some View {
+        let colors = Colors(tone)
+        return VStack(spacing: 0) {
+            Color.clear.frame(height: 64).overlay { clock(colors) }
+            Spacer(minLength: 0)
+            VStack(spacing: 6) {
+                Text(next.exerciseName).font(.system(.title2, weight: .bold)).foregroundStyle(colors.ink)
+                    .multilineTextAlignment(.center).lineLimit(2)
+                Text(next.position).font(.fmRow).monospacedDigit().foregroundStyle(colors.soft)
+            }
+            if isBodyweight {
+                number(reps, unit: "次", size: 128, colors).padding(.top, 12)
+                Text("自重").font(.system(size: 34, weight: .bold, design: .rounded)).foregroundStyle(colors.ink)
+                    .frame(height: 82)
+            } else {
+                number(next.set.weightKg?.kg ?? "–", unit: "kg", size: 128, colors).padding(.top, 12)
+                number(reps, unit: "次", size: 76, colors).padding(.top, -8)
+            }
+            Text(note ?? " ").font(.fmRow.weight(.semibold)).foregroundStyle(colors.ink)
+                .contentTransition(.opacity).padding(.top, 10)
+            dashes(colors).padding(.top, 20)
+            Spacer(minLength: 0)
+            // 给底部的按钮留出位置。
+            Color.clear.frame(height: 176)
+        }
+        .padding(.horizontal, 20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .animation(.snappy(duration: 0.4), value: next)
+    }
+
+    private var reps: String { next.set.reps.map(String.init) ?? "–" }
+
+    /// 自重动作没加重时，重量不占大字。
+    private var isBodyweight: Bool {
+        (next.set.weightKg ?? 0) == 0 && draft.exercises.first { $0.id == next.exerciseID }?.allowsBlankWeight == true
+    }
+
+    @ViewBuilder private func clock(_ colors: Colors) -> some View {
+        if let rest = draft.rest, isResting {
+            Text(timerInterval: rest.startedAt...max(rest.startedAt, rest.endsAt), countsDown: true)
+                .font(.system(size: 40, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(colors.ink)
+        } else if isReady {
+            Text("该上了").font(.system(size: 34, weight: .bold, design: .rounded)).foregroundStyle(colors.ink)
+        }
+    }
+
+    private func number(_ value: String, unit: String, size: CGFloat, _ colors: Colors) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(value).font(.system(size: size, weight: .heavy, design: .rounded)).monospacedDigit()
+                .contentTransition(.numericText())
+            Text(unit).font(.system(size: size * 0.22, weight: .bold, design: .rounded))
+        }
+        .foregroundStyle(colors.ink).lineLimit(1).minimumScaleFactor(0.5)
+    }
+
+    /// 这个动作的每一组，做完的填满。
+    private func dashes(_ colors: Colors) -> some View {
+        let sets = draft.exercises.first { $0.id == next.exerciseID }?.sets ?? []
+        return HStack(spacing: 6) {
+            ForEach(sets) { set in
+                Capsule().fill(set.isCompleted ? colors.ink : colors.track)
+                    .frame(width: set.id == next.setID ? 28 : 14, height: 6)
+            }
+        }
+    }
+
+    /// 数字为什么是这个。刚答完感觉的优先。
+    private var note: String? {
+        let exercise = draft.exercises.first { $0.id == next.exerciseID }
+        if let adjustment = exercise?.adjustment {
+            // 又做完一组后，「刚才」说的就不是它了。
+            return adjustment.setID == exercise?.sets.last(where: \.isCompleted)?.id ? adjustment.note : nil
+        }
+        return exercise?.note ?? (exercise?.previous.isEmpty == true ? "第一次练，先轻一点试" : nil)
+    }
+
+    // MARK: - 能点的
+
+    private var controls: some View {
+        GeometryReader { proxy in
+            VStack(spacing: 12) {
+                topRow.frame(height: 64)
+                // 大数字直接点开就能改。
+                VStack(spacing: 0) {
+                    let weight = hitArea("重量", value: isBodyweight ? "自重" : next.set.weightKg.map { "\($0.kg) 公斤" }, .weight)
+                    let reps = hitArea("次数", value: next.set.reps.map { "\($0) 次" }, .reps)
+                    if isBodyweight { reps; weight } else { weight; reps }
+                }
+                .frame(height: max(0, proxy.size.height - 64 - 200))
+                Spacer(minLength: 0)
+            }
+            VStack(spacing: 12) {
+                Spacer(minLength: 0)
+                if case .listening(let text) = listener.state {
+                    heard(text.isEmpty ? "说「八十公斤八个」，或者「做完了」" : text)
+                } else if case .failed(let text, let isPermission) = listener.state {
+                    Button {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                    } label: { heard(text) }
+                    .buttonStyle(PressStyle()).disabled(!isPermission)
+                } else if let rated = draft.ratable {
+                    efforts(rated)
+                }
+                actions
+            }
+            .padding(.horizontal, 16).padding(.bottom, 12)
+            .animation(.snappy(duration: 0.28), value: listener.state)
+            .animation(.snappy(duration: 0.28), value: draft.ratable?.id)
+        }
+        .opacity(session.editing == nil ? 1 : 0)
+        .animation(.snappy(duration: 0.2), value: session.editing == nil)
+    }
+
+    private var topRow: some View {
+        HStack {
+            if isResting {
+                small("−15", label: "少休息 15 秒") { session.adjustRest(by: -15) }
+                Spacer()
+                small("+15", label: "多休息 15 秒") { session.adjustRest(by: 15) }
+            } else {
+                Spacer()
+            }
+        }
+        .padding(.horizontal, 16)
+    }
+
+    private func small(_ title: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.fmRow.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.ink)
+                .frame(minWidth: 60, minHeight: 44).background(Palette.card, in: .capsule)
+                .overlay { Capsule().strokeBorder(Palette.line) }
+        }
+        .buttonStyle(PressStyle(scale: 0.92))
+        .accessibilityLabel(label)
+    }
+
+    private func hitArea(_ label: String, value: String?, _ field: SetField) -> some View {
+        Button { session.editing = .init(setID: next.setID, field: field) } label: {
+            Color.clear.contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityValue(value ?? "没填")
+        .accessibilityHint("点一下修改")
+    }
+
+    private func efforts(_ rated: DraftSet) -> some View {
+        HStack(spacing: 8) {
+            // 做少了、记错了，点这里改刚才那组。
+            Button { session.editing = .init(setID: rated.id, field: .reps) } label: {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("刚才").font(.fmSmall).foregroundStyle(Palette.ink3)
+                    HStack(spacing: 3) {
+                        Text(rated.loadText).font(.fmBody.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.ink)
+                        Image(systemName: "pencil").font(.fmSmall).foregroundStyle(Palette.ink3)
+                    }
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                }
+                .frame(width: 104, alignment: .leading).frame(minHeight: 44).contentShape(.rect)
+            }
+            .buttonStyle(PressStyle())
+            .accessibilityLabel("刚才那组，\(rated.loadText)")
+            .accessibilityHint("点一下修改")
+            ForEach(Effort.allCases, id: \.self) { effort in
+                let isOn = rated.isRated == true && rated.effort == effort
+                Button { session.rate(as: effort) } label: {
+                    Text(effort.label).font(.fmRow.weight(.semibold))
+                        .foregroundStyle(isOn ? Palette.onSun : Palette.ink)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(isOn ? Palette.sun : Palette.sunk, in: .capsule)
+                }
+                .buttonStyle(PressStyle(scale: 0.93))
+                .accessibilityAddTraits(isOn ? .isSelected : [])
+            }
+        }
+        .padding(.leading, 16).padding(.trailing, 8).padding(.vertical, 8)
+        .background(Palette.card, in: .capsule)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
+
+    private func heard(_ text: String) -> some View {
+        Text(text).font(.fmHeading).foregroundStyle(Palette.ink)
+            .frame(maxWidth: .infinity, minHeight: 60).padding(.horizontal, 16)
+            .background(Palette.card, in: .rect(cornerRadius: 20))
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
+
+    private var actions: some View {
+        HStack(spacing: 12) {
+            round("list.bullet", label: "全部动作", action: onShowAll)
+                .contextMenu {
+                    Button("换动作", systemImage: "arrow.left.arrow.right", action: onReplace)
+                }
+            Button {
+                if isResting { session.endRest() } else { session.completeCurrent() }
+            } label: {
+                Text(isResting ? "不歇了" : "做完了").font(.system(.title3, weight: .bold))
+                    .foregroundStyle(isReady ? Palette.sun : isResting ? Palette.ink : Palette.onPrimary)
+                    .frame(maxWidth: .infinity, minHeight: 68)
+                    .background(isReady ? Palette.onSun : isResting ? Palette.card : Palette.primary, in: .capsule)
+            }
+            .buttonStyle(PressStyle())
+            round(listener.isListening ? "waveform" : "mic.fill", label: listener.isListening ? "说完了" : "说一声就记下") {
+                listener.start { session.hear($0) }
+            }
+        }
+    }
+
+    private func round(_ icon: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.title3.weight(.semibold)).foregroundStyle(Palette.ink)
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 68, height: 68).background(Palette.card, in: .circle)
+                .overlay { Circle().strokeBorder(Palette.line) }
+        }
+        .buttonStyle(PressStyle(scale: 0.92))
+        .accessibilityLabel(label)
+    }
+}
+
+/// 全部做完：只剩保存。
+struct AllDoneView: View {
+    let draft: SessionDraft
+    var onAdd: () -> Void
+    var onFinish: () -> Void
+    @Environment(SessionStore.self) private var session
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Spacer()
+            Text("都做完了").font(.fmTitle)
+            Text("\(draft.completedSets) 组 · \(tonnage(draft.volumeKg))").font(.fmRow).monospacedDigit().opacity(0.8)
+            Spacer()
+            Button(action: onFinish) {
+                Group {
+                    if session.saveState == .saving { ProgressView().tint(Palette.sun) } else { Text("保存这次训练") }
+                }
+                .font(.system(.title3, weight: .bold)).foregroundStyle(Palette.sun)
+                .frame(maxWidth: .infinity, minHeight: 68).background(Palette.onSun, in: .capsule)
+            }
+            .buttonStyle(PressStyle())
+            .disabled(session.saveState == .saving)
+            Button("再加一个动作", action: onAdd).font(.fmHeading).foregroundStyle(Palette.onSun).frame(minHeight: 52)
+        }
+        .foregroundStyle(Palette.onSun)
+        .padding(20)
+        .frame(maxWidth: .infinity)
+        .background(Palette.sun.ignoresSafeArea())
+    }
+}

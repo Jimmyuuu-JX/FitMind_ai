@@ -59,8 +59,7 @@ struct DialPanel: View {
     }
 
     private var title: String {
-        let number = (exercise.sets.firstIndex { $0.id == cell.setID } ?? 0) + 1
-        return "\(exercise.name) · 第 \(number) 组"
+        exercise.sets.firstIndex { $0.id == cell.setID }.map { "\(exercise.name) · \(exercise.label(at: $0))" } ?? exercise.name
     }
 
     @ViewBuilder private var number: some View {

@@ -8,6 +8,8 @@ struct PrepareView: View {
     @State private var sourceID: String?
     @State private var exercises: [DraftExercise] = []
     @State private var isPicking = false
+    /// 今天只有这么多分钟；空就是不赶时间。
+    @State private var minutes: Int?
 
     init(preparation: SessionStore.Preparation) {
         _sourceID = State(initialValue: preparation.workoutID)
@@ -17,8 +19,11 @@ struct PrepareView: View {
         NavigationStack {
             List {
                 Section {
-                    ForEach(exercises) { row($0) }
-                        .onDelete { exercises.remove(atOffsets: $0) }
+                    ForEach(planned) { row($0) }
+                        .onDelete { offsets in
+                            let ids = offsets.map { planned[$0].id }
+                            exercises.removeAll { ids.contains($0.id) }
+                        }
                         .onMove { exercises.move(fromOffsets: $0, toOffset: $1) }
                     Button { isPicking = true } label: {
                         Label("加动作", systemImage: "plus").font(.fmHeading).foregroundStyle(Palette.primary)
@@ -26,12 +31,17 @@ struct PrepareView: View {
                     }
                 } header: {
                     if !exercises.isEmpty {
-                        Text("\(exercises.count) 个动作 · \(exercises.reduce(0) { $0 + $1.sets.count }) 组")
+                        HStack {
+                            Text("\(planned.count) 个动作 · \(planned.reduce(0) { $0 + $1.sets.count }) 组")
+                            Spacer()
+                            timeMenu
+                        }
                     }
                 } footer: {
                     Text(exercises.isEmpty
                         ? "先选几个动作，也可以空着开始、边练边加。"
-                        : "重量和次数按上次填好，练的时候随时能改。按住动作可以拖动换顺序，左滑删掉。")
+                        : planned.count < exercises.count || planned != exercises
+                            ? "时间不够，从最后面减了几组。" : "练的时候随时能改。按住动作可以拖动换顺序，左滑删掉。")
                 }
                 .listRowBackground(Palette.card)
             }
@@ -39,7 +49,7 @@ struct PrepareView: View {
             .contentMargins(.top, 8, for: .scrollContent)
             .scrollContentBackground(.hidden)
             .background(Palette.bg)
-            .animation(.snappy(duration: 0.3), value: exercises.map(\.id))
+            .animation(.snappy(duration: 0.3), value: planned.map(\.id))
             .navigationTitle("今天练什么").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { session.isPresented = false } }
@@ -48,7 +58,7 @@ struct PrepareView: View {
                 if !sources.isEmpty { sourcePicker.background(Palette.bg) }
             }
             .safeAreaInset(edge: .bottom) {
-                FilledButton(title: "开始训练", icon: "play.fill") { session.start(exercises) }
+                FilledButton(title: "开始训练", icon: "play.fill") { session.start(planned) }
                     .padding(.horizontal, 20).padding(.vertical, 8)
             }
         }
@@ -90,12 +100,43 @@ struct PrepareView: View {
     }
 
     private func row(_ exercise: DraftExercise) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(exercise.name).font(.fmRow.weight(.semibold)).foregroundStyle(Palette.ink)
-            Text("\(exercise.sets.count) 组 · " + (exercise.previousSummary.map { "上次 \($0)" } ?? "第一次练"))
-                .font(.fmCaption).monospacedDigit().foregroundStyle(Palette.ink3).lineLimit(1)
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(exercise.name).font(.fmCaption).foregroundStyle(Palette.ink2)
+                Text(exercise.plannedSummary ?? "第一次练，边练边定").font(.fmHeading).monospacedDigit()
+                    .foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.7)
+                    .contentTransition(.numericText())
+                if let note = exercise.note {
+                    Text(note).font(.fmCaption).foregroundStyle(Palette.primary)
+                }
+            }
+            Spacer(minLength: 0)
+            if exercise.note != nil {
+                Button("还按上次") {
+                    guard let index = exercises.firstIndex(where: { $0.id == exercise.id }) else { return }
+                    withAnimation(.snappy) { exercises[index].repeatPrevious() }
+                }
+                .font(.fmCaption.weight(.semibold)).buttonStyle(.borderless).frame(minHeight: 44)
+            }
         }
-        .frame(minHeight: 44)
+        .frame(minHeight: 48)
+    }
+
+    private var planned: [DraftExercise] { minutes.map { exercises.trimmed(toMinutes: $0) } ?? exercises }
+
+    private var timeMenu: some View {
+        Menu {
+            Picker("今天有多少时间", selection: $minutes) {
+                Text("不赶时间").tag(Int?.none)
+                ForEach([60, 45, 30, 20], id: \.self) { Text("\($0) 分钟以内").tag(Int?.some($0)) }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text("约 \(planned.estimatedMinutes) 分钟").monospacedDigit()
+                Image(systemName: "chevron.up.chevron.down").font(.fmSmall)
+            }
+            .font(.fmBody.weight(.semibold)).foregroundStyle(Palette.primary).frame(minHeight: 44)
+        }
     }
 
     /// 同名的只留最近一次；正在照着练的那次一定在里面。
@@ -131,13 +172,12 @@ struct PrepareView: View {
         Task { await fillHistory(ids) }
     }
 
-    /// 每个动作都用它最近一次的数字，不一定是照着的那次。
+    /// 每个动作都看它自己最近两次，不一定是照着的那次。
     private func fillHistory(_ ids: [String]) async {
         for id in ids {
-            guard let previous = try? await library.previousSets(of: id), !previous.isEmpty, !Task.isCancelled,
-                  let exercise = library.exercises[id], let index = exercises.firstIndex(where: { $0.id == id })
-            else { continue }
-            exercises[index] = DraftExercise(exercise, previous: previous)
+            guard let exercise = library.exercises[id], let prepared = try? await library.prepared(exercise),
+                  !Task.isCancelled, let index = exercises.firstIndex(where: { $0.id == id }) else { continue }
+            exercises[index] = prepared
         }
     }
 }

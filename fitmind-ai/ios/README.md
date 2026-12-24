@@ -27,7 +27,10 @@ SwiftUI 写的原生 app，和网页版共用同一个服务端与账号。为�
 ## 目录
 
 - `FitMind/Core/`：网络、登录、契约类型
-- `FitMind/Session/`：进行中的训练：规则、存档、保存、休息提醒
+- `FitMind/Session/`：准备和进行中的训练：重量规则、存档、保存、休息提醒、说话记录、锁屏按钮
+- `FitMind/Today/`：今天该练什么
+- `FitMind/Analysis/`：进展页的计算
+- `FitMind/Coach/`：教练对话
 - `FitMind/Views/`：页面
 - `FitMindWidgets/`：锁屏和灵动岛
-- `Shared/`：app 和锁屏卡片共用；颜色由 `client/src/theme/ios-palette.test.ts` 与网页版比对
+- `Shared/`：app 和锁屏卡片共用；其中的颜色由 `client/src/theme/ios-palette.test.ts` 与网页版比对

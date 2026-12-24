@@ -44,6 +44,8 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         FMAPIBaseURL: $(FM_API_BASE_URL)
         NSSupportsLiveActivities: true
+        NSMicrophoneUsageDescription: 你按下麦克风时，听你说这组做了多少。
+        NSSpeechRecognitionUsageDescription: 把你说的话变成重量和次数。
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         UILaunchScreen:
