@@ -56,7 +56,7 @@ struct PrepareView: View {
             .animation(.snappy(duration: 0.3), value: planned.map(\.id))
             .navigationTitle("今天练什么").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { session.isPresented = false } }
+                ToolbarItem(placement: .topBarLeading) { BackButton() }
             }
             .safeAreaInset(edge: .top, spacing: 0) {
                 if advice != nil || !sources.isEmpty { sourcePicker.background(Palette.bg) }

@@ -16,8 +16,6 @@ struct SessionView: View {
         }
         .animation(.smooth(duration: 0.35), value: session.summary)
         .animation(.smooth(duration: 0.35), value: session.draft == nil)
-        .presentationDragIndicator(.visible)
-        .presentationCornerRadius(28)
         .sensoryFeedback(.impact(weight: .heavy), trigger: session.startedTick)
         .sensoryFeedback(.impact(weight: .medium), trigger: session.completedTick)
         .sensoryFeedback(.selection, trigger: session.ratedTick)
@@ -154,6 +152,9 @@ private struct ActiveSessionView: View {
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
+            BackButton().tint(isYellow ? Palette.onSun : Palette.primary)
+        }
+        ToolbarItem(placement: .topBarTrailing) {
             Menu("本次训练", systemImage: "ellipsis") {
                 if !showsAll, let next = draft.current {
                     Button("器械被占，先练别的", systemImage: "arrow.uturn.right") { session.postpone(next.exerciseID) }
@@ -163,7 +164,6 @@ private struct ActiveSessionView: View {
                     Divider()
                 }
                 Button("写备注", systemImage: "square.and.pencil") { isNoteOpen = true }
-                Button("先收起来", systemImage: "chevron.down") { session.isPresented = false }
                 Button("放弃这次训练", systemImage: "trash", role: .destructive) {
                     if draft.isTouched { isConfirmingDiscard = true } else { session.discard() }
                 }
@@ -210,6 +210,15 @@ private struct ActiveSessionView: View {
     }
 
     private func finish() { Task { await session.finish() } }
+}
+
+/// 退回标签页；进行中的训练不受影响。
+struct BackButton: View {
+    @Environment(SessionStore.self) private var session
+
+    var body: some View {
+        Button("返回", systemImage: "chevron.backward") { session.isPresented = false }.labelStyle(.iconOnly)
+    }
 }
 
 private struct ProgressLine: View {

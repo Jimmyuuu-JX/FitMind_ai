@@ -63,6 +63,30 @@ const RECORD_MARKER_PATTERN =
 const ADVICE_MARKER_PATTERN =
   /建议|可以|不妨|试试|试着|尝试|下次|下回|下周|下一|接下来|以后|之后|目标|直接上|退回|加到|加重到|提到|降到|减到|改成|换成|安排|每公斤|每天|每日|每晚|一般|通常|大约需要|推荐|参考|左右就|如果|先做|再做|热身|休息/gu;
 
+/** Words that place a sentence in the past; it then stays about the records. */
+const PAST_PATTERN =
+  /上次|上回|上周|上个月|昨天|前天|之前|此前|已经|曾|后来|最近|近期|过去|一直/u;
+/** Says what to do next, unless the sentence is about the past. */
+const NEXT_STEP_MARKER_PATTERN = /再(?:上|升)(?!了)|直接试(?!了)|争取/gu;
+/**
+ * Record markers that say something else in these phrases, unless the sentence
+ * is about the user or the past.
+ */
+const PLANNED_MARKER_PATTERN = new RegExp(
+  [
+    /(?<=争取[^，。；,;了]{0,8})做到/u, // 争取做到 8 次
+    /做到(?=[^，。；,;k公了]{0,12}次[^。；;了]{0,4}再(?:上|升)(?!了))/u, // 做到 6 次后再上 80 kg
+    /(?<=同(?:样|一个重量)[^。；;]{0,16}从\s*\d+\s*次)做到(?=\s*\d+\s*次)/u, // 同样 60 kg，从 8 次做到 10 次
+    /(?<=同(?:样|一个重量)[^。；;]{0,16})从(?=\s*\d+\s*次做到\s*\d+\s*次)/u,
+    /从(?=\s*\d[^，。；,;]{0,14}起步)/u, // 从 90 kg 起步
+    /(?<=先)从/u, // 先从 3 个动作开始
+    /最大重量(?=的\s*\d[^，。；,;]{0,8}%)/u, // 最大重量的 70%
+  ]
+    .map((pattern) => pattern.source)
+    .join("|"),
+  "gu",
+);
+
 /**
  * 确定性校验：结构化答案文本里出现的「数字与引用」是否都能在本轮工具输出里找到。
  *
@@ -165,14 +189,35 @@ export function verifyAnswerFaithfulness(
  *
  * The nearest marker before the number in the same sentence decides; without
  * one, a record marker later in the same clause does (「82.5kg 是你的最大重量」).
+ * Phrases that could belong to either count as advice only in a sentence with
+ * no word about the past.
  */
 function numberContext(
   line: string,
   index: number,
 ): "record" | "advice" | "unmarked" {
-  const before = line.slice(0, index).split(SENTENCE_END_PATTERN).at(-1) ?? "";
-  const record = lastMatchIndex(before, RECORD_MARKER_PATTERN);
-  const advice = lastMatchIndex(before, ADVICE_MARKER_PATTERN);
+  const start =
+    lastMatchIndex(
+      line.slice(0, index),
+      new RegExp(SENTENCE_END_PATTERN, "gu"),
+    ) + 1;
+  const before = line.slice(start, index);
+  const isPast = PAST_PATTERN.test(before);
+  // Blanked to the same length, so positions still compare.
+  const claims =
+    isPast || /[你了]/u.test(before)
+      ? before
+      : line
+          .slice(start)
+          .replace(PLANNED_MARKER_PATTERN, (marker) =>
+            "　".repeat(marker.length),
+          )
+          .slice(0, index - start);
+  const record = lastMatchIndex(claims, RECORD_MARKER_PATTERN);
+  const advice = Math.max(
+    lastMatchIndex(before, ADVICE_MARKER_PATTERN),
+    isPast ? -1 : lastMatchIndex(before, NEXT_STEP_MARKER_PATTERN),
+  );
 
   if (record !== -1 || advice !== -1) {
     return record > advice ? "record" : "advice";

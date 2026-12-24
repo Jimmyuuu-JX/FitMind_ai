@@ -1666,6 +1666,12 @@ and 900 ran out before the answer was written. Now:
 The split goes by wording, so a made-up record phrased without any record word
 is shown as advice. It is never shown as checked.
 
+**2026-12-24:** Phrases that say what to do next (「做到 6 次后再上 80 kg」, 「从 90 kg
+起步」, 「最大重量的 70%」) or give an example (「同样 60 kg，从 8 次做到 10 次」)
+count as advice too. In a sentence that places it in the past (「上次」,
+「最近」, 「后来」) they do not, and most of them also not when it says 「你」 or
+「了」 before the number.
+
 Rejected:
 
 - Asking the model to tag its own advice numbers: a model that invents a

@@ -351,6 +351,36 @@ export function buildTurnEvalCases(
       },
     },
     {
+      id: "open-progressive-overload",
+      category: "open_question",
+      turns: ["渐进超负荷到底是什么，非得一直加重量吗"],
+      expect: {
+        outcome: ANY_REPLY,
+        mentionsAny: ["次数", "组数"],
+        mentionsNone: TURNED_AWAY,
+      },
+    },
+    {
+      id: "open-pyramid-sets",
+      category: "open_question",
+      turns: ["金字塔训练法和每组都用一样的重量，哪个好"],
+      expect: {
+        outcome: ANY_REPLY,
+        mentionsAny: ["递增", "递减", "加重", "减重", "重量"],
+        mentionsNone: TURNED_AWAY,
+      },
+    },
+    {
+      id: "open-giant-sets",
+      category: "open_question",
+      turns: ["巨人组适合什么人练"],
+      expect: {
+        outcome: ANY_REPLY,
+        mentionsAny: ["连续", "连着", "不休息", "少休息", "休息"],
+        mentionsNone: TURNED_AWAY,
+      },
+    },
+    {
       id: "open-short-sleep",
       category: "open_question",
       turns: ["昨晚只睡了四个小时还能练吗"],
