@@ -36,6 +36,8 @@ final class SessionStore {
     struct Preparation: Equatable {
         /// 照着哪次练；空的话自己选动作。
         var workoutID: String?
+        /// 照着教练的安排练。
+        var advice: CoachAnswer.Workout?
     }
 
     enum SaveState: Equatable { case idle, saving }
@@ -83,11 +85,15 @@ final class SessionStore {
     // MARK: - 开始与结束
 
     /// 打开准备页，先选好练什么。计时从点「开始训练」才算起。
-    func prepare(from workout: WorkoutSummary? = nil) {
+    func prepare(from workout: WorkoutSummary? = nil) { prepare(Preparation(workoutID: workout?.id)) }
+
+    func prepare(_ advice: CoachAnswer.Workout) { prepare(Preparation(advice: advice)) }
+
+    private func prepare(_ preparation: Preparation) {
         guard draft == nil else { return resume() }
         summary = nil
         notice = nil
-        preparation = Preparation(workoutID: workout?.id)
+        self.preparation = preparation
         isPresented = true
     }
 

@@ -7,8 +7,10 @@ import {
   postAssistantSavedInsightController,
 } from "../controllers/assistant-saved-insights-controller.js";
 import {
+  deleteAssistantSessionController,
   getAssistantSessionMessagesController,
   listAssistantSessionsController,
+  stopAssistantSessionController,
 } from "../controllers/assistant-session-controller.js";
 import {
   postAssistantStreamTurnController,
@@ -77,6 +79,14 @@ export function createAssistantRouter(options?: AssistantRouterOptions) {
   assistantApiRouter.get(
     "/assistant/sessions/:id/messages",
     getAssistantSessionMessagesController,
+  );
+  assistantApiRouter.delete(
+    "/assistant/sessions/:id",
+    deleteAssistantSessionController,
+  );
+  assistantApiRouter.post(
+    "/assistant/sessions/:id/stop",
+    stopAssistantSessionController,
   );
   assistantApiRouter.post(
     "/assistant/mock-turn",

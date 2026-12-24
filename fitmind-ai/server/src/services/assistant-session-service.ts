@@ -1,10 +1,15 @@
 import {
+  deleteChatSessionForUser,
   findChatSessionByIdForUser,
   listChatSessionPageForUser,
   listMessagesForSession,
   type ChatMessageRow,
 } from "../db/chat-repository.js";
 import { HttpError } from "../utils/http-error.js";
+import {
+  activeCoachTurn,
+  stopCoachTurn,
+} from "./assistant/active-coach-turns.js";
 
 /** One restored chat message; mirrors `shared/src/assistant-session.ts`. */
 export type AssistantSessionMessageDto =
@@ -25,6 +30,7 @@ export type AssistantSessionMessageDto =
 export interface AssistantSessionMessagesDto {
   session_id: string;
   messages: AssistantSessionMessageDto[];
+  pending_question: string | null;
 }
 
 export interface AssistantSessionSummaryDto {
@@ -98,12 +104,54 @@ export async function getAssistantSessionMessages(
     throw new HttpError(404, "NOT_FOUND", "Chat session was not found.");
   }
 
-  const rows = await listMessagesForSession(session.id, input.userId);
+  let turn = activeCoachTurn(input.userId, session.id);
+  let rows = await listMessagesForSession(session.id, input.userId);
+
+  // A turn that ended while reading is stored by now; without reading again it
+  // could show up as both pending and stored.
+  while (turn !== null && turn !== activeCoachTurn(input.userId, session.id)) {
+    turn = activeCoachTurn(input.userId, session.id);
+    rows = await listMessagesForSession(session.id, input.userId);
+  }
+
+  const replaced = new Set(turn?.replacedMessageIds);
 
   return {
     session_id: session.id,
-    messages: rows.flatMap(mapMessageRow),
+    messages: rows
+      .filter((row) => !replaced.has(row.id))
+      .flatMap(mapMessageRow),
+    pending_question: turn?.question ?? null,
   };
+}
+
+/**
+ * Delete one user-owned chat session with all its messages.
+ *
+ * @param input - Session id and the authenticated user id.
+ * @throws HttpError 404 when the session is absent or owned by someone else.
+ */
+export async function deleteAssistantSession(
+  input: GetAssistantSessionMessagesInput,
+): Promise<void> {
+  // Otherwise the running turn would try to store into a deleted session.
+  await stopCoachTurn(input.userId, input.sessionId);
+
+  if (!(await deleteChatSessionForUser(input.sessionId, input.userId))) {
+    throw new HttpError(404, "NOT_FOUND", "Chat session was not found.");
+  }
+}
+
+/**
+ * Stop the answer being written in one session.
+ *
+ * @param input - Session id and the authenticated user id.
+ * @returns Whether an answer was being written.
+ */
+export async function stopAssistantSession(
+  input: GetAssistantSessionMessagesInput,
+): Promise<{ stopped: boolean }> {
+  return { stopped: await stopCoachTurn(input.userId, input.sessionId) };
 }
 
 function mapMessageRow(row: ChatMessageRow): AssistantSessionMessageDto[] {

@@ -31,6 +31,8 @@ function observation(
     answerText: "",
     hasClarification: false,
     hasPlan: false,
+    workoutDraft: null,
+    followUps: [],
     sourceCount: 0,
     error: null,
     serverUnverifiedClaims: [],
@@ -349,5 +351,47 @@ describe("summarizeTurnEval", () => {
         },
       ]),
     ).toMatchObject({ gatePassed: true, reviewCases: ["d"] });
+  });
+});
+
+describe("what the iPhone app shows beside the text", () => {
+  const grade = (
+    expected: TurnEvalCase["expect"],
+    overrides: Partial<TurnEvalObservation>,
+  ) =>
+    gradeTurnEvalCase(
+      { id: "x", category: "phone", turns: ["今天练什么"], expect: expected },
+      [observation({ answerText: "今天推。", ...overrides })],
+      IDS,
+    ).failures;
+
+  it("checks that a workout is there, or is not, and lacks an exercise", () => {
+    const wanted = { outcome: "direct", hasWorkoutDraft: true } as const;
+
+    expect(grade(wanted, { workoutDraft: ["哑铃卧推"] })).toEqual([]);
+    expect(grade(wanted, {})).toHaveLength(1);
+    expect(
+      grade(
+        { outcome: "direct", hasWorkoutDraft: false },
+        { workoutDraft: ["哑铃卧推"] },
+      ),
+    ).toHaveLength(1);
+    expect(
+      grade(
+        { ...wanted, draftWithout: "杠铃卧推" },
+        { workoutDraft: ["杠铃卧推"] },
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("checks that follow-up questions are there, or are not", () => {
+    const offered = { followUps: ["换成哑铃呢"] };
+
+    expect(grade({ outcome: "direct", hasFollowUps: true }, offered)).toEqual(
+      [],
+    );
+    expect(
+      grade({ outcome: "direct", hasFollowUps: false }, offered),
+    ).toHaveLength(1);
   });
 });

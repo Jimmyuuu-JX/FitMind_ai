@@ -154,6 +154,10 @@ extension DraftExercise {
     }
 
     var plannedSummary: String? {
+        // 次数定了、重量还没有的，别写成自重。
+        if !allowsBlankWeight, sets.allSatisfy({ $0.weightKg == nil }), let reps = sets.first?.reps {
+            return "\(sets.count) 组 × \(reps)，重量边练边定"
+        }
         let planned = sets.compactMap { set in
             set.reps.map { PreviousSet(weightKg: set.weightKg ?? 0, reps: $0, isWarmup: set.isWarmup) }
         }

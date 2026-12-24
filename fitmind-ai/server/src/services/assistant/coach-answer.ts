@@ -3,6 +3,10 @@ import type {
   AssistantStructuredAnswer,
 } from "./assistant-answer-composer.js";
 import type { AssistantRoutedIntent } from "./assistant-intent-router.js";
+import {
+  PROPOSE_WORKOUT_TOOL_NAME as PROPOSE_TOOL,
+  type WorkoutProposal,
+} from "../ai/tools/workout-proposal.js";
 
 /** One tool call the coach made in a turn, with the full result it received. */
 export interface CoachToolRun {
@@ -10,6 +14,7 @@ export interface CoachToolRun {
   args: unknown;
   ok: boolean;
   output: unknown;
+  durationMs?: number | undefined;
 }
 
 const BULLET_PREFIX = /^\s*(?:[-*•·]|\d+[.、)])\s*/u;
@@ -89,7 +94,10 @@ export function coachIntentFor(runs: CoachToolRun[]): AssistantRoutedIntent {
   const names = new Set(runs.filter((run) => run.ok).map((run) => run.name));
   const usedKnowledge = names.has("search_training_knowledge");
   const usedData = [...names].some(
-    (name) => name !== "search_training_knowledge" && name !== "find_exercises",
+    (name) =>
+      name !== "search_training_knowledge" &&
+      name !== "find_exercises" &&
+      name !== PROPOSE_TOOL,
   );
 
   if (usedKnowledge && usedData) {
@@ -112,11 +120,146 @@ export function coachIntentFor(runs: CoachToolRun[]): AssistantRoutedIntent {
     return "weekly_report";
   }
 
-  if (names.has("get_recommendation_context")) {
+  if (names.has("get_recommendation_context") || names.has(PROPOSE_TOOL)) {
     return "recommendation";
   }
 
   return usedData ? "summary" : "unsupported";
+}
+
+/**
+ * Removes headings, bold marks and blank lines, which the chat does not show.
+ *
+ * @param text - The model's reply, whole or the part received so far.
+ * @returns The text as the user sees it.
+ */
+export function cleanAnswerText(text: string): string {
+  return text
+    .split("\n")
+    .map((line) =>
+      line
+        .replace(/^#+\s*/u, "")
+        .replace(/\*\*/gu, "")
+        .trim(),
+    )
+    .filter((line) => line !== "")
+    .join("\n");
+}
+
+const FOLLOW_UP_LABEL = "追问";
+/** Without the colon the model is talking about the line, which is dropped. */
+const FOLLOW_UP_LINE = /^\s*追问(?:\s*[:：]\s*(.*)|.*)$/u;
+const MAX_FOLLOW_UPS = 3;
+const MAX_FOLLOW_UP_LENGTH = 24;
+
+/**
+ * Takes the questions the model offers for the next turn out of its reply.
+ *
+ * @param reply - The model's reply, whole or the part received so far.
+ * @returns The reply without that line, and the questions.
+ */
+export function splitFollowUps(reply: string): {
+  text: string;
+  followUps: string[];
+} {
+  const lines = reply.split("\n");
+  const index = lines.findIndex((line) => FOLLOW_UP_LINE.test(line));
+
+  if (index === -1) {
+    return { text: reply, followUps: [] };
+  }
+
+  const listed = (FOLLOW_UP_LINE.exec(lines[index]!)?.[1] ?? "").split(
+    /[|｜]/u,
+  );
+  // A lone entry is not the list asked for; usually it says 「不写」.
+  const questions = (listed.length < 2 ? [] : listed)
+    .map((question) => question.trim())
+    .filter(
+      (question) =>
+        question !== "" && Array.from(question).length <= MAX_FOLLOW_UP_LENGTH,
+    );
+
+  return {
+    text: lines.slice(0, index).join("\n"),
+    followUps: [...new Set(questions)].slice(0, MAX_FOLLOW_UPS),
+  };
+}
+
+/** The part of an unfinished reply that is certain to stay as it is. */
+function settledText(raw: string): string {
+  const { text } = splitFollowUps(raw);
+  const lastBreak = text.lastIndexOf("\n");
+  const lastLine = text.slice(lastBreak + 1).trim();
+  const mayBeLabel = lastLine !== "" && FOLLOW_UP_LABEL.startsWith(lastLine);
+
+  return cleanAnswerText(
+    mayBeLabel ? text.slice(0, Math.max(0, lastBreak)) : text,
+  ).replace(/[*#\s]+$/u, "");
+}
+
+/**
+ * Passes a reply on while it is being written.
+ *
+ * What it sends is always the beginning of the cleaned final text, so the
+ * pieces add up to the stored answer. Marks that may still turn into bold or a
+ * heading, or into the line with follow-up questions, are held back until the
+ * next piece decides.
+ */
+export class AnswerStream {
+  private raw = "";
+  private sent = "";
+
+  /** @returns The new visible text, or an empty string. */
+  public push(piece: string): string {
+    this.raw += piece;
+    return this.advance(settledText(this.raw));
+  }
+
+  public get hasSent(): boolean {
+    return this.sent !== "";
+  }
+
+  /** The visible text so far, for a reply the user stopped. */
+  public get visible(): string {
+    return this.sent;
+  }
+
+  /**
+   * @param text - The final answer text.
+   * @returns What is still missing, or null when the text sent so far is not
+   *   its beginning and has to be replaced.
+   */
+  public rest(text: string): string | null {
+    return text.startsWith(this.sent) ? text.slice(this.sent.length) : null;
+  }
+
+  public reset(): void {
+    this.raw = "";
+    this.sent = "";
+  }
+
+  private advance(text: string): string {
+    if (!text.startsWith(this.sent)) {
+      return "";
+    }
+
+    const added = text.slice(this.sent.length);
+
+    this.sent = text;
+    return added;
+  }
+}
+
+/** The last workout the coach laid out in a turn, for the app to open. */
+export function workoutDraftFrom(
+  runs: CoachToolRun[],
+): WorkoutProposal | undefined {
+  const run = runs
+    .filter((item) => item.ok && item.name === PROPOSE_TOOL)
+    .at(-1);
+
+  return run === undefined ? undefined : (run.output as WorkoutProposal);
 }
 
 /**
@@ -135,15 +278,7 @@ export function buildCoachAnswer(
   text: string,
   runs: CoachToolRun[],
 ): AssistantStructuredAnswer {
-  const lines = text
-    .split("\n")
-    .map((line) =>
-      line
-        .replace(/^#+\s*/u, "")
-        .replace(/\*\*/gu, "")
-        .trim(),
-    )
-    .filter((line) => line !== "");
+  const lines = cleanAnswerText(text).split("\n");
   const summary = lines[0] ?? "";
   const bullets: string[] = [];
   let recommendation = "";

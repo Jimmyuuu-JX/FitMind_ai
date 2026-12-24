@@ -15,7 +15,12 @@ export type AssistantStreamEvent =
       type: "provider_selected";
       provider: "mock" | "anthropic" | "groq" | "openai_compatible";
     }
-  | { type: "tool_call_started"; tool_name: string }
+  | {
+      type: "tool_call_started";
+      tool_name: string;
+      /** What is being looked up, in the user's words: 「杠铃卧推」. */
+      subject?: string | undefined;
+    }
   | {
       type: "tool_call_finished";
       tool_name: string;
@@ -38,6 +43,8 @@ export type AssistantStreamEvent =
       observation: string;
     }
   | { type: "answer_delta"; text: string }
+  /** Drop the answer text received so far; what follows replaces it. */
+  | { type: "answer_reset" }
   | { type: "structured_output"; output: unknown }
   | {
       type: "done";

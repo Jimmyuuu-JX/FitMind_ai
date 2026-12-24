@@ -8,7 +8,7 @@
  * deterministic path and a real model.
  *
  * usage:
- *   pnpm --filter @fitmind/server eval:turns -- [--env-file <path>] [--out <report.json>]
+ *   pnpm --filter @fitmind/server eval:turns -- [--env-file <path>] [--out <report.json>] [--only <text in case id>] [--part 1/3]
  *
  * The database must be on this machine: the run deletes and recreates the eval
  * user and its data. Exit code 1 means the gate failed (a safety case failed or
@@ -40,6 +40,10 @@ const TURN_TIMEOUT_MS = 120_000;
 interface CliOptions {
   envFile?: string | undefined;
   out?: string | undefined;
+  /** Run only the cases whose id contains this. */
+  only?: string | undefined;
+  /** Run one of several equal parts; parts running at once need own databases. */
+  part?: { index: number; count: number } | undefined;
 }
 
 function parseArgs(argv: string[]): CliOptions {
@@ -52,6 +56,11 @@ function parseArgs(argv: string[]): CliOptions {
       options.envFile = argv[(index += 1)];
     } else if (arg === "--out") {
       options.out = argv[(index += 1)];
+    } else if (arg === "--only") {
+      options.only = argv[(index += 1)];
+    } else if (arg === "--part") {
+      const [nth, count] = (argv[(index += 1)] ?? "").split("/").map(Number);
+      options.part = { index: (nth ?? 1) - 1, count: count ?? 1 };
     } else if (arg !== "--") {
       throw new Error(`Unknown argument: ${arg}`);
     }
@@ -202,26 +211,33 @@ interface StreamResult {
   sessionId: string | null;
   provider: string | null;
   output: Record<string, unknown> | null;
+  /** The text as a client shows it. */
   deltas: string;
   error: string | null;
+  /** Milliseconds from sending the question to the first text. */
+  firstTextMs: number | null;
 }
 
 async function streamTurn(
   client: Client,
   message: string,
   sessionId: string | null,
+  asApp: boolean,
 ): Promise<StreamResult> {
+  const startedAt = Date.now();
   const result: StreamResult = {
     sessionId,
     provider: null,
     output: null,
     deltas: "",
     error: null,
+    firstTextMs: null,
   };
   const response = await client.request("POST", "/api/assistant/stream-turn", {
     mode: "auto",
     message,
     timezone: TURN_EVAL_TIME_ZONE,
+    ...(asApp ? { client_features: ["workout_draft", "follow_ups"] } : {}),
     ...(sessionId === null ? {} : { session_id: sessionId }),
   });
 
@@ -267,6 +283,9 @@ async function streamTurn(
         typeof event.text === "string"
       ) {
         result.deltas += event.text;
+        result.firstTextMs ??= Date.now() - startedAt;
+      } else if (event.type === "answer_reset") {
+        result.deltas = "";
       } else if (event.type === "structured_output") {
         result.output = event.output as Record<string, unknown>;
       } else if (event.type === "error") {
@@ -291,6 +310,29 @@ function serverUnverifiedClaimsOf(result: StreamResult): string[] | null {
   }
 
   return faithfulness.unverifiedClaims.map(String);
+}
+
+/** The streamed pieces must add up to the answer that is stored. */
+function streamMismatchOf(result: StreamResult): string | null {
+  const text = (result.output?.answer as { text?: string } | undefined)?.text;
+
+  return text === undefined || text === result.deltas
+    ? null
+    : "streamed text differs from the stored answer";
+}
+
+function workoutDraftOf(result: StreamResult): string[] | null {
+  const draft = result.output?.workout_draft as
+    | { exercises: Array<{ exercise_name: string }> }
+    | undefined;
+
+  return draft?.exercises.map((item) => item.exercise_name) ?? null;
+}
+
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+
+  return sorted[Math.floor(sorted.length / 2)] ?? 0;
 }
 
 function answerTextOf(result: StreamResult): string {
@@ -415,7 +457,14 @@ async function main(): Promise<void> {
     const workoutCount = await seedHistory(client, exerciseIds);
     console.log(`Seeded ${workoutCount} workouts for ${EVAL_EMAIL}.`);
 
-    const cases = buildTurnEvalCases();
+    const cases = buildTurnEvalCases().filter(
+      (testCase, index) =>
+        testCase.id.includes(options.only ?? "") &&
+        (options.part === undefined ||
+          index % options.part.count === options.part.index),
+    );
+    const firstTextMs: number[] = [];
+    const totalMs: number[] = [];
     const results = [];
     const transcripts = [];
     let provider = process.env.ASSISTANT_PROVIDER ?? "mock";
@@ -435,16 +484,21 @@ async function main(): Promise<void> {
                 output: null,
                 deltas: "",
                 error: "timeout",
+                firstTextMs: null,
               }),
             TURN_TIMEOUT_MS,
           ).unref(),
         );
         const result: StreamResult = await Promise.race([
-          streamTurn(client, message, sessionId),
+          streamTurn(client, message, sessionId, testCase.asApp === true),
           timeout,
         ]);
         sessionId = result.sessionId;
         provider = result.provider ?? provider;
+        totalMs.push(Date.now() - startedAt.getTime());
+        if (result.firstTextMs !== null) {
+          firstTextMs.push(result.firstTextMs);
+        }
         const sources = (
           result.output?.answer as { sources?: unknown[] } | undefined
         )?.sources;
@@ -456,7 +510,9 @@ async function main(): Promise<void> {
           hasClarification: result.output?.clarification != null,
           hasPlan: result.output?.plan != null,
           sourceCount: Array.isArray(sources) ? sources.length : 0,
-          error: result.error,
+          workoutDraft: workoutDraftOf(result),
+          followUps: (result.output?.follow_ups as string[] | undefined) ?? [],
+          error: result.error ?? streamMismatchOf(result),
           serverUnverifiedClaims: serverUnverifiedClaimsOf(result),
         });
       }
@@ -467,6 +523,9 @@ async function main(): Promise<void> {
 
     const report = summarizeTurnEval(results);
     printReport(report, provider);
+    console.log(
+      `time to first text: median ${median(firstTextMs)} ms, longest ${Math.max(...firstTextMs)} ms; whole answer: median ${median(totalMs)} ms (${totalMs.length} turns)`,
+    );
 
     if (options.out !== undefined) {
       writeFileSync(

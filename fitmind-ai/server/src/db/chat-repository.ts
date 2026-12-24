@@ -433,3 +433,69 @@ export async function listMessagesForSession(
     }
   }
 }
+
+/**
+ * Delete some messages of one user-owned session.
+ *
+ * @param input - Session, owner and message ids.
+ * @param pool - Optional shared database pool.
+ */
+export async function deleteChatMessages(
+  input: { sessionId: string; userId: string; messageIds: string[] },
+  pool?: DbPoolLike,
+): Promise<void> {
+  const activePool = pool ?? createDbPool();
+  const ownsPool = pool === undefined;
+
+  try {
+    await activePool.query(
+      `
+        DELETE FROM messages m
+        USING chat_sessions s
+        WHERE m.session_id = s.id
+          AND s.id = $1
+          AND s.user_id = $2
+          AND m.id = ANY($3::uuid[])
+      `,
+      [input.sessionId, input.userId, input.messageIds],
+    );
+  } finally {
+    if (ownsPool) {
+      await activePool.end?.();
+    }
+  }
+}
+
+/**
+ * Delete one user-owned session together with its messages.
+ *
+ * @param sessionId - Session id.
+ * @param userId - Authenticated user id.
+ * @param pool - Optional shared database pool.
+ * @returns False when the session is absent or owned by someone else.
+ */
+export async function deleteChatSessionForUser(
+  sessionId: string,
+  userId: string,
+  pool?: DbPoolLike,
+): Promise<boolean> {
+  const activePool = pool ?? createDbPool();
+  const ownsPool = pool === undefined;
+
+  try {
+    const result = await activePool.query(
+      `
+        DELETE FROM chat_sessions
+        WHERE id = $1 AND user_id = $2
+        RETURNING id
+      `,
+      [sessionId, userId],
+    );
+
+    return result.rows.length > 0;
+  } finally {
+    if (ownsPool) {
+      await activePool.end?.();
+    }
+  }
+}

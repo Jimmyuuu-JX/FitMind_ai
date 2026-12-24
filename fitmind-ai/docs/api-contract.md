@@ -472,9 +472,34 @@ When exceeded, both endpoints return:
 
 ### POST /api/assistant/stream-turn（SSE，主入口）
 
-见「6.1 SSE 事件契约」。请求体：`mode` / `message` / `start_date` / `end_date` / 可选 `exercise_id` / 可选 `session_id`（带上即续用同一会话）。
+请求体：`mode` / `message` / `start_date` / `end_date` / 可选 `exercise_id` / 可选 `session_id`（带上即续用同一会话），以及两个可选字段：
+
+- `client_features`：客户端除了文字还能显示什么。`"workout_draft"` 会让教练把一次训练安排成能打开的草稿，`"follow_ups"` 会让回答附带可以接着问的问题。不认识的名字会被忽略；不带就只有文字。
+- `replace_message_id`：重新回答或改问题重发时，带上会话最后一条回答的 id。新回答存好以后，旧的那一问一答才删除；中途失败或停止时旧的还在。不是最后一条回答时返回 `VALIDATION_ERROR`。
+
+事件按顺序推送，每条是 `event: <type>` 加一行 `data: <JSON>`：
+
+| 事件 | 含义 |
+| --- | --- |
+| `state` | 进行到哪一步。没有新内容时每 15 秒重发一次当前状态，用来保持连接 |
+| `session` | 会话 id，最先到 |
+| `provider_selected` | 用哪个提供方回答 |
+| `tool_call_started` / `tool_call_finished` | 查资料的开始与结束；几项可以同时进行。`subject` 可选，是正在查的动作名 |
+| `agent_step_started` / `agent_step_finished` | 周计划流程的步骤 |
+| `answer_delta` | 新写出的一段文字，模型边写边推 |
+| `answer_reset` | 前面收到的文字作废，清空后接着收 |
+| `structured_output` | 完整回答，见下 |
+| `done` / `error` | 结束 |
+
+连接断开不会中断回答：服务端写完照常存下来，客户端用会话读回接口取。要中断用 `POST /api/assistant/sessions/:id/stop`。
 
 `structured_output` 事件（以及 `mock-turn` 的 JSON）是一次回答的结构化内容，形状见服务端 `MockAssistantTurnResponseData`。可选字段 `safety: { "boundary": "medical_boundary" }` 只出现在服务端因问题涉及疼痛、伤病或医疗判断而预先拦下、改用固定安全文案的回答上；其他回答没有这个字段。它不带分类原因（原因只留在服务端遥测），并随回答一起落库，所以下面的会话读回接口里也有。客户端据此识别安全回答，不从回答文字推断。
+
+其余可选字段：
+
+- `workout_draft`：`{ title, light, exercises: [{ exercise_id, exercise_name, sets, reps }], left_out }`。一次训练的草稿，服务端没有保存任何训练。重量不在里面，由客户端按用户的记录定；`light` 为真时应该调低。动作已按训练档案里的器械和伤病筛过；`left_out` 是没安排上的动作名，不说明原因。
+- `follow_ups`：最多 3 个可以接着问的问题。
+- `ended`：回答不完整的原因，`"stopped"` 是用户停的，`"failed"` 是中途断了；完整的回答没有这个字段。
 
 ### POST /api/assistant/mock-turn
 
@@ -512,6 +537,7 @@ When exceeded, both endpoints return:
 
 - 会话不存在或属于其他用户，返回同一个 `404 NOT_FOUND`（`"Chat session was not found."`），不披露其他用户的会话是否存在。`:id` 不是 UUID 时返回 `400`。
 - 只返回 `user` 与 `assistant` 消息；不返回 `tool` 消息，也不返回 `usage`、`metadata`。
+- `pending_question` 是正在回答的问题，没有时为 `null`。断线后回来的客户端据此知道回答还在写，过一会儿再读一次就有。正在重新回答时，即将被换掉的那一问一答不在 `messages` 里；没答成的话它会重新出现。
 - 助手消息的 `structured_output` 是当时流式接口 `structured_output` 事件的内容，`message_id` 已补为该行的 id；没有存结构时为 `null`。
 
 **Response 200**：
@@ -530,10 +556,19 @@ When exceeded, both endpoints return:
         "created_at": "2026-11-20T10:00:05.000Z",
         "structured_output": { "message_id": "uuid", "answer": { "summary": "…" } }
       }
-    ]
+    ],
+    "pending_question": null
   }
 }
 ```
+
+### POST /api/assistant/sessions/:id/stop
+
+停下正在写的回答（鉴权）。已经写出的部分会存下来，带 `ended: "stopped"`；一个字都还没写时什么也不存。返回 `{ "stopped": true }`；没有正在写的回答，或会话不属于当前用户时返回 `{ "stopped": false }`。
+
+### DELETE /api/assistant/sessions/:id
+
+删除当前用户自己的一个会话和里面的全部消息（鉴权），不能恢复。返回 `{ "id": "uuid" }`；会话不存在或属于其他用户时返回同一个 `404 NOT_FOUND`。从对话里保存过的结论和计划不受影响。
 
 ------
 

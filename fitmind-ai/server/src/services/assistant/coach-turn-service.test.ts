@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
+  ToolChatOptions,
   ToolChatRequest,
   ToolChatResult,
 } from "../ai/openai-compatible-tool-chat.js";
@@ -31,6 +32,7 @@ const chatRepo = vi.hoisted(() => ({
   createChatMessage: vi.fn(async () => ({
     id: "33333333-3333-4333-8333-333333333333",
   })),
+  deleteChatMessages: vi.fn(async () => undefined),
 }));
 
 vi.mock("../../db/chat-repository.js", () => chatRepo);
@@ -46,7 +48,13 @@ vi.mock("../ai/openai-compatible-provider-config.js", () => ({
 
 const toolChat = vi.hoisted(() => ({
   runOpenAiCompatibleToolChat:
-    vi.fn<(request: ToolChatRequest) => Promise<ToolChatResult>>(),
+    vi.fn<
+      (
+        request: ToolChatRequest,
+        config?: unknown,
+        options?: ToolChatOptions,
+      ) => Promise<ToolChatResult>
+    >(),
 }));
 
 vi.mock("../ai/openai-compatible-tool-chat.js", () => toolChat);
@@ -70,6 +78,8 @@ const legacy = vi.hoisted(() => ({
 vi.mock("./assistant-orchestrator-service.js", () => legacy);
 
 const { runAssistantTurn } = await import("./coach-turn-service.js");
+const { activeCoachTurn, stopCoachTurn } =
+  await import("./active-coach-turns.js");
 
 function guard(
   decisions: Array<"allow" | "fallback">,
@@ -131,6 +141,8 @@ const BENCH_ID = "44444444-4444-4444-8444-444444444444";
 
 beforeEach(() => {
   vi.clearAllMocks();
+  toolChat.runOpenAiCompatibleToolChat.mockReset();
+  executor.executeAiTool.mockReset();
   env.assistantEngine = "coach";
   env.assistantProvider = "openai_compatible";
 });
@@ -484,7 +496,7 @@ describe("coach turn", () => {
   });
 
   it("falls back to the deterministic pipeline when the first model call fails", async () => {
-    toolChat.runOpenAiCompatibleToolChat.mockResolvedValueOnce(
+    toolChat.runOpenAiCompatibleToolChat.mockResolvedValue(
       reply({ ok: false, status: 500 }),
     );
 
@@ -494,7 +506,31 @@ describe("coach turn", () => {
       { providerGuard: guard(["allow"]) },
     );
 
-    expect(legacy.runMockAssistantTurn).toHaveBeenCalledOnce();
+    expect(toolChat.runOpenAiCompatibleToolChat).toHaveBeenCalledTimes(2);
+    // In the session already announced, not in a second one.
+    expect(legacy.runMockAssistantTurn).toHaveBeenCalledExactlyOnceWith(
+      "u1",
+      {
+        mode: "auto",
+        message: "我卧推最近怎么样",
+        session_id: "11111111-1111-4111-8111-111111111111",
+      },
+      expect.anything(),
+    );
+  });
+
+  it("does not retry a request the provider rejects", async () => {
+    toolChat.runOpenAiCompatibleToolChat.mockResolvedValue(
+      reply({ ok: false, status: 401 }),
+    );
+
+    await runAssistantTurn(
+      "u1",
+      { mode: "auto", message: "我卧推最近怎么样" },
+      { providerGuard: guard([]) },
+    );
+
+    expect(toolChat.runOpenAiCompatibleToolChat).toHaveBeenCalledOnce();
   });
 
   it("answers medical questions without calling the model or spending budget", async () => {
@@ -574,5 +610,429 @@ describe("coach turn", () => {
     expect(JSON.parse((toolMessage as { content: string }).content)).toEqual({
       error: "arguments are not valid JSON",
     });
+  });
+});
+
+const SESSION_ID = "22222222-2222-4222-8222-222222222222";
+
+/** A model reply that arrives in pieces. */
+function typed(
+  pieces: string[],
+  partial: Partial<ToolChatResult> = {},
+): (
+  request: ToolChatRequest,
+  config?: unknown,
+  options?: ToolChatOptions,
+) => Promise<ToolChatResult> {
+  return async (_request, _config, options) => {
+    for (const piece of pieces) {
+      await options?.onText?.(piece);
+    }
+    return reply({ content: pieces.join(""), ...partial });
+  };
+}
+
+async function eventsOf(
+  input: Record<string, unknown>,
+): Promise<{ events: AssistantStreamEvent[]; response: unknown }> {
+  const events: AssistantStreamEvent[] = [];
+  const { response } = await runAssistantTurn(
+    "u1",
+    { mode: "auto", message: "我卧推最近怎么样", ...input },
+    { providerGuard: guard([]), onEvent: (event) => void events.push(event) },
+  );
+
+  return { events, response };
+}
+
+/** What a client shows after applying the text events in order. */
+function shown(events: AssistantStreamEvent[]): string {
+  return events.reduce(
+    (text, event) =>
+      event.type === "answer_reset"
+        ? ""
+        : event.type === "answer_delta"
+          ? text + event.text
+          : text,
+    "",
+  );
+}
+
+function storedTurn(count: number): unknown[] {
+  return Array.from({ length: count }, (_, index) => [
+    {
+      id: `q${index}`,
+      role: "user",
+      content: [{ type: "text", text: `问题${index}` }],
+      structured_output: null,
+    },
+    {
+      id: `a${index}`,
+      role: "assistant",
+      content: [],
+      structured_output: { answer: { text: `回答${index}` } },
+    },
+  ]).flat();
+}
+
+describe("streaming", () => {
+  it("passes the reply on as it is written, without marks", async () => {
+    toolChat.runOpenAiCompatibleToolChat.mockImplementation(
+      typed(["**卧推**没", "掉，*", "*别急**。\n", "- 先睡好"]),
+    );
+
+    const { events } = await eventsOf({});
+    const deltas = events.filter((event) => event.type === "answer_delta");
+
+    expect(deltas.length).toBeGreaterThan(2);
+    expect(shown(events)).toBe("卧推没掉，别急。\n- 先睡好");
+    expect(events.some((event) => event.type === "answer_reset")).toBe(false);
+  });
+
+  it("takes back what was said before a lookup", async () => {
+    toolChat.runOpenAiCompatibleToolChat
+      .mockImplementationOnce(
+        typed(["我先看看记录"], {
+          toolCalls: [
+            { id: "c1", name: "get_training_summary", arguments: "{}" },
+          ],
+        }),
+      )
+      .mockImplementationOnce(typed(["练得很稳"]));
+    executor.executeAiTool.mockResolvedValue({});
+
+    const { events } = await eventsOf({});
+
+    expect(shown(events)).toBe("练得很稳");
+  });
+
+  it("starts over when a reply breaks off, and keeps the second one", async () => {
+    toolChat.runOpenAiCompatibleToolChat
+      .mockImplementationOnce(typed(["说到一半"], { ok: false }))
+      .mockImplementationOnce(typed(["这次说完了"]));
+
+    const { events, response } = await eventsOf({});
+
+    expect(shown(events)).toBe("这次说完了");
+    expect(response).not.toHaveProperty("ended");
+  });
+
+  it("keeps the part that arrived when the retry breaks off too", async () => {
+    toolChat.runOpenAiCompatibleToolChat.mockImplementation(
+      typed(["说到一半"], { ok: false }),
+    );
+
+    const { events, response } = await eventsOf({});
+
+    expect(shown(events)).toBe("说到一半");
+    expect(response).toMatchObject({
+      ended: "failed",
+      answer: { text: "说到一半" },
+    });
+    expect(legacy.runMockAssistantTurn).not.toHaveBeenCalled();
+  });
+
+  it("runs the lookups of one reply side by side and says what they are about", async () => {
+    toolChat.runOpenAiCompatibleToolChat
+      .mockResolvedValueOnce(
+        reply({
+          toolCalls: [
+            { id: "c1", name: "find_exercises", arguments: '{"query":"卧推"}' },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        reply({
+          toolCalls: [
+            {
+              id: "c2",
+              name: "get_exercise_progress",
+              arguments: `{"exercise_id":"${BENCH_ID}"}`,
+            },
+            { id: "c3", name: "get_muscle_load", arguments: "{}" },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(reply({ content: "好" }));
+    let running = 0;
+    let most = 0;
+    executor.executeAiTool.mockImplementation(async (_context, name) => {
+      running += 1;
+      most = Math.max(most, running);
+      // The first one asked for is the last one done.
+      await new Promise((resolve) =>
+        setTimeout(resolve, name === "get_exercise_progress" ? 20 : 5),
+      );
+      running -= 1;
+      return name === "find_exercises"
+        ? {
+            candidates: [{ exercise_id: BENCH_ID, exercise_name: "杠铃卧推" }],
+          }
+        : { name };
+    });
+
+    const { events } = await eventsOf({});
+
+    expect(most).toBe(2);
+    expect(
+      events.flatMap((event) =>
+        event.type === "tool_call_started" ? [event.subject] : [],
+      ),
+    ).toEqual(["卧推", "杠铃卧推", undefined]);
+    expect(
+      toolChat.runOpenAiCompatibleToolChat.mock.calls[2]![0].messages.slice(-2),
+    ).toEqual([
+      {
+        role: "tool",
+        tool_call_id: "c2",
+        content: '{"name":"get_exercise_progress"}',
+      },
+      {
+        role: "tool",
+        tool_call_id: "c3",
+        content: '{"name":"get_muscle_load"}',
+      },
+    ]);
+  });
+});
+
+describe("stopping", () => {
+  /** Says its pieces, then waits until the turn is stopped. */
+  function endless(pieces: string[]) {
+    return async (
+      _request: ToolChatRequest,
+      _config?: unknown,
+      options?: ToolChatOptions,
+    ): Promise<ToolChatResult> => {
+      for (const piece of pieces) {
+        await options?.onText?.(piece);
+      }
+      await new Promise<void>((resolve) => {
+        options?.signal?.addEventListener("abort", () => resolve());
+      });
+      return reply({ ok: false, status: 200, aborted: true });
+    };
+  }
+
+  it("stores what was written so far, without a number cut in half", async () => {
+    toolChat.runOpenAiCompatibleToolChat.mockImplementation(
+      endless(["卧推没掉。\n", "最好一次是 7"]),
+    );
+    const turn = eventsOf({ session_id: SESSION_ID });
+    await vi.waitFor(() =>
+      expect(activeCoachTurn("u1", SESSION_ID)?.question).toBe(
+        "我卧推最近怎么样",
+      ),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    // Someone else cannot stop it.
+    expect(await stopCoachTurn("u2", SESSION_ID)).toBe(false);
+    expect(await stopCoachTurn("u1", SESSION_ID)).toBe(true);
+    // Stopping waits until the turn is stored.
+    expect(chatRepo.createChatMessage).toHaveBeenCalledTimes(2);
+
+    const { response, events } = await turn;
+    expect(response).toMatchObject({
+      ended: "stopped",
+      answer: { text: "卧推没掉。\n最好一次是" },
+    });
+    expect(shown(events)).toBe("卧推没掉。\n最好一次是");
+    expect(toolChat.runOpenAiCompatibleToolChat).toHaveBeenCalledOnce();
+    expect(activeCoachTurn("u1", SESSION_ID)).toBeNull();
+  });
+
+  it("stores nothing when nothing was written yet", async () => {
+    toolChat.runOpenAiCompatibleToolChat.mockImplementation(endless([]));
+    const turn = eventsOf({ session_id: SESSION_ID });
+    await vi.waitFor(() =>
+      expect(activeCoachTurn("u1", SESSION_ID)).not.toBeNull(),
+    );
+
+    await stopCoachTurn("u1", SESSION_ID);
+    const { events } = await turn;
+
+    expect(chatRepo.createChatMessage).not.toHaveBeenCalled();
+    expect(events.at(-1)).toEqual({ type: "done", session_id: SESSION_ID });
+  });
+});
+
+describe("what the client can show", () => {
+  const DRAFT = {
+    title: "推",
+    light: false,
+    exercises: [
+      { exercise_id: BENCH_ID, exercise_name: "杠铃卧推", sets: 4, reps: 8 },
+    ],
+    left_out: [],
+  };
+
+  it("offers the workout tool and follow-ups only to clients that ask", async () => {
+    toolChat.runOpenAiCompatibleToolChat.mockResolvedValue(
+      reply({ content: "好" }),
+    );
+
+    await eventsOf({});
+    await eventsOf({ client_features: ["workout_draft", "follow_ups", "new"] });
+
+    const [plain, rich] = toolChat.runOpenAiCompatibleToolChat.mock.calls.map(
+      ([request]) => ({
+        tools: request.tools.map((tool) => tool.name),
+        prompt: request.messages[0]!.content,
+      }),
+    );
+    expect(plain!.tools).not.toContain("propose_workout");
+    expect(plain!.prompt).not.toMatch(/追问：|propose_workout/u);
+    expect(rich!.tools).toContain("propose_workout");
+    expect(rich!.prompt).toMatch(/追问：/u);
+  });
+
+  it("returns the workout and the follow-ups beside the text", async () => {
+    toolChat.runOpenAiCompatibleToolChat
+      .mockResolvedValueOnce(
+        reply({
+          toolCalls: [{ id: "c1", name: "propose_workout", arguments: "{}" }],
+        }),
+      )
+      .mockImplementationOnce(
+        typed(["今天推。\n", "追", "问：换成哑铃呢｜", "只有 30 分钟呢"]),
+      );
+    executor.executeAiTool.mockResolvedValue(DRAFT);
+
+    const { events, response } = await eventsOf({
+      client_features: ["workout_draft", "follow_ups"],
+    });
+
+    expect(shown(events)).toBe("今天推。");
+    expect(events.some((event) => event.type === "answer_reset")).toBe(false);
+    expect(response).toMatchObject({
+      answer: { text: "今天推。" },
+      workout_draft: DRAFT,
+      follow_ups: ["换成哑铃呢", "只有 30 分钟呢"],
+    });
+  });
+
+  it("does not take the proposed sets for something the user did", async () => {
+    toolChat.runOpenAiCompatibleToolChat
+      .mockResolvedValueOnce(
+        reply({
+          toolCalls: [{ id: "c1", name: "propose_workout", arguments: "{}" }],
+        }),
+      )
+      .mockResolvedValueOnce(reply({ content: "你上次练了 4 组" }));
+    executor.executeAiTool.mockResolvedValue(DRAFT);
+
+    const { response } = await eventsOf({ client_features: ["workout_draft"] });
+
+    expect(response).toMatchObject({
+      faithfulness: { status: "flagged", unverifiedClaims: ["4"] },
+    });
+  });
+
+  it("does not hand client-only fields to the deterministic pipeline", async () => {
+    env.assistantEngine = "legacy";
+
+    await eventsOf({ client_features: ["follow_ups"] });
+
+    expect(legacy.runMockAssistantTurn).toHaveBeenCalledWith(
+      "u1",
+      { mode: "auto", message: "我卧推最近怎么样" },
+      expect.anything(),
+    );
+  });
+});
+
+describe("long conversations", () => {
+  it("sends the last messages in full and the ones before in short", async () => {
+    chatRepo.listMessagesForSession.mockResolvedValueOnce(storedTurn(6));
+    toolChat.runOpenAiCompatibleToolChat.mockResolvedValue(
+      reply({ content: "好" }),
+    );
+
+    await eventsOf({ session_id: SESSION_ID });
+
+    const { messages } = toolChat.runOpenAiCompatibleToolChat.mock.calls[0]![0];
+    expect(messages).toHaveLength(10);
+    expect(messages[1]).toEqual({ role: "user", content: "问题2" });
+    expect(messages[0]!.content).toContain(
+      "用户：问题0\n你：回答0\n用户：问题1\n你：回答1",
+    );
+    expect(messages[0]!.content).not.toContain("问题2");
+  });
+
+  it("tells the model which workout it laid out earlier", async () => {
+    const [question, answer] = storedTurn(1) as [object, object];
+    chatRepo.listMessagesForSession.mockResolvedValueOnce([
+      question,
+      {
+        ...answer,
+        structured_output: {
+          answer: { text: "今天推。" },
+          workout_draft: {
+            exercises: [{ exercise_name: "杠铃卧推", sets: 4, reps: 8 }],
+          },
+        },
+      },
+    ]);
+    toolChat.runOpenAiCompatibleToolChat.mockResolvedValue(
+      reply({ content: "好" }),
+    );
+
+    await eventsOf({ session_id: SESSION_ID });
+
+    expect(
+      toolChat.runOpenAiCompatibleToolChat.mock.calls[0]![0].messages[2]!
+        .content,
+    ).toBe("今天推。\n（给用户安排了：杠铃卧推 4 组 8 次）");
+  });
+});
+
+describe("asking the last question again", () => {
+  const QUESTION = "66666666-6666-4666-8666-666666666666";
+  const ANSWER = "77777777-7777-4777-8777-777777777777";
+  const rows = [
+    ...storedTurn(1),
+    {
+      id: QUESTION,
+      role: "user",
+      content: [{ type: "text", text: "旧问题" }],
+      structured_output: null,
+    },
+    { id: ANSWER, role: "assistant", content: [], structured_output: null },
+  ];
+  const input = { session_id: SESSION_ID, replace_message_id: ANSWER };
+
+  it("leaves the old turn out and drops it once the new one is stored", async () => {
+    chatRepo.listMessagesForSession.mockResolvedValue(rows);
+    toolChat.runOpenAiCompatibleToolChat.mockResolvedValue(
+      reply({ content: "新回答" }),
+    );
+
+    await eventsOf(input);
+
+    expect(
+      JSON.stringify(toolChat.runOpenAiCompatibleToolChat.mock.calls[0]![0]),
+    ).not.toContain("旧问题");
+    expect(chatRepo.deleteChatMessages).toHaveBeenCalledExactlyOnceWith({
+      userId: "u1",
+      sessionId: SESSION_ID,
+      messageIds: [QUESTION, ANSWER],
+    });
+    expect(
+      chatRepo.deleteChatMessages.mock.invocationCallOrder[0],
+    ).toBeGreaterThan(
+      chatRepo.createChatMessage.mock.invocationCallOrder.at(-1)!,
+    );
+    chatRepo.listMessagesForSession.mockResolvedValue([]);
+  });
+
+  it("refuses to replace anything but the last answer", async () => {
+    chatRepo.listMessagesForSession.mockResolvedValueOnce(rows);
+
+    await expect(
+      eventsOf({ ...input, replace_message_id: QUESTION }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+    expect(chatRepo.deleteChatMessages).not.toHaveBeenCalled();
+    expect(chatRepo.createChatMessage).not.toHaveBeenCalled();
   });
 });

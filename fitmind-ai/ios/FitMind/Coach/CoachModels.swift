@@ -8,7 +8,11 @@ struct CoachQuestion: Encodable, Equatable, Sendable {
     var startDate: String?
     var endDate: String?
     var sessionId: String?
+    /// 重新回答时，要被换掉的那条回答。
+    var replaceMessageId: String?
     var timezone = TimeZone.current.identifier
+    /// 除了文字，app 还能显示什么。
+    var clientFeatures = ["workout_draft", "follow_ups"]
 }
 
 /// 一次回答的结构化部分（`structured_output`），只取 app 用到的字段。
@@ -38,7 +42,27 @@ struct CoachAnswer: Codable, Equatable, Sendable {
         var text: String { exerciseName ?? label ?? "" }
     }
 
+    /// 教练安排的一次训练，只有动作、组数和次数；重量由手机按记录定。
+    struct Workout: Codable, Equatable, Sendable {
+        struct Exercise: Codable, Equatable, Identifiable, Sendable {
+            var exerciseId: String
+            var exerciseName: String
+            var sets: Int
+            var reps: Int
+
+            var id: String { exerciseId }
+        }
+        var title: String
+        var light: Bool
+        var exercises: [Exercise]
+    }
+
+    var messageId: String?
     var answer: Body?
+    var workoutDraft: Workout?
+    var followUps: [String]?
+    /// 没答完整的原因：`stopped` 用户停的，`failed` 中途断了。
+    var ended: String?
     var faithfulness: Faithfulness?
     var safety: Safety?
     var clarification: Clarification?
@@ -89,6 +113,9 @@ struct CoachEvent: Decodable, Sendable {
     var state: String?
     var text: String?
     var sessionId: String?
+    var toolName: String?
+    /// 正在查的动作名。
+    var subject: String?
     var output: CoachAnswer?
 }
 
@@ -110,6 +137,8 @@ struct CoachHistory: Decodable, Sendable {
     }
 
     var messages: [Message]
+    /// 还在写回答的问题。
+    var pendingQuestion: String?
 }
 
 /// 以前的一次对话，标题是当时问的第一句。

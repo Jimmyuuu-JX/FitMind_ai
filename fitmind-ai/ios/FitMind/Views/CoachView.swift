@@ -7,6 +7,12 @@ struct CoachView: View {
     @State private var isFollowing = true
     @State private var isNearBottom = true
     @State private var isShowingPast = false
+    @State private var listener = SetListener()
+    @State private var answeredAt = Date.distantPast
+    @State private var replyHeight: CGFloat = 0
+    @State private var questionHeight: CGFloat = 0
+    @State private var visibleHeight: CGFloat = 0
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         NavigationStack {
@@ -39,6 +45,9 @@ struct CoachView: View {
                 }
             }
             .sheet(isPresented: $isShowingPast) { CoachSessionsView() }
+            .onDisappear { listener.stop() }
+            .onChange(of: coach.isAnswering) { if !coach.isAnswering { answeredAt = .now } }
+            .sensoryFeedback(trigger: coach.isAnswering) { _, isAnswering in isAnswering ? nil : .impact(weight: .light) }
         }
     }
 
@@ -55,11 +64,11 @@ struct CoachView: View {
             }
             Spacer()
             VStack(spacing: 0) {
-                suggestion("我最近练得怎么样", mode: "training_overview")
+                suggestion("今天练什么")
                 Palette.line.frame(height: 1).padding(.leading, 16)
-                suggestion("今天练什么", mode: "next_training_focus")
+                suggestion("我最近练得怎么样")
                 Palette.line.frame(height: 1).padding(.leading, 16)
-                suggestion("我是不是偏科", mode: "training_imbalance")
+                suggestion("我是不是偏科")
             }
             .card()
         }
@@ -68,8 +77,8 @@ struct CoachView: View {
         .onTapGesture { isTyping = false }
     }
 
-    private func suggestion(_ text: String, mode: String) -> some View {
-        Button { coach.ask(CoachQuestion(mode: mode, message: text)) } label: {
+    private func suggestion(_ text: String) -> some View {
+        Button { coach.ask(CoachQuestion(message: text)) } label: {
             HStack {
                 Text(text).font(.fmRow).foregroundStyle(Palette.ink)
                 Spacer()
@@ -89,11 +98,40 @@ struct CoachView: View {
                     isFollowing = true
                     withAnimation(.snappy(duration: 0.32)) { proxy.scrollTo(Self.bottomID, anchor: .bottom) }
                 }
-                .onChange(of: coach.messages.last) {
-                    if isFollowing { proxy.scrollTo(Self.bottomID, anchor: .bottom) }
+                .onChange(of: replyHeight) { follow(proxy) }
+                .overlay(alignment: .bottom) {
+                    if !isNearBottom, !isFollowing {
+                        Button {
+                            isFollowing = true
+                            withAnimation(.snappy(duration: 0.32)) { proxy.scrollTo(Self.bottomID, anchor: .bottom) }
+                        } label: {
+                            Image(systemName: "arrow.down").font(.fmBody.bold()).foregroundStyle(Palette.ink)
+                                .frame(width: 36, height: 36).background(Palette.card, in: .circle)
+                                .overlay { Circle().strokeBorder(Palette.lineStrong) }
+                                .frame(width: 44, height: 44).contentShape(.rect)
+                        }
+                        .buttonStyle(PressStyle(scale: 0.9))
+                        .accessibilityLabel("回到最新")
+                        .padding(.bottom, 8)
+                        .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                    }
                 }
+                .animation(.snappy(duration: 0.2), value: isNearBottom || isFollowing)
         }
     }
+
+    /// 一屏放得下就跟着写到底；放不下就把问题停在顶上，让人从头读。
+    private func follow(_ proxy: ScrollViewProxy) {
+        // 断线接回来的回答是一下子全到的，那时已经算答完了。
+        guard isFollowing, coach.isAnswering || answeredAt.timeIntervalSinceNow > -1 else { return }
+        guard replyHeight + questionHeight > visibleHeight, let question = lastQuestionID else {
+            return proxy.scrollTo(Self.bottomID, anchor: .bottom)
+        }
+        isFollowing = false
+        withAnimation(.snappy(duration: 0.32)) { proxy.scrollTo(question, anchor: UnitPoint(x: 0.5, y: 0.02)) }
+    }
+
+    private var lastQuestionID: UUID? { coach.messages.last { $0.role == .user }?.id }
 
     private static let bottomID = "bottom"
 
@@ -108,9 +146,21 @@ struct CoachView: View {
                             .background(Palette.primary, in: .rect(
                                 topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: 6, topTrailingRadius: 20
                             ))
+                            .contentShape(.contextMenuPreview, .rect(cornerRadius: 20))
+                            .contextMenu {
+                                Button("复制", systemImage: "doc.on.doc") { UIPasteboard.general.string = message.text }
+                                if message.id == lastQuestionID, !coach.isAnswering {
+                                    Button("改一改再问", systemImage: "pencil", action: edit)
+                                }
+                            }
                             .frame(maxWidth: .infinity, alignment: .trailing).padding(.leading, 48)
+                            .onGeometryChange(for: CGFloat.self, of: \.size.height) {
+                                // 加上上下的留白。
+                                if message.id == lastQuestionID { questionHeight = $0 + 48 }
+                            }
                     } else {
                         CoachReply(message: message, isLast: isLast, isStreaming: isLast && coach.isAnswering)
+                            .onGeometryChange(for: CGFloat.self, of: \.size.height) { if isLast { replyHeight = $0 } }
                     }
                 }
             }
@@ -118,6 +168,11 @@ struct CoachView: View {
             Color.clear.frame(height: 1).id(Self.bottomID)
         }
         .defaultScrollAnchor(.bottom)
+        .onScrollGeometryChange(for: CGFloat.self) { geometry in
+            geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom
+        } action: { _, height in
+            visibleHeight = height
+        }
         .onScrollGeometryChange(for: Bool.self) { geometry in
             geometry.contentSize.height - geometry.visibleRect.maxY < 80
         } action: { _, isNear in
@@ -130,159 +185,110 @@ struct CoachView: View {
         .scrollDismissesKeyboard(.interactively)
     }
 
+    private func edit() {
+        coach.edit()
+        isTyping = true
+    }
+
+    private func listen() {
+        isTyping = false
+        // 先放进输入框，听错了还能改。
+        listener.start(pause: 1.8) { text in
+            guard !text.isEmpty else { return }
+            coach.input = text
+            isTyping = true
+        }
+    }
+
+    private enum Action { case send, stop, listen, endListening }
+
+    private var action: Action {
+        if coach.isAnswering { return .stop }
+        if listener.isListening { return .endListening }
+        return coach.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .listen : .send
+    }
+
     private var composer: some View {
-        @Bindable var coach = coach
-        let isEmpty = coach.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        return HStack(alignment: .bottom, spacing: 8) {
-            TextField("问教练", text: $coach.input, axis: .vertical)
-                .font(.fmRow).lineLimit(1...5).focused($isTyping)
-                .padding(.leading, 16).padding(.vertical, 12)
-            Button {
-                if coach.isAnswering { coach.stop() } else {
-                    coach.askTyped()
-                    isTyping = false
+        VStack(spacing: 0) {
+            if coach.isEditing {
+                HStack {
+                    Text("改好发出去，会换掉刚才的回答").foregroundStyle(Palette.ink2)
+                    Spacer()
+                    Button("不改了") {
+                        coach.cancelEditing()
+                        isTyping = false
+                    }
+                    .fontWeight(.semibold).foregroundStyle(Palette.primary).frame(minHeight: 44)
                 }
-            } label: {
-                Image(systemName: coach.isAnswering ? "stop.fill" : "arrow.up")
+                .font(.fmCaption).padding(.horizontal, 24)
+            }
+            if case .failed(let text, let isPermission) = listener.state {
+                Button(text) { if isPermission { openURL(URL(string: UIApplication.openSettingsURLString)!) } }
+                    .font(.fmCaption).foregroundStyle(Palette.danger).frame(minHeight: 44).disabled(!isPermission)
+            }
+            inputRow
+        }
+        .animation(.snappy(duration: 0.24), value: coach.isEditing)
+        .animation(.snappy(duration: 0.24), value: listener.state)
+    }
+
+    private var inputRow: some View {
+        @Bindable var coach = coach
+        return HStack(alignment: .bottom, spacing: 8) {
+            if case .listening(let heard) = listener.state {
+                Text(heard.isEmpty ? "在听，说吧" : heard)
+                    .font(.fmRow).foregroundStyle(heard.isEmpty ? Palette.ink3 : Palette.ink)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, 16).padding(.vertical, 12)
+            } else {
+                TextField("问教练", text: $coach.input, axis: .vertical)
+                    .font(.fmRow).lineLimit(1...5).focused($isTyping)
+                    .padding(.leading, 16).padding(.vertical, 12)
+            }
+            Button(action: act) {
+                Image(systemName: icon)
                     .font(.fmRow.bold())
-                    .foregroundStyle(isEmpty && !coach.isAnswering ? Palette.ink4 : Palette.onPrimary)
+                    .foregroundStyle(action == .listen ? Palette.ink2 : Palette.onPrimary)
                     .frame(width: 36, height: 36)
-                    .background(isEmpty && !coach.isAnswering ? Palette.sunk : Palette.primary, in: .circle)
+                    .background(action == .listen ? Palette.sunk : Palette.primary, in: .circle)
                     .contentTransition(.symbolEffect(.replace))
                     .frame(width: 44, height: 44).contentShape(.rect)
             }
             .buttonStyle(PressStyle(scale: 0.9))
-            .disabled(isEmpty && !coach.isAnswering)
-            .accessibilityLabel(coach.isAnswering ? "停止" : "发送")
+            .accessibilityLabel(actionLabel)
         }
         .background(Palette.card, in: .rect(cornerRadius: 24))
         .overlay { RoundedRectangle(cornerRadius: 24).strokeBorder(Palette.lineStrong) }
         .padding(.horizontal, 12).padding(.vertical, 8)
     }
-}
 
-private struct CoachReply: View {
-    let message: CoachStore.Message
-    let isLast: Bool
-    let isStreaming: Bool
-    @Environment(CoachStore.self) private var coach
-    @State private var isExpanded = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if message.answer?.isMedical == true {
-                Text("这类情况先看医生").font(.fmBody.weight(.semibold)).foregroundStyle(Palette.danger)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(12)
-                    .background(Palette.dangerSoft, in: .rect(cornerRadius: 12))
-            }
-            ForEach(Array(paragraphs.enumerated()), id: \.offset) { _, text in paragraph(text) }
-            if isStreaming && message.text.isEmpty {
-                HStack(spacing: 8) {
-                    Image(systemName: "ellipsis").symbolEffect(.variableColor.iterative).font(.fmConclusion)
-                    Text(coach.isReadingRecords ? "正在看你的训练记录" : "正在整理回答").font(.fmCaption)
-                }
-                .foregroundStyle(Palette.ink3)
-            }
-            if !isStreaming, let answer = message.answer {
-                if isLast { ForEach(answer.options, id: \.self) { option in
-                    FilledButton(title: option.text, kind: .secondary) { coach.choose(option) }
-                } }
-                if let pill = answer.pill { evidence(answer, pill) }
-            }
-            if let failure = message.failure {
-                HStack(spacing: 12) {
-                    Text(failure).foregroundStyle(Palette.danger)
-                    if isLast { Button("再试一次", action: coach.retry).fontWeight(.semibold).frame(minHeight: 44) }
-                }
-                .font(.fmCaption)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .textSelection(.enabled)
-        .animation(.smooth(duration: 0.25), value: isStreaming)
-    }
-
-    private var paragraphs: [String] {
-        message.text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-    }
-
-    @ViewBuilder private func paragraph(_ text: String) -> some View {
-        if let bullet = ["- ", "• ", "* "].first(where: text.hasPrefix) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Circle().fill(Palette.ink3).frame(width: 5, height: 5).alignmentGuide(.firstTextBaseline) { $0[.bottom] + 3 }
-                styled(String(text.dropFirst(bullet.count)))
-            }
-        } else {
-            styled(text)
+    private func act() {
+        switch action {
+        case .stop: coach.stop()
+        case .send:
+            coach.askTyped()
+            isTyping = false
+        // 刚写完时「停止」变成了「说话」，手快点到的不算。
+        case .listen: if answeredAt.timeIntervalSinceNow < -0.8 { listen() }
+        case .endListening: listener.finish()
         }
     }
 
-    /// 模型偶尔会加粗，按样式显示，不露出星号。
-    private func styled(_ text: String) -> some View {
-        Text((try? AttributedString(markdown: text)) ?? AttributedString(text))
-            .font(.fmRow).lineSpacing(4).foregroundStyle(Palette.ink)
-    }
-
-    private func evidence(_ answer: CoachAnswer, _ pill: CoachAnswer.Pill) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button { withAnimation(.snappy(duration: 0.28)) { isExpanded.toggle() } } label: {
-                HStack(spacing: 6) {
-                    Text(pill.text)
-                    if pill.isExpandable {
-                        Image(systemName: "chevron.down").font(.fmSmall.bold()).rotationEffect(.degrees(isExpanded ? 180 : 0))
-                    }
-                }
-                .font(.fmCaption.weight(.semibold))
-                .foregroundStyle(pill.tone == .ok ? Palette.onOkSoft : pill.tone == .warning ? Palette.onSunSoft : Palette.ink2)
-                .padding(.horizontal, 12).frame(minHeight: 32)
-                .background(pill.tone == .ok ? Palette.okSoft : pill.tone == .warning ? Palette.sunSoft : Palette.sunk, in: .capsule)
-                .frame(minHeight: 44).contentShape(.rect)
-            }
-            .buttonStyle(PressStyle())
-            .disabled(!pill.isExpandable)
-            if isExpanded { EvidenceDetail(answer: answer).transition(.opacity) }
+    private var icon: String {
+        switch action {
+        case .stop: "stop.fill"
+        case .send: "arrow.up"
+        case .listen: "mic.fill"
+        case .endListening: "checkmark"
         }
     }
-}
 
-private struct EvidenceDetail: View {
-    let answer: CoachAnswer
-    @Environment(WorkoutLibrary.self) private var library
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let claims = answer.faithfulness?.unverifiedClaims, !claims.isEmpty {
-                Text("这几个数字没在你的记录里对上：\(claims.joined(separator: "、"))").foregroundStyle(Palette.ink)
-            }
-            if let numbers = answer.faithfulness?.suggestedNumbers, !numbers.isEmpty {
-                Text("这些数字是教练的建议，不是你的记录：\(numbers.joined(separator: "、"))").foregroundStyle(Palette.ink)
-            }
-            ForEach(workouts) { workout in
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text(workout.performedAt.dayLabel()).foregroundStyle(Palette.ink3).frame(width: 64, alignment: .leading)
-                    Text("\(names(workout)) · \(workout.setsCount) 组")
-                }
-            }
-            if workouts.count < answer.workoutIDs.count {
-                Text("另有 \(answer.workoutIDs.count - workouts.count) 次较早或已删除的训练").foregroundStyle(Palette.ink3)
-            }
-            ForEach(answer.sourceTitles, id: \.self) { Text("参考：〈\($0)〉") }
-            ForEach(answer.answer?.limitations ?? [], id: \.self) { Text($0).foregroundStyle(Palette.ink3) }
+    private var actionLabel: String {
+        switch action {
+        case .stop: "停止"
+        case .send: "发送"
+        case .listen: "说话提问"
+        case .endListening: "说完了"
         }
-        .font(.fmCaption).monospacedDigit().foregroundStyle(Palette.ink2)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(Palette.sunk, in: .rect(cornerRadius: 12))
-    }
-
-    private var workouts: [WorkoutSummary] {
-        let ids = Set(answer.workoutIDs)
-        return library.recent.filter { ids.contains($0.id) }
-    }
-
-    private func names(_ workout: WorkoutSummary) -> String {
-        let names = (workout.exerciseIds ?? []).compactMap { library.exercises[$0]?.nameZh }
-        guard !names.isEmpty else { return workout.title }
-        return names.prefix(2).joined(separator: "、") + (names.count > 2 ? "等 \(names.count) 个动作" : "")
     }
 }

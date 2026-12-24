@@ -290,8 +290,20 @@ function exercisesPerSession(durationMinutes: number): number {
   return 6;
 }
 
-function isExerciseAllowed(
-  exercise: PlanExerciseCatalogItem,
+/**
+ * Whether the user has the equipment for an exercise and no stated injury
+ * speaks against it.
+ *
+ * @param exercise - Equipment, movement pattern and primary muscles.
+ * @param availableEquipment - Equipment codes; empty means no restriction.
+ * @param injuries - Injury constraints from the training profile.
+ * @returns True when the exercise may be planned.
+ */
+export function isExerciseAllowed(
+  exercise: Pick<
+    PlanExerciseCatalogItem,
+    "equipment" | "movementPattern" | "primaryMuscles"
+  >,
   availableEquipment: string[],
   injuries: string[],
 ): boolean {
@@ -303,7 +315,7 @@ function isExerciseAllowed(
 }
 
 function hasKnownInjuryRisk(
-  exercise: PlanExerciseCatalogItem,
+  exercise: Pick<PlanExerciseCatalogItem, "movementPattern" | "primaryMuscles">,
   injuries: string[],
 ): boolean {
   const injuryText = injuries.join(" ").toLowerCase();

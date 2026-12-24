@@ -404,6 +404,17 @@ export function useAssistantChat(
       return;
     }
 
+    if (event.type === "answer_reset") {
+      setMessages((currentMessages) =>
+        currentMessages.map((message) =>
+          message.id === assistantMessageId
+            ? { ...message, text: "" }
+            : message,
+        ),
+      );
+      return;
+    }
+
     if (event.type === "structured_output") {
       setMessages((currentMessages) => {
         const merged = mergeStructuredOutputIntoMessage(

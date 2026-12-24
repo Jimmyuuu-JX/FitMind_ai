@@ -81,6 +81,40 @@ enum LoadRule {
     }
 }
 
+// MARK: - 照着教练的安排练
+
+extension DraftExercise {
+    /// 组数和次数听教练的，重量仍按自己的记录：次数多了减一点，次数少了不加。
+    /// - Parameter isLight: 今天想轻一点，再减一成。
+    func following(sets count: Int, reps: Int, isLight: Bool) -> DraftExercise {
+        var result = self
+        let warmups = sets.filter(\.isWarmup)
+        guard let top = sets.filter({ !$0.isWarmup && $0.weightKg != nil && $0.reps != nil })
+            .max(by: { $0.weightKg! < $1.weightKg! }), let usual = top.weightKg, let usualReps = top.reps
+        else {
+            result.sets = (0..<count).map { _ in DraftSet(reps: reps, goalReps: reps) }
+            return result
+        }
+        var weight = usual
+        if usual > 0 {
+            // Epley：同样的力气，多做几次就得轻一些。
+            if reps > usualReps { weight *= (1 + Double(usualReps) / 30) / (1 + Double(reps) / 30) }
+            if isLight { weight *= 0.9 }
+            let step = step ?? 2.5
+            if weight < usual { weight = max(min(step, usual), (weight / step).rounded(.down) * step) }
+        }
+        result.sets = warmups + (0..<count).map { _ in DraftSet(weightKg: weight, reps: reps, goalReps: reps) }
+        let before = previous.filter { !$0.isWarmup }.map(\.weightKg).max() ?? 0
+        result.note = if weight < usual {
+            isLight ? "今天轻一点，用 \(weight.kg) kg" : "次数比上次多，用 \(weight.kg) kg"
+        } else {
+            // 次数已经换成教练的，只有重量也动了，原来的说明才还对。
+            weight == before ? nil : note
+        }
+        return result
+    }
+}
+
 // MARK: - 时间不够时
 
 extension [DraftExercise] {

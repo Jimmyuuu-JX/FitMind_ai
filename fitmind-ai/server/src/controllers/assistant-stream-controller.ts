@@ -48,6 +48,34 @@ function writeSseEvent(
   res.write(`data: ${JSON.stringify(event)}\n\n`);
 }
 
+/** Shorter than the idle limit of phones, mobile networks and nginx. */
+const QUIET_STREAM_MS = 15_000;
+
+/**
+ * Writes the events of one turn and keeps the connection alive in between.
+ *
+ * A quiet stream gets its last state again rather than an SSE comment: the web
+ * client rejects frames without an event.
+ */
+function openEventStream(res: Response<unknown, AssistantIpRateLimitLocals>): {
+  write: (event: AssistantStreamEvent) => void;
+  close: () => void;
+} {
+  let state: AssistantStreamEvent = { type: "state", state: "thinking" };
+  const timer = setInterval(() => writeSseEvent(res, state), QUIET_STREAM_MS);
+
+  return {
+    write: (event) => {
+      if (event.type === "state") {
+        state = event;
+      }
+      writeSseEvent(res, event);
+      timer.refresh();
+    },
+    close: () => clearInterval(timer),
+  };
+}
+
 function logFailedTurn(error: unknown, durationMs: number): void {
   logFailedAssistantTurnEvent({
     durationMs,
@@ -127,6 +155,7 @@ export async function postAssistantStreamTurnController(
   res.setHeader("X-Accel-Buffering", "no");
   res.flushHeaders();
 
+  const stream = openEventStream(res);
   let errorEventSent = false;
   const startedAt = Date.now();
 
@@ -138,7 +167,7 @@ export async function postAssistantStreamTurnController(
           errorEventSent = true;
         }
 
-        writeSseEvent(res, event);
+        stream.write(event);
       },
     });
     logTurnTelemetry(result, Date.now() - startedAt);
@@ -150,7 +179,7 @@ export async function postAssistantStreamTurnController(
     logFailedTurn(error, Date.now() - startedAt);
 
     if (!errorEventSent) {
-      writeSseEvent(res, {
+      stream.write({
         type: "error",
         ...normalizeStreamError(error),
       });
@@ -159,5 +188,7 @@ export async function postAssistantStreamTurnController(
     if (!res.writableEnded && !res.destroyed) {
       res.end();
     }
+  } finally {
+    stream.close();
   }
 }

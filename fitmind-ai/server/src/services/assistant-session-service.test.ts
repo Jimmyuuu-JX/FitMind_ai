@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const repo = vi.hoisted(() => ({
+  deleteChatSessionForUser: vi.fn(),
   findChatSessionByIdForUser: vi.fn(),
   listChatSessionPageForUser: vi.fn(),
   listMessagesForSession: vi.fn(),
@@ -8,8 +9,13 @@ const repo = vi.hoisted(() => ({
 
 vi.mock("../db/chat-repository.js", () => repo);
 
-const { getAssistantSessionMessages, listAssistantSessions } =
-  await import("./assistant-session-service.js");
+const {
+  deleteAssistantSession,
+  getAssistantSessionMessages,
+  listAssistantSessions,
+  stopAssistantSession,
+} = await import("./assistant-session-service.js");
+const { beginCoachTurn } = await import("./assistant/active-coach-turns.js");
 
 const USER_ID = "11111111-1111-4111-8111-111111111111";
 const SESSION_ID = "22222222-2222-4222-8222-222222222222";
@@ -111,6 +117,7 @@ describe("getAssistantSessionMessages", () => {
     );
     expect(result).toEqual({
       session_id: SESSION_ID,
+      pending_question: null,
       messages: [
         {
           id: "m1",
@@ -171,5 +178,102 @@ describe("getAssistantSessionMessages", () => {
         structured_output: null,
       },
     ]);
+  });
+});
+
+describe("a session with an answer on the way", () => {
+  it("tells its owner which question is being answered", async () => {
+    repo.findChatSessionByIdForUser.mockResolvedValue({ id: SESSION_ID });
+    repo.listMessagesForSession.mockResolvedValue([]);
+    const turn = beginCoachTurn(USER_ID, SESSION_ID, {
+      question: "卧推怎么样",
+      replacedMessageIds: ["old"],
+    });
+    const pending = async (userId: string) =>
+      (await getAssistantSessionMessages({ sessionId: SESSION_ID, userId }))
+        .pending_question;
+
+    expect(await pending(USER_ID)).toBe("卧推怎么样");
+    expect(await pending("someone-else")).toBeNull();
+    turn.end();
+    expect(await pending(USER_ID)).toBeNull();
+  });
+
+  it("leaves out what the answer will replace, and never shows it twice", async () => {
+    const row = (id: string) => ({
+      id,
+      role: "user",
+      content: [{ type: "text", text: id }],
+      created_at: "2026-12-24T10:00:00.000Z",
+    });
+    const read = async () => {
+      const { messages, pending_question } = await getAssistantSessionMessages({
+        sessionId: SESSION_ID,
+        userId: USER_ID,
+      });
+      return [messages.map((message) => message.id), pending_question];
+    };
+    repo.findChatSessionByIdForUser.mockResolvedValue({ id: SESSION_ID });
+    const turn = beginCoachTurn(USER_ID, SESSION_ID, {
+      question: "卧推怎么样",
+      replacedMessageIds: ["old"],
+    });
+
+    repo.listMessagesForSession.mockResolvedValueOnce([row("a"), row("old")]);
+    expect(await read()).toEqual([["a"], "卧推怎么样"]);
+
+    // The answer is stored and the turn ends while the messages are read.
+    repo.listMessagesForSession
+      .mockImplementationOnce(async () => {
+        turn.end();
+        return [row("a"), row("old")];
+      })
+      .mockResolvedValueOnce([row("a"), row("new")]);
+    expect(await read()).toEqual([["a", "new"], null]);
+  });
+
+  it("stops only for its owner", async () => {
+    const turn = beginCoachTurn(USER_ID, SESSION_ID, {
+      question: "卧推怎么样",
+      replacedMessageIds: ["old"],
+    });
+    turn.signal.addEventListener("abort", () => turn.end());
+
+    expect(
+      await stopAssistantSession({ sessionId: SESSION_ID, userId: "other" }),
+    ).toEqual({ stopped: false });
+    expect(turn.signal.aborted).toBe(false);
+    expect(
+      await stopAssistantSession({ sessionId: SESSION_ID, userId: USER_ID }),
+    ).toEqual({ stopped: true });
+  });
+
+  it("is stopped before it is deleted", async () => {
+    const turn = beginCoachTurn(USER_ID, SESSION_ID, {
+      question: "卧推怎么样",
+      replacedMessageIds: ["old"],
+    });
+    turn.signal.addEventListener("abort", () => turn.end());
+    repo.deleteChatSessionForUser.mockImplementationOnce(async () => {
+      expect(turn.signal.aborted).toBe(true);
+      return true;
+    });
+
+    await deleteAssistantSession({ sessionId: SESSION_ID, userId: USER_ID });
+
+    expect(repo.deleteChatSessionForUser).toHaveBeenCalledWith(
+      SESSION_ID,
+      USER_ID,
+    );
+  });
+});
+
+describe("deleteAssistantSession", () => {
+  it("answers a foreign session like a missing one", async () => {
+    repo.deleteChatSessionForUser.mockResolvedValueOnce(false);
+
+    await expect(
+      deleteAssistantSession({ sessionId: SESSION_ID, userId: USER_ID }),
+    ).rejects.toMatchObject({ statusCode: 404, code: "NOT_FOUND" });
   });
 });

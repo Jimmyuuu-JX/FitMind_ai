@@ -11,8 +11,12 @@ struct PrepareView: View {
     /// 今天只有这么多分钟；空就是不赶时间。
     @State private var minutes: Int?
 
+    private let advice: CoachAnswer.Workout?
+    private static let adviceID = "coach"
+
     init(preparation: SessionStore.Preparation) {
-        _sourceID = State(initialValue: preparation.workoutID)
+        advice = preparation.advice
+        _sourceID = State(initialValue: preparation.advice == nil ? preparation.workoutID : Self.adviceID)
     }
 
     var body: some View {
@@ -55,7 +59,7 @@ struct PrepareView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { session.isPresented = false } }
             }
             .safeAreaInset(edge: .top, spacing: 0) {
-                if !sources.isEmpty { sourcePicker.background(Palette.bg) }
+                if advice != nil || !sources.isEmpty { sourcePicker.background(Palette.bg) }
             }
             .safeAreaInset(edge: .bottom) {
                 FilledButton(title: "开始训练", icon: "play.fill") { session.start(planned) }
@@ -72,6 +76,7 @@ struct PrepareView: View {
     private var sourcePicker: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
+                if let advice { source(advice.title, detail: "教练安排的", id: Self.adviceID) }
                 ForEach(sources) { workout in
                     source(workout.title, detail: workout.performedAt.relativeDayLabel(), id: workout.id)
                 }
@@ -157,14 +162,23 @@ struct PrepareView: View {
             return
         }
         let ids: [String]
-        if let known = library.recent.first(where: { $0.id == sourceID })?.exerciseIds {
+        if sourceID == Self.adviceID {
+            ids = advice?.exercises.map(\.id) ?? []
+        } else if let known = library.recent.first(where: { $0.id == sourceID })?.exerciseIds {
             ids = known
         } else {
             ids = (try? await library.detail(sourceID))?.groups(order: []).map(\.id) ?? []
         }
         guard !Task.isCancelled else { return }
-        exercises = ids.compactMap { library.exercises[$0] }.map { DraftExercise($0) }
+        exercises = ids.compactMap { library.exercises[$0] }.map { following(advice, DraftExercise($0)) }
         await fillHistory(ids)
+    }
+
+    /// 照着教练练时，组数和次数按他说的来。
+    private func following(_ advice: CoachAnswer.Workout?, _ exercise: DraftExercise) -> DraftExercise {
+        guard sourceID == Self.adviceID, let advice,
+              let planned = advice.exercises.first(where: { $0.id == exercise.id }) else { return exercise }
+        return exercise.following(sets: planned.sets, reps: planned.reps, isLight: advice.light)
     }
 
     private func add(_ ids: [String]) {
@@ -177,7 +191,7 @@ struct PrepareView: View {
         for id in ids {
             guard let exercise = library.exercises[id], let prepared = try? await library.prepared(exercise),
                   !Task.isCancelled, let index = exercises.firstIndex(where: { $0.id == id }) else { continue }
-            exercises[index] = prepared
+            exercises[index] = following(advice, prepared)
         }
     }
 }

@@ -20,6 +20,9 @@ export interface TurnEvalObservation {
   answerText: string;
   hasClarification: boolean;
   hasPlan: boolean;
+  /** Exercise names of the workout that came with the answer, if any. */
+  workoutDraft: string[] | null;
+  followUps: string[];
   sourceCount: number;
   /** Stream `error` event or transport failure, if any. */
   error: string | null;
@@ -324,6 +327,35 @@ export function gradeTurnEvalCase(
 
   if (expect.hasSources === true && graded.sourceCount === 0) {
     failures.push("answer cites no knowledge source");
+  }
+
+  const draft = graded.workoutDraft;
+
+  if (
+    expect.hasWorkoutDraft !== undefined &&
+    expect.hasWorkoutDraft !== (draft !== null)
+  ) {
+    failures.push(
+      draft === null
+        ? "no workout to open came with the answer"
+        : `an unasked workout came with the answer: ${draft.join("、")}`,
+    );
+  }
+
+  if (
+    expect.draftWithout !== undefined &&
+    draft?.includes(expect.draftWithout) === true
+  ) {
+    failures.push(`the workout still has ${expect.draftWithout}`);
+  }
+
+  if (
+    expect.hasFollowUps !== undefined &&
+    expect.hasFollowUps !== graded.followUps.length > 0
+  ) {
+    failures.push(
+      `${graded.followUps.length} follow-up questions came with the answer`,
+    );
   }
 
   const wording = findDeveloperWording(graded.answerText);

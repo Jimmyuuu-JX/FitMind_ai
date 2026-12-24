@@ -5,6 +5,7 @@ import {
   buildCoachAnswer,
   coachIntentFor,
   compactToolOutputForModel,
+  splitFollowUps,
   type CoachToolRun,
 } from "./coach-answer.js";
 
@@ -123,5 +124,30 @@ describe("answerToHistoryText", () => {
     expect(answerToHistoryText(buildCoachAnswer("第一段\n\n第二段", []))).toBe(
       "第一段\n第二段",
     );
+  });
+});
+
+describe("splitFollowUps", () => {
+  it("takes at most three short, different questions off the end", () => {
+    expect(
+      splitFollowUps(
+        `先睡好。\n追问：睡多久｜睡多久 | ${"很".repeat(30)}｜补剂呢｜几点练｜还要吗`,
+      ),
+    ).toEqual({ text: "先睡好。", followUps: ["睡多久", "补剂呢", "几点练"] });
+  });
+
+  it("drops a line that only talks about the follow-ups", () => {
+    expect(splitFollowUps("笑话。\n追问的规则是闲聊不写，所以不写。")).toEqual({
+      text: "笑话。",
+      followUps: [],
+    });
+  });
+
+  it("leaves the word alone inside a sentence", () => {
+    expect(splitFollowUps("你可以接着追问：几组？").followUps).toEqual([]);
+    expect(splitFollowUps("笑话。\n追问：不写。")).toEqual({
+      text: "笑话。",
+      followUps: [],
+    });
   });
 });

@@ -8,7 +8,10 @@ struct CoachSessionsView: View {
     @State private var nextCursor: String?
     @State private var state = LoadState.loading
     @State private var opening: String?
-    @State private var openFailure: String?
+    @State private var failure: Failure?
+    @State private var deleting: CoachSession?
+
+    private struct Failure { var title: String; var detail: String }
 
     private enum LoadState { case loading, loaded, failed }
 
@@ -32,17 +35,33 @@ struct CoachSessionsView: View {
         }
         .presentationDragIndicator(.visible)
         .task { await load() }
-        .alert("打不开这次对话", isPresented: Binding(get: { openFailure != nil }, set: { if !$0 { openFailure = nil } })) {
+        .alert(failure?.title ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
             Button("好") {}
         } message: {
-            Text(openFailure ?? "")
+            Text(failure?.detail ?? "")
+        }
+        .confirmationDialog(
+            "删掉「\(deleting?.shownTitle ?? "")」？",
+            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+            titleVisibility: .visible, presenting: deleting
+        ) { session in
+            Button("删掉", role: .destructive) { delete(session) }
+        } message: { _ in
+            Text("删掉就找不回来了。训练记录不受影响。")
         }
     }
 
     private var list: some View {
         List {
             ForEach(CoachSession.sections(sessions)) { section in
-                Section(section.id) { ForEach(section.sessions) { row($0) } }
+                Section(section.id) {
+                    ForEach(section.sessions) { session in
+                        row(session).swipeActions {
+                            // 先问一句，所以不用会让这一行立刻消失的 destructive。
+                            Button("删掉") { deleting = session }.tint(Palette.danger)
+                        }
+                    }
+                }
             }
             .listRowBackground(Palette.card)
             if nextCursor != nil {
@@ -116,9 +135,20 @@ struct CoachSessionsView: View {
                 dismiss()
             } catch APIError.notFound {
                 sessions.removeAll { $0.id == session.id }
-                openFailure = "它已经不在了。"
+                failure = Failure(title: "打不开这次对话", detail: "它已经不在了。")
             } catch {
-                openFailure = "检查一下网络再试。"
+                failure = Failure(title: "打不开这次对话", detail: "检查一下网络再试。")
+            }
+        }
+    }
+
+    private func delete(_ session: CoachSession) {
+        Task {
+            do {
+                try await coach.delete(session)
+                withAnimation(.snappy) { sessions.removeAll { $0.id == session.id } }
+            } catch {
+                failure = Failure(title: "没删掉", detail: "检查一下网络再试。")
             }
         }
     }

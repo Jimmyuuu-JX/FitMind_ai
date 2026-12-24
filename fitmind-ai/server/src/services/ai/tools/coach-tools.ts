@@ -9,6 +9,7 @@ import {
 } from "../../training/muscle-load-service.js";
 import { getUserTrainingSummary } from "../../training/training-summary-service.js";
 import { isValidDateOnly, type AiToolDefinition } from "./tool-types.js";
+import { createProposeWorkoutTool } from "./workout-proposal.js";
 
 /** How far back "exercises you train" looks when ranking exercise matches. */
 const RECENT_TRAINING_LOOKBACK_DAYS = 180;
@@ -64,23 +65,30 @@ function isoDateDaysAgo(days: number): string {
   return new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
 }
 
-async function findExercises(
+async function recentSetsByExercise(
   userId: string,
-  query: string,
-): Promise<FindExercisesResult> {
-  const [dictionary, recent] = await Promise.all([
-    searchDictionaryExercises({}),
-    getUserTrainingSummary(userId, {
-      start_date: isoDateDaysAgo(RECENT_TRAINING_LOOKBACK_DAYS),
-      end_date: isoDateDaysAgo(0),
-    }),
-  ]);
-  const recentSets = new Map(
+): Promise<Map<string, number>> {
+  const recent = await getUserTrainingSummary(userId, {
+    start_date: isoDateDaysAgo(RECENT_TRAINING_LOOKBACK_DAYS),
+    end_date: isoDateDaysAgo(0),
+  });
+
+  return new Map(
     recent.by_exercise.map((exercise) => [
       exercise.exercise_id,
       exercise.set_count,
     ]),
   );
+}
+
+async function findExercises(
+  userId: string,
+  query: string,
+): Promise<FindExercisesResult> {
+  const [dictionary, recentSets] = await Promise.all([
+    searchDictionaryExercises({}),
+    recentSetsByExercise(userId),
+  ]);
   const match = matchExercise(query, dictionary.items);
   const candidates = match.candidate_exercises.map((candidate) => ({
     exercise_id: candidate.exercise_id,
@@ -96,8 +104,8 @@ async function findExercises(
 
 /**
  * Read-only tools the model-led coach uses besides the training tools:
- * resolving an exercise name to ids, muscle-group load, and the training
- * knowledge base. All of them only read the authenticated user's data or
+ * resolving an exercise name to ids, muscle-group load, the training
+ * knowledge base, and laying out a workout for the user to open. All of them only read the authenticated user's data or
  * shared reference data.
  */
 export const coachAiTools = [
@@ -148,4 +156,5 @@ export const coachAiTools = [
     z.infer<typeof knowledgeArgsSchema>,
     TrainingKnowledgeResult
   >,
+  createProposeWorkoutTool(recentSetsByExercise),
 ] as const;

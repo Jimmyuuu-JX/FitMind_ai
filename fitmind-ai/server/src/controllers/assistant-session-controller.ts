@@ -2,8 +2,10 @@ import type { Request, Response } from "express";
 import { z } from "zod";
 
 import {
+  deleteAssistantSession,
   getAssistantSessionMessages,
   listAssistantSessions,
+  stopAssistantSession,
 } from "../services/assistant-session-service.js";
 import { createSuccessResponse } from "../utils/api-response.js";
 
@@ -54,6 +56,46 @@ export async function getAssistantSessionMessagesController(
 ) {
   const params = assistantSessionParamsSchema.parse(req.params);
   const result = await getAssistantSessionMessages({
+    sessionId: params.id,
+    userId: res.locals.userId,
+  });
+
+  return res.status(200).json(createSuccessResponse(result));
+}
+
+/**
+ * `DELETE /api/assistant/sessions/:id` — delete one owned session.
+ *
+ * @param req - Express request carrying the session id path parameter.
+ * @param res - Express response with the authenticated user id in locals.
+ * @returns The JSON response.
+ */
+export async function deleteAssistantSessionController(
+  req: Request,
+  res: Response<unknown, AuthLocals>,
+) {
+  const params = assistantSessionParamsSchema.parse(req.params);
+  await deleteAssistantSession({
+    sessionId: params.id,
+    userId: res.locals.userId,
+  });
+
+  return res.status(200).json(createSuccessResponse({ id: params.id }));
+}
+
+/**
+ * `POST /api/assistant/sessions/:id/stop` — stop the answer being written.
+ *
+ * @param req - Express request carrying the session id path parameter.
+ * @param res - Express response with the authenticated user id in locals.
+ * @returns The JSON response.
+ */
+export async function stopAssistantSessionController(
+  req: Request,
+  res: Response<unknown, AuthLocals>,
+) {
+  const params = assistantSessionParamsSchema.parse(req.params);
+  const result = await stopAssistantSession({
     sessionId: params.id,
     userId: res.locals.userId,
   });

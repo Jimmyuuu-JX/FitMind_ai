@@ -34,6 +34,11 @@ export interface AssistantSessionMessagesDto {
   session_id: string;
   /** Oldest first. `tool` rows are never returned. */
   messages: AssistantSessionMessageDto[];
+  /**
+   * A question still being answered, for a client that lost the stream; null
+   * when none is. Read again later to get the answer.
+   */
+  pending_question: string | null;
 }
 
 export interface AssistantSessionSummaryDto {

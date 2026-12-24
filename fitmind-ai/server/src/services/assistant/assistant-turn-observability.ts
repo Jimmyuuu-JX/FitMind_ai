@@ -42,6 +42,8 @@ export interface AssistantTurnLlmSummary {
   promptTokens: number;
   completionTokens: number;
   totalTokens: number;
+  /** Prompt tokens served from the provider's cache; absent when not reported. */
+  cachedPromptTokens?: number | undefined;
   provider: AssistantProviderCallTelemetry["provider"];
   /** Model that actually served the calls (from the client), for cost pricing. */
   model: string | null;
@@ -95,6 +97,7 @@ interface LlmEventFields {
   prompt_tokens: number;
   completion_tokens: number;
   total_tokens: number;
+  cached_prompt_tokens?: number;
   provider: AssistantProviderCallTelemetry["provider"];
   /** List-price cost estimate (USD); `null` for unknown/unpriced models. */
   model: string | null;
@@ -188,12 +191,18 @@ export function summarizeTurnLlmCalls(
   let promptTokens = 0;
   let completionTokens = 0;
   let totalTokens = 0;
+  let cachedPromptTokens: number | undefined;
   for (const record of attempts) {
     if (record.usage !== undefined) {
       usageReportCount += 1;
       promptTokens += record.usage.prompt_tokens;
       completionTokens += record.usage.completion_tokens;
       totalTokens += record.usage.total_tokens;
+
+      if (record.usage.cached_prompt_tokens !== undefined) {
+        cachedPromptTokens =
+          (cachedPromptTokens ?? 0) + record.usage.cached_prompt_tokens;
+      }
     }
   }
 
@@ -204,6 +213,7 @@ export function summarizeTurnLlmCalls(
     promptTokens,
     completionTokens,
     totalTokens,
+    ...(cachedPromptTokens === undefined ? {} : { cachedPromptTokens }),
     provider: priced?.provider ?? null,
     model: priced?.model ?? null,
   };
@@ -320,6 +330,9 @@ function buildLlmEventFields(
     prompt_tokens: promptTokens,
     completion_tokens: completionTokens,
     total_tokens: Math.max(0, llm?.totalTokens ?? 0),
+    ...(llm?.cachedPromptTokens === undefined
+      ? {}
+      : { cached_prompt_tokens: llm.cachedPromptTokens }),
     provider: llm?.provider ?? null,
     model: llm?.model ?? null,
     estimated_cost_usd: estimateCostUsd(

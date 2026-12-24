@@ -19,4 +19,6 @@ export interface AssistantProviderUsage {
   prompt_tokens: number;
   completion_tokens: number;
   total_tokens: number;
+  /** Prompt tokens the provider served from its cache, when it says so. */
+  cached_prompt_tokens?: number | undefined;
 }

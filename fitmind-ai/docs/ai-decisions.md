@@ -1733,3 +1733,45 @@ Rejected:
   differently for the same history.
 - Changing loads silently: the user would not trust a number they cannot
   explain.
+
+## [D67] The coach streams for real, can be stopped, and hands over a workout
+
+- **Date**: 2026-12-24
+- **Status**: Accepted / implemented
+
+The coach sent its answer in pieces only after all of it was written, could not
+be interrupted, and lost the answer when the phone lost its connection. Now:
+
+- Text is passed on as the model writes it. If a started reply has to be
+  replaced, `answer_reset` tells the client to clear it. The number check still
+  runs on the finished text, so its result arrives last.
+- Leaving the page does not end a turn. Only
+  `POST /api/assistant/sessions/:id/stop` does: what was written is kept and
+  stored as `ended: "stopped"`; with nothing written, nothing is stored. After
+  a lost connection the client reads the session until the answer is there,
+  instead of asking again.
+- Asking again or editing the last question sends `replace_message_id`. The old
+  pair is deleted only after the new answer is stored, and only the last pair
+  can be replaced.
+- A model call that fails before any text is out is tried once more.
+- The last 8 messages go to the model as written, up to 24 earlier ones as
+  short lines. The parts of the prompt that change come last, so the provider
+  can reuse its cache.
+- `propose_workout` turns advice into a draft the app can open. It writes
+  nothing to the database and carries no weights: the phone fills those in with
+  the rules of D66. The server leaves out exercises that do not fit the user's
+  equipment or injuries and only tells the model that they were left out.
+- New output is sent only to clients that ask for it in `client_features`, so
+  the web client keeps its current answers.
+
+Running turns are tracked in process memory. With more than one server
+instance, stopping and `pending_question` need shared state.
+
+Rejected:
+
+- Sending the athlete profile to the model: the privacy policy says only the
+  question and a summary of the training data are sent.
+- Memory across conversations: it needs a policy change, a table, and a page
+  where the user can see and delete what is remembered.
+- Ending the turn when the connection drops: phones switch apps and networks
+  all the time, and the answer would be lost.

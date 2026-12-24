@@ -14,11 +14,16 @@ final class SetListener {
     private(set) var state = State.idle
     private var recognition: Recognition?
     private var silence: Task<Void, Never>?
+    private var pause = 1.2
+    private var onSentence: (@MainActor @Sendable (String) -> Void)?
 
     var isListening: Bool { if case .listening = state { true } else { false } }
 
-    func start(_ onSentence: @escaping @MainActor @Sendable (String) -> Void) {
+    /// - Parameter pause: 停多久算说完；问问题时想的时间长一些。
+    func start(pause: Double = 1.2, _ onSentence: @escaping @MainActor @Sendable (String) -> Void) {
         guard !isListening else { return stop() }
+        self.pause = pause
+        self.onSentence = onSentence
         state = .listening("")
         Task { await listen(onSentence) }
     }
@@ -36,7 +41,7 @@ final class SetListener {
             endAfterSilence(seconds: 6, onSentence)
         } catch {
             stop()
-            fail("现在用不了麦克风，点数字也能改", isPermission: false)
+            fail("现在用不了麦克风，点一下也能改", isPermission: false)
         }
     }
 
@@ -60,7 +65,7 @@ final class SetListener {
     private func hear(_ text: String?, isFinal: Bool, _ onSentence: @escaping @MainActor @Sendable (String) -> Void) {
         guard isListening else { return }
         if let text { state = .listening(text) }
-        if isFinal || text == nil { finish(onSentence) } else { endAfterSilence(seconds: 1.2, onSentence) }
+        if isFinal || text == nil { finish(onSentence) } else { endAfterSilence(seconds: pause, onSentence) }
     }
 
     private func endAfterSilence(seconds: Double, _ onSentence: @escaping @MainActor @Sendable (String) -> Void) {
@@ -69,6 +74,11 @@ final class SetListener {
             try? await Task.sleep(for: .seconds(seconds))
             if !Task.isCancelled { finish(onSentence) }
         }
+    }
+
+    /// 用户说自己说完了，不用等停顿。
+    func finish() {
+        if let onSentence { finish(onSentence) }
     }
 
     private func finish(_ onSentence: @MainActor (String) -> Void) {

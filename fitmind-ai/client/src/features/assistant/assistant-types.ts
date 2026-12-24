@@ -95,6 +95,7 @@ export type AssistantStreamEvent =
       observation: string;
     }
   | { type: "answer_delta"; text: string }
+  | { type: "answer_reset" }
   | { type: "structured_output"; output: AssistantStructuredOutput }
   | {
       type: "done";

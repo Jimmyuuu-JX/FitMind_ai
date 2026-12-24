@@ -10,6 +10,7 @@ import {
 import { loadServerEnv } from "../../env.js";
 import { HttpError } from "../../utils/http-error.js";
 import { executeAiTool } from "../ai/tools/tool-executor.js";
+import type { WorkoutProposal } from "../ai/tools/workout-proposal.js";
 import {
   AiToolValidationError,
   isValidDateOnly,
@@ -367,6 +368,12 @@ export interface MockAssistantTurnResponseData {
    * classification reason stays server-side.
    */
   safety?: { boundary: "medical_boundary" } | undefined;
+  /** A workout the user can open and change. Nothing has been saved. */
+  workout_draft?: WorkoutProposal | undefined;
+  /** Questions the user may want to ask next. */
+  follow_ups?: string[] | undefined;
+  /** Why the answer is not complete; absent on a complete one. */
+  ended?: "stopped" | "failed" | undefined;
 }
 
 /**
