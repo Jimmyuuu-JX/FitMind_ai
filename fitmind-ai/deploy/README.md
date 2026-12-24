@@ -283,6 +283,10 @@ approval. After approval, SSH sends only
 `deploy <needs.verify.outputs.release_sha>`. Environment secrets are not exposed
 to the verify job.
 
+When the server cannot fetch from GitHub, the workflow sends the same command up
+to three times. The fetch comes before any change on the server. Every other
+failure stops the job at once.
+
 The workflow verifies and deploys the same SHA; it does not publish or consume a
 deployment artifact or registry image. Playwright uploads remain failure-only
 diagnostics. The forced server entrypoint:

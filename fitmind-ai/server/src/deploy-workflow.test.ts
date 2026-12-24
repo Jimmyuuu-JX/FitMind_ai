@@ -1,4 +1,6 @@
-import { readFile } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -157,6 +159,58 @@ function removeStep(source: string, name: string): string {
   return source.replace(getStep(readWorkflowSteps(source), name).source, "");
 }
 
+/** Stands in for the server: each call plays the next word of `$PLAN`. */
+const FAKE_SSH = `#!/usr/bin/env bash
+n=$(( $(cat calls 2>/dev/null || echo 0) + 1 )); echo "$n" > calls
+case "$(cut -d' ' -f"$n" <<<"$PLAN")" in
+  ok) echo DEPLOY_OK ;;
+  offline) echo "fatal: unable to access 'https://github.com/x/': GnuTLS recv error" >&2; exit 128 ;;
+  git) echo 'fatal: not a git repository' >&2; exit 128 ;;
+  failed) echo 'Deployment failed' >&2; exit 1 ;;
+  ssh) exit 255 ;;
+esac
+`;
+
+/** Runs the deploy step's own script against the fake server. */
+async function runDeployStep(source: string, plan: string) {
+  const step = getStep(
+    readWorkflowSteps(source),
+    "Deploy reviewed commit and verify containers",
+  ).source;
+  const script = (step.split("        run: |\n")[1] ?? "").replace(
+    /^ {10}/gmu,
+    "",
+  );
+  const directory = await mkdtemp(resolve(tmpdir(), "deploy-step-"));
+
+  try {
+    await writeFile(resolve(directory, "ssh"), FAKE_SSH, { mode: 0o755 });
+    await writeFile(resolve(directory, "step.sh"), script);
+    const result = spawnSync(
+      "bash",
+      ["--noprofile", "--norc", "-eo", "pipefail", "step.sh"],
+      {
+        cwd: directory,
+        env: {
+          PATH: `${directory}:${process.env.PATH ?? ""}`,
+          PLAN: plan,
+          RETRY_DELAY_SECONDS: "0",
+          DEPLOY_USER: "u",
+          DEPLOY_HOST: "h",
+          RELEASE_SHA: "s",
+        },
+      },
+    );
+
+    return {
+      status: result.status,
+      calls: Number(await readFile(resolve(directory, "calls"), "utf8")),
+    };
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
 describe("Tencent production release workflow", () => {
   it("runs release gates and uploads diagnostics before using SSH", async () => {
     const source = await readFile(workflowPath, "utf8");
@@ -225,4 +279,24 @@ describe("Tencent production release workflow", () => {
       ),
     ).toThrow();
   });
+
+  it.each([
+    ["ok", 0, 1],
+    ["offline ok", 0, 2],
+    ["offline offline offline", 128, 3],
+    ["failed ok", 1, 1],
+    ["ssh ok", 255, 1],
+    ["git ok", 128, 1],
+    ["offline failed ok", 1, 2],
+  ])(
+    "retries only when the server cannot reach GitHub: %s",
+    async (plan, status, calls) => {
+      const source = await readFile(workflowPath, "utf8");
+
+      expect(source).toMatch(
+        /- name: Deploy reviewed commit and verify containers\n {8}shell: bash\n/u,
+      );
+      expect(await runDeployStep(source, plan)).toEqual({ status, calls });
+    },
+  );
 });

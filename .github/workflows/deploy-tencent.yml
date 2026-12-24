@@ -94,7 +94,7 @@ jobs:
     needs: verify
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       deployments: write
     environment:
@@ -121,13 +121,27 @@ jobs:
           chmod 600 ~/.ssh/tencent_fitmind_deploy ~/.ssh/known_hosts
 
       - name: Deploy reviewed commit and verify containers
+        shell: bash
         run: |
-          ssh \
-            -i ~/.ssh/tencent_fitmind_deploy \
-            -o BatchMode=yes \
-            -o IdentitiesOnly=yes \
-            -o StrictHostKeyChecking=yes \
-            -o UserKnownHostsFile=~/.ssh/known_hosts \
-            -o ServerAliveInterval=30 \
-            "${DEPLOY_USER}@${DEPLOY_HOST}" \
-            "deploy ${RELEASE_SHA}"
+          # The server's fetch from GitHub drops now and then. That happens
+          # before anything is changed, so only that failure is tried again.
+          for attempt in 1 2 3; do
+            status=0
+            ssh \
+              -i ~/.ssh/tencent_fitmind_deploy \
+              -o BatchMode=yes \
+              -o IdentitiesOnly=yes \
+              -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile=~/.ssh/known_hosts \
+              -o ServerAliveInterval=30 \
+              "${DEPLOY_USER}@${DEPLOY_HOST}" \
+              "deploy ${RELEASE_SHA}" 2>&1 | tee deploy.log || status=$?
+
+            if [ "$status" -ne 128 ] || [ "$attempt" -eq 3 ] ||
+              ! grep -q '^fatal: unable to access' deploy.log; then
+              exit "$status"
+            fi
+
+            echo "::warning::The server could not reach GitHub (attempt ${attempt} of 3); trying again."
+            sleep "${RETRY_DELAY_SECONDS:-15}"
+          done
