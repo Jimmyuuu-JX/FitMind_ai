@@ -1,5 +1,6 @@
 import {
   findChatSessionByIdForUser,
+  listChatSessionPageForUser,
   listMessagesForSession,
   type ChatMessageRow,
 } from "../db/chat-repository.js";
@@ -24,6 +25,52 @@ export type AssistantSessionMessageDto =
 export interface AssistantSessionMessagesDto {
   session_id: string;
   messages: AssistantSessionMessageDto[];
+}
+
+export interface AssistantSessionSummaryDto {
+  id: string;
+  title: string | null;
+  preview: string;
+  last_message_at: string;
+}
+
+export interface AssistantSessionListDto {
+  items: AssistantSessionSummaryDto[];
+  next_cursor: string | null;
+}
+
+const DEFAULT_SESSION_PAGE_SIZE = 30;
+const PREVIEW_LENGTH = 120;
+
+/**
+ * List the user's chat sessions for the coach page.
+ *
+ * @param input - Authenticated user id, page size and cursor.
+ * @returns Sessions that have messages, newest activity first.
+ */
+export async function listAssistantSessions(input: {
+  userId: string;
+  limit?: number | undefined;
+  cursor?: string | undefined;
+}): Promise<AssistantSessionListDto> {
+  const limit = input.limit ?? DEFAULT_SESSION_PAGE_SIZE;
+  // One extra row tells whether another page exists.
+  const rows = await listChatSessionPageForUser({
+    userId: input.userId,
+    limit: limit + 1,
+    cursor: input.cursor,
+  });
+  const page = rows.slice(0, limit);
+
+  return {
+    items: page.map((row) => ({
+      id: row.id,
+      title: row.title,
+      preview: toPreview(readTextBlocks(row.last_content)),
+      last_message_at: toIsoTimestamp(row.last_message_at),
+    })),
+    next_cursor: rows.length > limit ? (page.at(-1)?.id ?? null) : null,
+  };
 }
 
 export interface GetAssistantSessionMessagesInput {
@@ -133,6 +180,17 @@ function withMessageId(
   }
 
   return { ...structuredOutput, message_id: messageId };
+}
+
+/** One line without list and bold marks; cuts by code point to keep emoji whole. */
+function toPreview(text: string): string {
+  const line = text
+    .replace(/^\s*[-*•]\s+/gm, "")
+    .replaceAll("**", "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  return Array.from(line).slice(0, PREVIEW_LENGTH).join("");
 }
 
 function toIsoTimestamp(value: unknown): string {

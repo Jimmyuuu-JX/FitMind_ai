@@ -484,6 +484,28 @@ When exceeded, both endpoints return:
 
 两个端点都挂 per-user 限流（见 §9）。`session_id` 由 `session` / `done` 事件回传，客户端保留它以续用会话，并用下面的端点在刷新后读回历史。
 
+### GET /api/assistant/sessions?cursor=&limit=
+
+列出当前用户自己的会话，最近聊过的在前（鉴权）。用于翻看以前的对话。
+
+- `limit` 默认 30，最多 100。`cursor` 传上一页的 `next_cursor`；没有下一页时它是 `null`。`cursor` 不是 UUID 或 `limit` 不合法时返回 `400`。
+- `title` 是会话里的第一个问题，最多 200 字。`preview` 是最后一条消息的开头，压成一行，最多 120 字；同名对话靠它区分。没有任何消息的会话不返回。
+- `cursor` 指向的会话不存在或属于其他用户时，返回空列表。
+
+**Response 200**：
+
+```json
+{
+  "ok": true,
+  "data": {
+    "items": [
+      { "id": "uuid", "title": "我卧推最近怎么样", "preview": "卧推这四周没有再涨……", "last_message_at": "2026-11-20T10:00:05.000Z" }
+    ],
+    "next_cursor": null
+  }
+}
+```
+
 ### GET /api/assistant/sessions/:id/messages
 
 读回当前用户自己的一个会话，按时间先后返回用户与助手消息（鉴权）。用于刷新页面或重新打开教练页后恢复对话。

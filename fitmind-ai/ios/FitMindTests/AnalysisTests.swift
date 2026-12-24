@@ -146,3 +146,33 @@ struct CoachAnswerTests {
         #expect(medical.isMedical && medical.pill == nil)
     }
 }
+
+struct CoachSessionTests {
+    private let now = Date(dayKey: "2026-12-24")!.addingTimeInterval(20 * 3600)
+
+    private func session(_ id: String, daysAgo: Int, title: String? = "问题") -> CoachSession {
+        CoachSession(id: id, title: title, preview: "", lastMessageAt: now.addingDays(-daysAgo))
+    }
+
+    @Test func recentOnesAreGroupedFinerThanOldOnes() {
+        let sections = CoachSession.sections(
+            [("a", 0), ("b", 1), ("c", 7), ("d", 8), ("e", 30), ("f", 400)].map { session($0.0, daysAgo: $0.1) }, now: now
+        )
+        #expect(sections.map(\.id) == ["今天", "最近 7 天", "12月", "11月", "2025年11月"])
+        #expect(sections.map { $0.sessions.map(\.id) } == [["a"], ["b", "c"], ["d"], ["e"], ["f"]])
+    }
+
+    @Test func rowsSayWhenAndWhat() {
+        #expect(session("a", daysAgo: 0).timeLabel(now: now) == "20:00")
+        #expect(session("a", daysAgo: 1).timeLabel(now: now) == "昨天")
+        #expect(session("a", daysAgo: 0, title: "第一行\n第二行").shownTitle == "第一行 第二行")
+        #expect(session("a", daysAgo: 0, title: nil).shownTitle == "没有标题的对话")
+    }
+
+    @Test func anUnknownOldAnswerStillShowsItsText() throws {
+        let json = #"{"messages":[{"role":"assistant","text":"旧回答","structured_output":{"answer":"一段文字"}},{"role":"user","text":"问"}]}"#
+        let history = try APIClient.decoder.decode(CoachHistory.self, from: Data(json.utf8))
+        #expect(history.messages.map(\.text) == ["旧回答", "问"])
+        #expect(history.messages[0].structuredOutput == nil)
+    }
+}

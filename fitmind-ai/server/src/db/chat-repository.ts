@@ -16,6 +16,11 @@ export interface ChatSessionRow {
   last_message_at: string;
 }
 
+export interface ChatSessionListRow extends ChatSessionRow {
+  /** `content` of the session's newest user or assistant message. */
+  last_content: unknown;
+}
+
 export interface ChatMessageRow {
   id: string;
   session_id: string;
@@ -312,6 +317,69 @@ export async function listChatSessionsForUser(
     );
 
     return result.rows as ChatSessionRow[];
+  } finally {
+    if (ownsPool) {
+      await activePool.end?.();
+    }
+  }
+}
+
+/**
+ * List one page of a user's non-empty sessions, newest activity first.
+ *
+ * @remarks
+ * A turn that fails can leave a session without messages; those are skipped.
+ * The cursor is the last session id of the previous page. Its position is
+ * looked up in the database because a JavaScript date would lose the
+ * timestamp's microseconds and could skip or repeat rows.
+ *
+ * @param input - Owner, page size and the previous page's last session id.
+ * @param pool - Optional shared database pool.
+ * @returns At most `limit` user-owned session rows.
+ */
+export async function listChatSessionPageForUser(
+  input: { userId: string; limit: number; cursor?: string | undefined },
+  pool?: DbPoolLike,
+): Promise<ChatSessionListRow[]> {
+  const activePool = pool ?? createDbPool();
+  const ownsPool = pool === undefined;
+
+  try {
+    const result = await activePool.query(
+      `
+        SELECT
+          s.id,
+          s.user_id,
+          s.title,
+          s.created_at,
+          s.last_message_at,
+          last_message.content AS last_content
+        FROM chat_sessions s
+        CROSS JOIN LATERAL (
+          SELECT m.content
+          FROM messages m
+          WHERE m.session_id = s.id
+            AND m.role IN ('user', 'assistant')
+          ORDER BY m.created_at DESC, m.id DESC
+          LIMIT 1
+        ) last_message
+        WHERE s.user_id = $1
+          AND (
+            $2::uuid IS NULL
+            OR (s.last_message_at, s.id) < (
+              SELECT c.last_message_at, c.id
+              FROM chat_sessions c
+              WHERE c.id = $2::uuid
+                AND c.user_id = $1
+            )
+          )
+        ORDER BY s.last_message_at DESC, s.id DESC
+        LIMIT $3
+      `,
+      [input.userId, input.cursor ?? null, input.limit],
+    );
+
+    return result.rows as ChatSessionListRow[];
   } finally {
     if (ownsPool) {
       await activePool.end?.();

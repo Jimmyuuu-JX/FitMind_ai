@@ -97,7 +97,63 @@ struct CoachHistory: Decodable, Sendable {
         var role: String
         var text: String
         var structuredOutput: CoachAnswer?
+
+        private enum Keys: String, CodingKey { case role, text, structuredOutput }
+
+        /// 早先存下的结构可能和现在不同；读不懂就只显示文字，别让整段对话打不开。
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: Keys.self)
+            role = try container.decode(String.self, forKey: .role)
+            text = try container.decode(String.self, forKey: .text)
+            structuredOutput = try? container.decodeIfPresent(CoachAnswer.self, forKey: .structuredOutput)
+        }
     }
 
     var messages: [Message]
+}
+
+/// 以前的一次对话，标题是当时问的第一句。
+struct CoachSession: Decodable, Identifiable, Equatable, Sendable {
+    var id: String
+    var title: String?
+    var preview: String
+    var lastMessageAt: Date
+
+    var shownTitle: String {
+        let title = (title ?? "").split(whereSeparator: \.isNewline).joined(separator: " ")
+        return title.isEmpty ? "没有标题的对话" : title
+    }
+
+    /// 今天的写几点，更早的写哪天。
+    func timeLabel(now: Date = .now) -> String {
+        lastMessageAt.days(to: now) <= 0
+            ? lastMessageAt.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Locale(identifier: "zh_CN")))
+            : lastMessageAt.relativeDayLabel(now: now)
+    }
+
+    struct Section: Identifiable, Equatable {
+        var id: String
+        var sessions: [CoachSession]
+    }
+
+    /// 近的分得细，远的按月；顺序不变。
+    static func sections(_ sessions: [CoachSession], now: Date = .now) -> [Section] {
+        var result: [Section] = []
+        for session in sessions {
+            let title = switch session.lastMessageAt.days(to: now) {
+            case ...0: "今天"
+            case ...7: "最近 7 天"
+            default: session.lastMessageAt.monthLabel(now: now)
+            }
+            if result.last?.id == title { result[result.count - 1].sessions.append(session) } else {
+                result.append(Section(id: title, sessions: [session]))
+            }
+        }
+        return result
+    }
+}
+
+struct CoachSessionPage: Decodable, Sendable {
+    var items: [CoachSession]
+    var nextCursor: String?
 }

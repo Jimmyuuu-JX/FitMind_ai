@@ -6,7 +6,10 @@ import {
   listAssistantSavedInsightsController,
   postAssistantSavedInsightController,
 } from "../controllers/assistant-saved-insights-controller.js";
-import { getAssistantSessionMessagesController } from "../controllers/assistant-session-controller.js";
+import {
+  getAssistantSessionMessagesController,
+  listAssistantSessionsController,
+} from "../controllers/assistant-session-controller.js";
 import {
   postAssistantStreamTurnController,
   postMockAssistantTurnController,
@@ -66,6 +69,10 @@ export function createAssistantRouter(options?: AssistantRouterOptions) {
   assistantApiRouter.delete(
     "/assistant/insights/:id",
     deleteAssistantSavedInsightController,
+  );
+  assistantApiRouter.get(
+    "/assistant/sessions",
+    listAssistantSessionsController,
   );
   assistantApiRouter.get(
     "/assistant/sessions/:id/messages",

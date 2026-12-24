@@ -45,6 +45,13 @@ extension Date {
         return isThisYear ? label : "\(parts.year ?? 0)年\(label)"
     }
 
+    /// `12月`；不是今年的带上年份。
+    func monthLabel(now: Date = .now) -> String {
+        let parts = Calendar.training.dateComponents([.year, .month], from: self)
+        let isThisYear = parts.year == Calendar.training.component(.year, from: now)
+        return (isThisYear ? "" : "\(parts.year ?? 0)年") + "\(parts.month ?? 0)月"
+    }
+
     func relativeDayLabel(now: Date = .now) -> String {
         switch days(to: now) {
         case 0: "今天"

@@ -1,5 +1,6 @@
 /**
- * `GET /api/assistant/sessions/:id/messages` response contract.
+ * `GET /api/assistant/sessions` and
+ * `GET /api/assistant/sessions/:id/messages` response contracts.
  *
  * @remarks
  * The server cannot import this package (its `rootDir` is `server/src`), so
@@ -33,4 +34,20 @@ export interface AssistantSessionMessagesDto {
   session_id: string;
   /** Oldest first. `tool` rows are never returned. */
   messages: AssistantSessionMessageDto[];
+}
+
+export interface AssistantSessionSummaryDto {
+  id: string;
+  /** The first question, at most 200 characters. */
+  title: string | null;
+  /** Start of the newest message as one line, at most 120 characters. */
+  preview: string;
+  last_message_at: string;
+}
+
+export interface AssistantSessionListDto {
+  /** Newest activity first. Sessions without messages are left out. */
+  items: AssistantSessionSummaryDto[];
+  /** Pass as `cursor` to read the next page; null on the last page. */
+  next_cursor: string | null;
 }

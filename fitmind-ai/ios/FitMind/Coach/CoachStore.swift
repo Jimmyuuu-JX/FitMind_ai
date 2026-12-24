@@ -16,6 +16,8 @@ final class CoachStore {
     private(set) var messages: [Message] = []
     private(set) var isAnswering = false
     private(set) var isReadingRecords = false
+    /// 换过几次对话；页面据此从新对话的末尾开始看。
+    private(set) var openedCount = 0
     var input = ""
 
     private let api: APIClient
@@ -39,13 +41,48 @@ final class CoachStore {
         do {
             let history: CoachHistory = try await api.get("/api/assistant/sessions/\(sessionID)/messages")
             guard messages.isEmpty else { return }
-            messages = history.messages.map {
-                Message(role: $0.role == "user" ? .user : .coach, text: $0.text, answer: $0.structuredOutput)
-            }
+            show(history)
         } catch APIError.notFound {
             self.sessionID = nil
         } catch {
             hasRestored = false
+        }
+    }
+
+    // MARK: - 以前的对话
+
+    func sessions(after cursor: String?) async throws -> CoachSessionPage {
+        try await reportingSignOut {
+            try await api.get("/api/assistant/sessions", query: cursor.map { ["cursor": $0] } ?? [:])
+        }
+    }
+
+    /// 读到内容才换过去，读不到就留在原来的对话里。
+    func open(_ session: CoachSession) async throws {
+        guard !isAnswering, session.id != sessionID || messages.isEmpty else { return }
+        let history: CoachHistory = try await reportingSignOut {
+            try await api.get("/api/assistant/sessions/\(session.id)/messages")
+        }
+        guard !isAnswering, !Task.isCancelled else { return }
+        hasRestored = true
+        lastQuestion = nil
+        sessionID = session.id
+        show(history)
+        openedCount += 1
+    }
+
+    func isCurrent(_ session: CoachSession) -> Bool { !messages.isEmpty && session.id == sessionID }
+
+    private func show(_ history: CoachHistory) {
+        messages = history.messages.map {
+            Message(role: $0.role == "user" ? .user : .coach, text: $0.text, answer: $0.structuredOutput)
+        }
+    }
+
+    private func reportingSignOut<Value>(_ work: () async throws -> Value) async throws -> Value {
+        do { return try await work() } catch APIError.unauthorized {
+            onUnauthorized()
+            throw APIError.unauthorized
         }
     }
 

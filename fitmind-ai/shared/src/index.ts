@@ -1,8 +1,10 @@
 export type { ApiErrorResponse, ApiResponse, ApiSuccess } from "./api-response";
 export type {
   AssistantSessionAssistantMessageDto,
+  AssistantSessionListDto,
   AssistantSessionMessageDto,
   AssistantSessionMessagesDto,
+  AssistantSessionSummaryDto,
   AssistantSessionUserMessageDto,
 } from "./assistant-session";
 export type {

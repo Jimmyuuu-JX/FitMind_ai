@@ -2,12 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const repo = vi.hoisted(() => ({
   findChatSessionByIdForUser: vi.fn(),
+  listChatSessionPageForUser: vi.fn(),
   listMessagesForSession: vi.fn(),
 }));
 
 vi.mock("../db/chat-repository.js", () => repo);
 
-const { getAssistantSessionMessages } =
+const { getAssistantSessionMessages, listAssistantSessions } =
   await import("./assistant-session-service.js");
 
 const USER_ID = "11111111-1111-4111-8111-111111111111";
@@ -15,6 +16,55 @@ const SESSION_ID = "22222222-2222-4222-8222-222222222222";
 
 beforeEach(() => {
   vi.clearAllMocks();
+});
+
+describe("listAssistantSessions", () => {
+  const row = (id: string) => ({
+    id,
+    user_id: USER_ID,
+    title: `问题 ${id}`,
+    created_at: "2026-12-01T00:00:00.000Z",
+    last_message_at: new Date("2026-12-24T10:00:00.000Z"),
+    last_content: [
+      { type: "text", text: `**结论**\n- 先减重 ${"💪".repeat(200)}` },
+    ],
+  });
+
+  it("returns a page without leaking the owner id and points at the next one", async () => {
+    repo.listChatSessionPageForUser.mockResolvedValueOnce(
+      ["a", "b", "c"].map(row),
+    );
+
+    const result = await listAssistantSessions({
+      userId: USER_ID,
+      limit: 2,
+      cursor: SESSION_ID,
+    });
+
+    expect(repo.listChatSessionPageForUser).toHaveBeenCalledWith({
+      userId: USER_ID,
+      limit: 3,
+      cursor: SESSION_ID,
+    });
+    expect(result).toEqual({
+      items: ["a", "b"].map((id) => ({
+        id,
+        title: `问题 ${id}`,
+        preview: `结论 先减重 ${"💪".repeat(113)}`,
+        last_message_at: "2026-12-24T10:00:00.000Z",
+      })),
+      next_cursor: "b",
+    });
+  });
+
+  it("ends the list when the page is not overfull", async () => {
+    repo.listChatSessionPageForUser.mockResolvedValueOnce([row("a")]);
+
+    const result = await listAssistantSessions({ userId: USER_ID, limit: 1 });
+
+    expect(result.items).toHaveLength(1);
+    expect(result.next_cursor).toBeNull();
+  });
 });
 
 describe("getAssistantSessionMessages", () => {

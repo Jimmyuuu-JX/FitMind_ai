@@ -6,11 +6,12 @@ struct CoachView: View {
     /// 新内容出来时跟着滚。
     @State private var isFollowing = true
     @State private var isNearBottom = true
+    @State private var isShowingPast = false
 
     var body: some View {
         NavigationStack {
             Group {
-                if coach.messages.isEmpty { welcome } else { conversation }
+                if coach.messages.isEmpty { welcome } else { conversation.id(coach.openedCount) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Palette.bg)
@@ -24,10 +25,20 @@ struct CoachView: View {
             .navigationTitle("教练")
             .navigationBarTitleDisplayMode(coach.messages.isEmpty ? .large : .inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("以前的对话", systemImage: "clock.arrow.circlepath") {
+                        isTyping = false
+                        isShowingPast = true
+                    }
+                    .disabled(coach.isAnswering)
+                }
                 if !coach.messages.isEmpty {
-                    Button("新对话") { withAnimation(.smooth) { coach.startOver() } }.disabled(coach.isAnswering)
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("新对话") { withAnimation(.smooth) { coach.startOver() } }.disabled(coach.isAnswering)
+                    }
                 }
             }
+            .sheet(isPresented: $isShowingPast) { CoachSessionsView() }
         }
     }
 
