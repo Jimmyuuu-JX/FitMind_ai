@@ -2,6 +2,8 @@ import SwiftUI
 
 enum PickerPurpose: Identifiable, Hashable {
     case add
+    /// 只挑一个动作来看，不改训练。
+    case view
     case replace(String)
 
     var id: Self { self }
@@ -10,8 +12,8 @@ enum PickerPurpose: Identifiable, Hashable {
 struct ExercisePicker: View {
     let purpose: PickerPurpose
     let present: Set<String>
+    let onPick: ([String]) -> Void
     @Environment(WorkoutLibrary.self) private var library
-    @Environment(SessionStore.self) private var session
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
     @State private var part: BodyPart?
@@ -21,14 +23,14 @@ struct ExercisePicker: View {
         NavigationStack {
             content
                 .background(Palette.bg)
-                .navigationTitle(purpose == .add ? "加动作" : "换动作")
+                .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
                 .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜动作")
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
                 .safeAreaInset(edge: .bottom) {
                     if !chosen.isEmpty {
                         FilledButton(title: "加入 \(chosen.count) 个动作") {
-                            session.add(chosen)
+                            onPick(chosen)
                             dismiss()
                         }
                         .padding(.horizontal, 20).padding(.vertical, 8)
@@ -71,9 +73,9 @@ struct ExercisePicker: View {
     private var chips: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
-                chip("全部", isOn: part == nil) { part = nil }
+                Chip(title: "全部", isOn: part == nil) { part = nil }
                 ForEach(BodyPart.allCases, id: \.self) { item in
-                    chip(item.rawValue, isOn: part == item) { part = part == item ? nil : item }
+                    Chip(title: item.rawValue, isOn: part == item) { part = part == item ? nil : item }
                 }
             }
         }
@@ -81,15 +83,12 @@ struct ExercisePicker: View {
         .scrollClipDisabled()
     }
 
-    private func chip(_ title: String, isOn: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title).font(.fmBody.weight(isOn ? .semibold : .regular))
-                .foregroundStyle(isOn ? Palette.onPrimary : Palette.ink2)
-                .padding(.horizontal, 16).frame(minHeight: 44)
-                .background(isOn ? Palette.primary : Palette.sunk, in: .capsule)
+    private var title: String {
+        switch purpose {
+        case .add: "加动作"
+        case .view: "看哪个动作"
+        case .replace: "换动作"
         }
-        .buttonStyle(PressStyle())
-        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
     private func rows(_ exercises: [Exercise]) -> some View {
@@ -126,8 +125,8 @@ struct ExercisePicker: View {
         switch purpose {
         case .add:
             if let index = chosen.firstIndex(of: id) { chosen.remove(at: index) } else { chosen.append(id) }
-        case .replace(let old):
-            session.replace(old, with: id)
+        case .replace, .view:
+            onPick([id])
             dismiss()
         }
     }

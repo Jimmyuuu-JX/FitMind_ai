@@ -51,6 +51,24 @@ struct FilledButton: View {
     private var foreground: Color { kind == .primary ? Palette.onPrimary : Palette.ink }
 }
 
+/// 可选的胶囊。
+struct Chip: View {
+    var title: String
+    var isOn: Bool
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title).font(.fmBody.weight(isOn ? .semibold : .regular))
+                .foregroundStyle(isOn ? Palette.onPrimary : Palette.ink2)
+                .padding(.horizontal, 16).frame(minHeight: 44)
+                .background(isOn ? Palette.primary : Palette.sunk, in: .capsule)
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
 struct RetryView: View {
     var title: String
     var detail: String

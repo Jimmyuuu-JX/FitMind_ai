@@ -30,12 +30,13 @@ struct Exercise: Codable, Identifiable, Equatable, Sendable {
     var muscles: [Muscle]
 }
 
-struct WorkoutSummary: Codable, Identifiable, Equatable, Sendable {
+struct WorkoutSummary: Codable, Identifiable, Hashable, Sendable {
     var id: String
     var performedAt: Date
     var durationMinutes: Int?
     var notes: String?
     var setsCount: Int
+    var totalVolume: Double?
     var muscleGroups: [String]
     var exerciseIds: [String]?
 }
@@ -53,6 +54,8 @@ struct WorkoutSet: Codable, Equatable, Sendable {
 struct WorkoutDetail: Codable, Identifiable, Equatable, Sendable {
     var id: String
     var performedAt: Date
+    var startedAt: Date?
+    var endedAt: Date?
     var sets: [WorkoutSet]
 }
 
@@ -78,4 +81,22 @@ struct CreateWorkoutRequest: Codable, Equatable, Sendable {
 struct Items<Element: Codable & Sendable>: Codable, Sendable {
     var items: [Element]
     var nextCursor: String?
+}
+
+extension WorkoutDetail {
+    struct Group: Identifiable, Equatable {
+        var id: String
+        var sets: [WorkoutSet]
+        var volume: Double { sets.reduce(0) { $0 + $1.weightKg * Double($1.reps) } }
+    }
+
+    /// 按动作分组。`order` 是列表接口给的动作顺序，不在里面的排最后。
+    func groups(order: [String]) -> [Group] {
+        var ids = order
+        for set in sets where !ids.contains(set.exerciseId) { ids.append(set.exerciseId) }
+        return ids.compactMap { id in
+            let own = sets.filter { $0.exerciseId == id }.sorted { $0.setIndex < $1.setIndex }
+            return own.isEmpty ? nil : Group(id: id, sets: own)
+        }
+    }
 }

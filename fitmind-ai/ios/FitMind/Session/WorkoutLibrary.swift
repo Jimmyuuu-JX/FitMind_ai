@@ -9,7 +9,10 @@ final class WorkoutLibrary {
     private(set) var state: LoadState = .loading
     private(set) var exercises: [String: Exercise] = [:]
     private(set) var recent: [WorkoutSummary] = []
-    private var hasOlder = false
+    /// 训练记录每变一次就加一；进展页据此重新取数。
+    private(set) var revision = 0
+    /// 更早的记录翻页用；空就是到头了。
+    private var olderCursor: String?
     private var details: [String: WorkoutDetail] = [:]
     private let api: APIClient
     private let onUnauthorized: () -> Void
@@ -26,8 +29,12 @@ final class WorkoutLibrary {
             async let workouts: Items<WorkoutSummary> = api.get("/api/workouts", query: ["limit": "100"], cached: true)
             let (exerciseItems, workoutItems) = try await (dictionary, workouts)
             exercises = Dictionary(exerciseItems.items.map { ($0.id, $0) }) { first, _ in first }
-            recent = workoutItems.items
-            hasOlder = workoutItems.nextCursor != nil
+            // 第一页没变就保留已经翻出来的旧记录，免得记录页往回跳。
+            if Array(recent.prefix(workoutItems.items.count)) != workoutItems.items {
+                recent = workoutItems.items
+                olderCursor = workoutItems.nextCursor
+                revision += 1
+            }
             state = .loaded
             // 提前取最近几次的明细，点开就有数字。
             for workout in recent.prefix(5) where details[workout.id] == nil {
@@ -49,6 +56,45 @@ final class WorkoutLibrary {
         return body.workout
     }
 
+    /// 把记录补到这一天为止。
+    func loadOlder(until date: Date) async throws {
+        while let cursor = olderCursor, let oldest = recent.last, oldest.performedAt >= date {
+            let page: Items<WorkoutSummary> = try await api.get(
+                "/api/workouts", query: ["limit": "100", "cursor": cursor], cached: true
+            )
+            guard cursor == olderCursor else { return }
+            recent += page.items
+            olderCursor = page.nextCursor
+        }
+    }
+
+    func delete(_ workoutID: String) async throws {
+        do {
+            try await api.delete("/api/workouts/\(workoutID)")
+        } catch APIError.notFound {
+            // 已经不在了，结果一样。
+        } catch APIError.unauthorized {
+            onUnauthorized()
+            throw APIError.unauthorized
+        }
+        recent.removeAll { $0.id == workoutID }
+        details[workoutID] = nil
+        revision += 1
+    }
+
+    /// 进展页的几份统计。
+    func analysis<Value: Decodable & Sendable>(
+        _ name: String, from start: Date, extra: [String: String] = [:]
+    ) async throws -> Value {
+        let range = ["start_date": start.dayKey, "end_date": Date.now.dayKey]
+        do {
+            return try await api.get("/api/training/\(name)", query: range.merging(extra) { $1 }, cached: true)
+        } catch APIError.unauthorized {
+            onUnauthorized()
+            throw APIError.unauthorized
+        }
+    }
+
     /// 上一次练某个动作的各组；没练过返回空。
     func previousSets(of exerciseID: String) async throws -> [PreviousSet] {
         guard let workoutID = try await latestWorkout(with: exerciseID) else { return [] }
@@ -63,7 +109,7 @@ final class WorkoutLibrary {
 
     private func latestWorkout(with exerciseID: String) async throws -> String? {
         if let workout = recent.first(where: { $0.exerciseIds?.contains(exerciseID) == true }) { return workout.id }
-        guard hasOlder else { return nil }
+        guard olderCursor != nil else { return nil }
 
         struct Progress: Decodable, Sendable {
             struct Session: Decodable, Sendable { var workoutId: String; var performedAt: Date }

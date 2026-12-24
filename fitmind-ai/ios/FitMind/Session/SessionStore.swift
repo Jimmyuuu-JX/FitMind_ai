@@ -22,11 +22,17 @@ final class SessionStore {
         var skippedSets: Int
     }
 
+    struct Preparation: Equatable {
+        /// 照着哪次练；空的话自己选动作。
+        var workoutID: String?
+    }
+
     enum SaveState: Equatable { case idle, saving }
 
     private(set) var draft: SessionDraft?
     private(set) var saveState = SaveState.idle
     private(set) var summary: Summary?
+    private(set) var preparation: Preparation?
     private(set) var isRestFinished = false
     var notice: Notice?
     /// 正在用底部拨盘调的格子。
@@ -34,6 +40,7 @@ final class SessionStore {
     var isPresented = false
 
     // 触感反馈的触发器：数值一变就震一次。
+    private(set) var startedTick = 0
     private(set) var completedTick = 0
     private(set) var rejectedTick = 0
 
@@ -63,22 +70,23 @@ final class SessionStore {
 
     // MARK: - 开始与结束
 
-    func startBlank() {
-        begin([])
+    /// 打开准备页，先选好练什么。计时从点「开始训练」才算起。
+    func prepare(from workout: WorkoutSummary? = nil) {
+        guard draft == nil else { return resume() }
+        summary = nil
+        notice = nil
+        preparation = Preparation(workoutID: workout?.id)
+        isPresented = true
     }
 
-    /// 照某次练过的再来一遍：同样的动作，各自按最近一次的数字填好。
-    func start(repeating workout: WorkoutSummary) async {
-        guard let detail = try? await library.detail(workout.id) else {
-            notice = Notice(text: "没取到这次训练的内容，再试一次", isError: true)
-            return
-        }
-        let ids = (workout.exerciseIds ?? []).filter { library.exercises[$0] != nil }
-        begin(ids.compactMap { id in
-            library.exercises[id].map { makeExercise($0, previous: detail.previousSets(of: id)) }
-        })
-        // 这几个动作后来可能又练过，换成最近一次的数字。
-        for id in ids { await fillHistory(of: id) }
+    func start(_ exercises: [DraftExercise]) {
+        guard draft == nil else { return resume() }
+        var next = SessionDraft(startedAt: .now)
+        next.exercises = exercises
+        draft = next
+        preparation = nil
+        startedTick += 1
+        didChange()
     }
 
     func resume() {
@@ -95,20 +103,10 @@ final class SessionStore {
         close()
     }
 
-    func dismissSummary() {
-        isPresented = false
+    /// 页面收起之后调用：还在练的留着，准备页和总结页就此结束。
+    func didDismiss() {
         summary = nil
-    }
-
-    private func begin(_ exercises: [DraftExercise]) {
-        guard draft == nil else { return resume() }
-        var next = SessionDraft(startedAt: .now)
-        next.exercises = exercises
-        summary = nil
-        notice = nil
-        draft = next
-        isPresented = true
-        didChange()
+        preparation = nil
     }
 
     private func close() {
@@ -215,7 +213,7 @@ final class SessionStore {
         let added = exerciseIDs.filter { !present.contains($0) }.compactMap { library.exercises[$0] }
         guard !added.isEmpty else { return }
         change { draft in
-            draft.exercises += added.map { makeExercise($0, previous: []) }
+            draft.exercises += added.map { DraftExercise($0) }
             draft.isTouched = true
         }
         for exercise in added { Task { await fillHistory(of: exercise.id) } }
@@ -226,7 +224,7 @@ final class SessionStore {
         else { return }
         change { draft in
             guard let index = draft.exercises.firstIndex(where: { $0.id == exerciseID }) else { return }
-            draft.exercises[index] = makeExercise(exercise, previous: [])
+            draft.exercises[index] = DraftExercise(exercise)
             draft.isTouched = true
         }
         Task { await fillHistory(of: newID) }
@@ -258,19 +256,6 @@ final class SessionStore {
         if let removed { notice = Notice(text: text, undo: removed) }
     }
 
-    private func makeExercise(_ exercise: Exercise, previous: [PreviousSet]) -> DraftExercise {
-        DraftExercise(
-            id: exercise.id, name: exercise.nameZh, allowsBlankWeight: exercise.allowsBlankWeight,
-            sets: Self.sets(from: previous), previous: previous
-        )
-    }
-
-    private static func sets(from previous: [PreviousSet]) -> [DraftSet] {
-        previous.isEmpty
-            ? [DraftSet()]
-            : previous.map { DraftSet(weightKg: $0.weightKg, reps: $0.reps, isWarmup: $0.isWarmup) }
-    }
-
     /// 历史晚到时，只有用户还没动过这个动作的各组才替换；「上次」一栏总是更新。
     private func fillHistory(of exerciseID: String) async {
         guard let expected = draft?.exercises.first(where: { $0.id == exerciseID })?.sets,
@@ -280,7 +265,7 @@ final class SessionStore {
         change { draft in
             draft.exercises[index].previous = previous
             if current.sets == expected && editing.map({ cell in !expected.contains { $0.id == cell.setID } }) ?? true {
-                draft.exercises[index].sets = Self.sets(from: previous)
+                draft.exercises[index].sets = DraftExercise.sets(from: previous)
             }
         }
     }

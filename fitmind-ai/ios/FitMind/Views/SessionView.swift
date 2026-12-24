@@ -10,11 +10,15 @@ struct SessionView: View {
                 SummaryView(summary: summary).transition(.opacity.combined(with: .scale(scale: 0.96)))
             } else if let draft = session.draft {
                 ActiveSessionView(draft: draft).transition(.opacity)
+            } else if let preparation = session.preparation {
+                PrepareView(preparation: preparation).transition(.opacity)
             }
         }
         .animation(.smooth(duration: 0.35), value: session.summary)
+        .animation(.smooth(duration: 0.35), value: session.draft == nil)
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(28)
+        .sensoryFeedback(.impact(weight: .heavy), trigger: session.startedTick)
         .sensoryFeedback(.impact(weight: .medium), trigger: session.completedTick)
         .sensoryFeedback(.warning, trigger: session.rejectedTick)
         .sensoryFeedback(trigger: session.isRestFinished) { _, finished in finished ? .success : nil }
@@ -74,7 +78,13 @@ private struct ActiveSessionView: View {
             .navigationBarTitleDisplayMode(.inline)
         }
         .sheet(item: $picker) { purpose in
-            ExercisePicker(purpose: purpose, present: Set(draft.exercises.map(\.id)))
+            ExercisePicker(purpose: purpose, present: Set(draft.exercises.map(\.id))) { ids in
+                switch purpose {
+                case .add: session.add(ids)
+                case .view: break
+                case .replace(let old): if let id = ids.first { session.replace(old, with: id) }
+                }
+            }
         }
         .sheet(isPresented: $isNoteOpen) { NoteEditor(text: draft.note) }
     }

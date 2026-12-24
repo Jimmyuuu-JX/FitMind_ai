@@ -24,7 +24,7 @@ struct SummaryView: View {
                 Text("\(summary.skippedSets) 组没打勾，没有记入").font(.fmCaption).foregroundStyle(Palette.ink3)
             }
             Spacer()
-            FilledButton(title: "好", action: session.dismissSummary)
+            FilledButton(title: "好", action: { session.isPresented = false })
         }
         .padding(20)
         .sensoryFeedback(.success, trigger: hasLanded)

@@ -1,0 +1,173 @@
+import SwiftUI
+
+struct WorkoutDetailView: View {
+    @State private var workout: WorkoutSummary
+    @State private var detail: WorkoutDetail?
+    @State private var hasFailed = false
+    @State private var isConfirmingDelete = false
+    @State private var isDeleting = false
+    @State private var deleteFailed = false
+    @Environment(WorkoutLibrary.self) private var library
+    @Environment(SessionStore.self) private var session
+    @Environment(Router.self) private var router
+    @Environment(\.dismiss) private var dismiss
+
+    init(workout: WorkoutSummary) {
+        _workout = State(initialValue: workout)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if sameDay.count > 1 { dayPicker }
+                    facts
+                    if let detail {
+                        ForEach(detail.groups(order: workout.exerciseIds ?? [])) { group($0) }
+                    } else if hasFailed {
+                        RetryView(title: "没取到这次训练", detail: "记录还在，再试一次就好。") { await load() }
+                    } else {
+                        RoundedRectangle(cornerRadius: 20).fill(Palette.sunk).frame(height: 160)
+                    }
+                }
+                .padding(20)
+            }
+            .background(Palette.bg)
+            .navigationTitle(workout.title).navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) { moreMenu }
+                ToolbarItem(placement: .topBarTrailing) { Button("好") { dismiss() }.fontWeight(.semibold) }
+            }
+            .safeAreaInset(edge: .bottom) {
+                if session.draft == nil {
+                    FilledButton(title: "照这次再练", icon: "arrow.clockwise") {
+                        router.repeatAfterDetail = workout
+                        dismiss()
+                    }
+                    .padding(.horizontal, 20).padding(.vertical, 8)
+                }
+            }
+        }
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(28)
+        .task(id: workout.id) { await load() }
+        .alert("没删掉，这次训练还在", isPresented: $deleteFailed) {
+            Button("好") {}
+        } message: {
+            Text("检查一下网络，稍后再试。")
+        }
+    }
+
+    private var moreMenu: some View {
+        Menu("更多", systemImage: "ellipsis") {
+            Button("删除这次训练", systemImage: "trash", role: .destructive) { isConfirmingDelete = true }
+        }
+        .disabled(isDeleting)
+        .confirmationDialog("删除后找不回来", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
+            Button("删除这次训练", role: .destructive) {
+                Task {
+                    isDeleting = true
+                    do {
+                        try await library.delete(workout.id)
+                        session.notice = .init(text: "已删除这次训练")
+                        dismiss()
+                    } catch {
+                        deleteFailed = true
+                    }
+                    isDeleting = false
+                }
+            }
+            Button("取消", role: .cancel) {}
+        }
+    }
+
+    /// 同一天练了几次时，按先后切换。
+    private var sameDay: [WorkoutSummary] {
+        library.recent
+            .filter { Calendar.training.isDate($0.performedAt, inSameDayAs: workout.performedAt) }
+            .sorted { $0.performedAt < $1.performedAt }
+    }
+
+    private var dayPicker: some View {
+        Picker("这一天的训练", selection: $workout) {
+            ForEach(Array(sameDay.enumerated()), id: \.element.id) { index, item in
+                Text("第 \(index + 1) 次 · \(clock(item.performedAt))").tag(item)
+            }
+        }
+        .pickerStyle(.segmented)
+    }
+
+    private var facts: some View {
+        HStack(spacing: 0) {
+            fact(workout.totalVolume.map(tonnage) ?? "—", "总重量")
+            fact("\(workout.setsCount)", "组")
+            fact(workout.durationText ?? "—", timeRange ?? "时长")
+            fact(workout.performedAt.dayLabel(), weekday)
+        }
+        .padding(.vertical, 16)
+        .card()
+    }
+
+    private func fact(_ value: String, _ label: String) -> some View {
+        VStack(spacing: 4) {
+            Text(value).font(.fmHeading).monospacedDigit().foregroundStyle(Palette.ink)
+            Text(label).font(.fmSmall).monospacedDigit().foregroundStyle(Palette.ink3)
+        }
+        .lineLimit(1).minimumScaleFactor(0.7)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func group(_ group: WorkoutDetail.Group) -> some View {
+        var number = 0
+        let labels = group.sets.map { set -> String in
+            if set.isWarmup { return "热" }
+            number += 1
+            return "\(number)"
+        }
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(library.exercises[group.id]?.nameZh ?? "未知动作").font(.fmHeading).foregroundStyle(Palette.ink)
+                Spacer()
+                if group.volume > 0 {
+                    Text(tonnage(group.volume)).font(.fmCaption).monospacedDigit().foregroundStyle(Palette.ink3)
+                }
+            }
+            ForEach(Array(zip(group.sets, labels)), id: \.0.id) { set, label in
+                HStack(spacing: 12) {
+                    Text(label).foregroundStyle(Palette.ink3).frame(width: 24, alignment: .leading)
+                    Text(PreviousSet(weightKg: set.weightKg, reps: set.reps, isWarmup: set.isWarmup).loadText)
+                        .foregroundStyle(set.isWarmup ? Palette.ink3 : Palette.ink)
+                }
+                .font(.fmRow).monospacedDigit()
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .card()
+    }
+
+    private func load() async {
+        hasFailed = false
+        do {
+            detail = try await library.detail(workout.id)
+        } catch is CancellationError {
+        } catch {
+            hasFailed = true
+        }
+    }
+
+    private var weekday: String {
+        ["周日", "周一", "周二", "周三", "周四", "周五", "周六"][Calendar.training.component(.weekday, from: workout.performedAt) - 1]
+    }
+
+    private var timeRange: String? {
+        guard let detail, let start = detail.startedAt, let end = detail.endedAt else { return nil }
+        return "\(clock(start))–\(clock(end))"
+    }
+
+    private func clock(_ date: Date) -> String {
+        let parts = Calendar.training.dateComponents([.hour, .minute], from: date)
+        return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
+    }
+}

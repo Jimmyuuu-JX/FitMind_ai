@@ -61,6 +61,7 @@ private struct SignedInView: View {
     let user: User
     @State private var library: WorkoutLibrary
     @State private var session: SessionStore
+    @State private var coach: CoachStore
     @Environment(\.scenePhase) private var scenePhase
 
     init(user: User, api: APIClient, auth: AuthStore) {
@@ -71,16 +72,22 @@ private struct SignedInView: View {
             file: DraftFile(userID: user.id), library: library, saver: WorkoutSaver(api: api),
             alerts: RestAlerts()
         ) { auth.sessionExpired() })
+        _coach = State(initialValue: CoachStore(api: api, userID: user.id) { auth.sessionExpired() })
     }
 
     var body: some View {
-        HomeView(user: user)
+        MainTabs(user: user)
             .environment(library)
             .environment(session)
+            .environment(coach)
             .task { await library.load() }
+            .task { await coach.restore() }
             .onChange(of: scenePhase) { _, phase in
                 switch phase {
-                case .active: session.refreshRest()
+                case .active:
+                    session.refreshRest()
+                    // 上次没读回来的对话，回到前台时再试。
+                    Task { await coach.restore() }
                 default: session.persistNow()
                 }
             }

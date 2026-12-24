@@ -18,14 +18,22 @@ enum Palette {
     static let primarySoft = Color(light: 0xE3EFEF, dark: 0x1B3336)
     static let sun = Color(light: 0xFFD54A, dark: 0xFFD54A)
     static let onSun = Color(light: 0x15333A, dark: 0x15333A)
+    static let sunSoft = Color(light: 0xFFF3C4, dark: 0x3A3212)
+    static let onSunSoft = Color(light: 0x5F4F16, dark: 0xF4DE8C)
     static let ok = Color(light: 0x2E7D50, dark: 0x6CC08B)
     static let onOk = Color(light: 0xFFFFFF, dark: 0x0E2226)
     static let okSoft = Color(light: 0xEAF4EC, dark: 0x1C3327)
+    static let onOkSoft = Color(light: 0x246A42, dark: 0x8FD6A8)
     static let danger = Color(light: 0xB93A2B, dark: 0xF0897A)
     static let dangerSoft = Color(light: 0xFBE9E6, dark: 0x3A1F1B)
     static let float = Color(light: 0x15333A, dark: 0x2D3D40)
     static let onFloat = Color(light: 0xFFFFFF, dark: 0xF3EEE4)
     static let onFloat2 = Color(light: 0xB9C9C8, dark: 0xA9B8B7)
+    static let pushDot = Color(light: 0xE8798F, dark: 0xF08BA0)
+    static let pullDot = Color(light: 0x1D5C66, dark: 0x5FB3BA)
+    static let upperDot = Color(light: 0xD9A400, dark: 0xE5B62A)
+    static let legDot = Color(light: 0xB9783F, dark: 0xD9A06A)
+    static let otherDot = Color(light: 0x7C8D8F, dark: 0x7F9092)
 }
 
 extension Color {

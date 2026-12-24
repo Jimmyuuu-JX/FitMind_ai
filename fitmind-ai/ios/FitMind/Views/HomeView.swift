@@ -5,15 +5,15 @@ struct HomeView: View {
     @Environment(AuthStore.self) private var auth
     @Environment(WorkoutLibrary.self) private var library
     @Environment(SessionStore.self) private var session
-    @State private var openingID: String?
+    @Environment(Router.self) private var router
 
     var body: some View {
-        @Bindable var session = session
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: 16) {
                     mainCard
-                    recentSection
+                    if library.state == .loaded { WeekCard(workouts: library.recent) }
+                    recentSection.padding(.top, 8)
                 }
                 .padding(20)
             }
@@ -33,37 +33,38 @@ struct HomeView: View {
                 .accessibilityLabel("我的")
             }
         }
-        .overlay(alignment: .bottom) {
-            if !session.isPresented { NoticeBar().padding(.bottom, 12) }
-        }
-        .sheet(isPresented: $session.isPresented, onDismiss: { if session.draft == nil { session.dismissSummary() } }) {
-            SessionView()
-        }
     }
+
+    // MARK: - 主卡
 
     private var mainCard: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 16) {
-                Image("Mascot").resizable().frame(width: 72, height: 72).clipShape(.rect(cornerRadius: 20))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 4) {
-                    if let draft = session.draft {
-                        Text("训练还在进行").font(.fmTitle).foregroundStyle(Palette.ink)
-                        HStack(spacing: 4) {
-                            Text(draft.startedAt, style: .timer)
-                            Text("· \(draft.completedSets)/\(draft.totalSets) 组")
-                        }
-                        .font(.fmBody).monospacedDigit().foregroundStyle(Palette.ink2)
-                    } else {
-                        Text("开始今天的训练").font(.fmTitle).foregroundStyle(Palette.ink)
-                        Text("练过的动作会按上次的重量填好").font(.fmBody).foregroundStyle(Palette.ink2)
+            if let draft = session.draft {
+                heading("训练还在进行") {
+                    HStack(spacing: 4) {
+                        Text(draft.startedAt, style: .timer)
+                        Text("· \(draft.completedSets)/\(draft.totalSets) 组")
                     }
+                    .monospacedDigit()
                 }
-            }
-            if session.draft == nil {
-                FilledButton(title: "开始训练", action: session.startBlank)
-            } else {
                 FilledButton(title: "继续训练", action: session.resume)
+            } else if let done = library.recent.first, Calendar.current.isDateInToday(done.performedAt) {
+                heading("今天练完了") {
+                    Text([done.title, "\(done.setsCount) 组", done.durationText].compactMap(\.self).joined(separator: " · "))
+                }
+                HStack(spacing: 12) {
+                    FilledButton(title: "看这次训练", kind: .secondary) { router.detail = done }
+                    FilledButton(title: "再练一次", kind: .secondary) { session.prepare() }
+                }
+            } else if let suggestion = TodaySuggestion(workouts: library.recent, now: .now) {
+                heading(suggestion.title, caption: "今天的建议") {
+                    if let reason = suggestion.reason { Text(reason) }
+                }
+                if let workout = suggestion.workout { preview(workout) }
+                FilledButton(title: "准备训练") { session.prepare(from: suggestion.workout) }
+            } else {
+                heading("从这里开始") { Text("练完一次，下次的重量就会自动填好") }
+                FilledButton(title: "准备训练") { session.prepare() }
             }
         }
         .padding(20)
@@ -73,43 +74,56 @@ struct HomeView: View {
         .animation(.smooth, value: session.draft == nil)
     }
 
+    private func heading(_ title: String, caption: String? = nil, @ViewBuilder detail: () -> some View) -> some View {
+        HStack(spacing: 16) {
+            Image("Mascot").resizable().frame(width: 72, height: 72).clipShape(.rect(cornerRadius: 20))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                if let caption { Text(caption).font(.fmCaption).foregroundStyle(Palette.ink3) }
+                Text(title).font(.fmTitle).foregroundStyle(Palette.ink)
+                detail().font(.fmBody).foregroundStyle(Palette.ink2)
+            }
+        }
+    }
+
+    private func preview(_ workout: WorkoutSummary) -> some View {
+        let names = (workout.exerciseIds ?? []).compactMap { library.exercises[$0]?.nameZh }
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(names.prefix(3).joined(separator: " · ") + (names.count > 3 ? " 等" : ""))
+                .font(.fmBody.weight(.semibold)).foregroundStyle(Palette.ink)
+            Text("\(names.count) 个动作 · \(workout.setsCount) 组 · 按上次的重量填好")
+                .font(.fmCaption).monospacedDigit().foregroundStyle(Palette.ink3)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(Palette.sunk, in: .rect(cornerRadius: 12))
+    }
+
+    // MARK: - 最近训练
+
     @ViewBuilder private var recentSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("照着练过的再来一次").font(.fmHeading).foregroundStyle(Palette.ink)
+            HStack {
+                Text("最近训练").font(.fmHeading).foregroundStyle(Palette.ink)
+                Spacer()
+                if !library.recent.isEmpty {
+                    Button("全部") { router.tab = .history }.font(.fmBody.weight(.semibold))
+                        .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+                }
+            }
             switch library.state {
             case .loading:
                 ForEach(0..<3, id: \.self) { _ in
-                    RoundedRectangle(cornerRadius: 20).fill(Palette.sunk).frame(height: 76)
+                    RoundedRectangle(cornerRadius: 20).fill(Palette.sunk).frame(height: 68)
                 }
             case .failed:
                 RetryView(title: "没取到训练记录", detail: "检查一下网络。现在也可以直接开始训练。") { await library.load() }
                     .frame(maxWidth: .infinity).card()
             case .loaded where library.recent.isEmpty:
-                Text("练完的每一次都会出现在这里")
-                    .font(.fmBody).foregroundStyle(Palette.ink3)
-                    .frame(maxWidth: .infinity, minHeight: 88)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 20)
-                            .strokeBorder(Palette.lineStrong, style: .init(lineWidth: 1, dash: [6, 5]))
-                    }
+                DashedPlaceholder(text: "练完的每一次都会出现在这里")
             case .loaded:
-                ForEach(library.recent.prefix(6)) { workout in
-                    Button { open(workout) } label: { WorkoutRow(workout: workout, isOpening: openingID == workout.id) }
-                        .buttonStyle(PressStyle())
-                        .disabled(session.draft != nil || openingID != nil)
-                }
-                if session.draft != nil {
-                    Text("先练完手上这次，再从这里开始").font(.fmCaption).foregroundStyle(Palette.ink3)
-                }
+                WorkoutRows(workouts: Array(library.recent.prefix(3)))
             }
-        }
-    }
-
-    private func open(_ workout: WorkoutSummary) {
-        openingID = workout.id
-        Task {
-            await session.start(repeating: workout)
-            openingID = nil
         }
     }
 
@@ -123,50 +137,35 @@ struct HomeView: View {
     }
 }
 
-private struct WorkoutRow: View {
-    let workout: WorkoutSummary
-    let isOpening: Bool
-    @Environment(WorkoutLibrary.self) private var library
+private struct WeekCard: View {
+    let workouts: [WorkoutSummary]
 
     var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.fmHeading).foregroundStyle(Palette.ink).lineLimit(1)
-                Text(names).font(.fmBody).foregroundStyle(Palette.ink2).lineLimit(1)
-                Text(facts).font(.fmCaption).monospacedDigit().foregroundStyle(Palette.ink3)
+        let monday = Date.now.startOfWeek
+        let trained = Set(workouts.prefix(60).map(\.performedAt.startOfDay))
+        let days = (0..<7).map { monday.addingDays($0) }
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("本周").font(.fmHeading).foregroundStyle(Palette.ink)
+                Spacer()
+                Text("已练 \(days.count(where: trained.contains)) 天").font(.fmBody).foregroundStyle(Palette.ink2)
             }
-            Spacer(minLength: 0)
-            if isOpening {
-                ProgressView()
-            } else {
-                Image(systemName: "arrow.clockwise").foregroundStyle(Palette.primary).accessibilityHidden(true)
+            HStack {
+                ForEach(Array(zip(days, ["一", "二", "三", "四", "五", "六", "日"])), id: \.0) { day, label in
+                    let isTrained = trained.contains(day)
+                    VStack(spacing: 6) {
+                        Text(label).font(.fmSmall).foregroundStyle(Palette.ink3)
+                        Circle().fill(isTrained ? Palette.sun : Palette.sunk).frame(width: 32, height: 32)
+                            .overlay { if isTrained { Image(systemName: "checkmark").font(.fmCaption.bold()).foregroundStyle(Palette.onSun) } }
+                            .overlay { if day == Date.now.startOfDay { Circle().strokeBorder(Palette.primary, lineWidth: 2) } }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .accessibilityElement()
+                    .accessibilityLabel("周\(label)，\(isTrained ? "练过" : "没练")")
+                }
             }
         }
         .padding(16)
-        .contentShape(.rect)
         .card()
-    }
-
-    private var title: String {
-        if let note = workout.notes?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty { return note }
-        let parts = workout.muscleGroups.map { BodyPart(muscleCode: $0) }
-        return BodyPart.allCases.max { a, b in parts.count { $0 == a } < parts.count { $0 == b } }?.rawValue ?? "训练"
-    }
-
-    private var names: String {
-        let names = (workout.exerciseIds ?? []).compactMap { library.exercises[$0]?.nameZh }
-        return names.joined(separator: " · ")
-    }
-
-    private var facts: String {
-        let day = if Calendar.current.isDateInToday(workout.performedAt) {
-            "今天"
-        } else if Calendar.current.isDateInYesterday(workout.performedAt) {
-            "昨天"
-        } else {
-            workout.performedAt.formatted(.dateTime.month().day().locale(Locale(identifier: "zh_CN")))
-        }
-        let minutes = workout.durationMinutes.map { " · \($0) 分钟" } ?? ""
-        return "\(day) · \(workout.setsCount) 组\(minutes)"
     }
 }

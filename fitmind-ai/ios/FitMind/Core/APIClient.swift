@@ -67,6 +67,40 @@ final class APIClient: Sendable {
         _ = try await send(makeRequest("DELETE", path))
     }
 
+    /// 服务端推送的事件流（SSE），每条事件的 `data` 是一段 JSON。
+    func events<Event: Decodable & Sendable>(
+        _ path: String, body: some Encodable & Sendable
+    ) -> AsyncThrowingStream<Event, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    var request = makeRequest("POST", path)
+                    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                    request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+                    // 教练想的时候可能一分多钟没有新内容。
+                    request.timeoutInterval = 120
+                    request.httpBody = try Self.encoder.encode(body)
+                    let (bytes, response) = try await session.bytes(for: request)
+                    if (response as? HTTPURLResponse)?.statusCode != 200 {
+                        var data = Data()
+                        for try await byte in bytes { data.append(byte) }
+                        try check(response, data)
+                        throw APIError.unreadable
+                    }
+                    for try await line in bytes.lines where line.hasPrefix("data: ") {
+                        guard let event = try? Self.decoder.decode(Event.self, from: Data(line.dropFirst(6).utf8))
+                        else { throw APIError.unreadable }
+                        continuation.yield(event)
+                    }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: Self.transportError(error))
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
     var hasSessionCookie: Bool {
         session.configuration.httpCookieStorage?.cookies(for: baseURL)?.isEmpty == false
     }
@@ -104,12 +138,22 @@ final class APIClient: Sendable {
         let response: URLResponse
         do {
             (data, response) = try await session.data(for: request)
-        } catch let error as URLError {
-            if error.code == .cancelled { throw CancellationError() }
-            throw APIError.network(offline: error.code == .notConnectedToInternet)
+        } catch {
+            throw Self.transportError(error)
         }
+        try check(response, data)
+        return data
+    }
+
+    private static func transportError(_ error: Error) -> Error {
+        guard let error = error as? URLError else { return error }
+        if error.code == .cancelled { return CancellationError() }
+        return APIError.network(offline: error.code == .notConnectedToInternet)
+    }
+
+    private func check(_ response: URLResponse, _ data: Data) throws {
         guard let http = response as? HTTPURLResponse else { throw APIError.unreadable }
-        if (200..<300).contains(http.statusCode) { return data }
+        if (200..<300).contains(http.statusCode) { return }
 
         let code = (try? Self.decoder.decode(ErrorEnvelope.self, from: data))?.error.code
         switch (http.statusCode, code) {

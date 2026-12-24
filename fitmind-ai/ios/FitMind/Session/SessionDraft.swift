@@ -97,6 +97,20 @@ struct NextSet: Equatable {
 // MARK: - 读
 
 extension DraftExercise {
+    /// 各组按上次的数字填好；没练过就给一个空组。
+    init(_ exercise: Exercise, previous: [PreviousSet] = []) {
+        self.init(
+            id: exercise.id, name: exercise.nameZh, allowsBlankWeight: exercise.allowsBlankWeight,
+            sets: Self.sets(from: previous), previous: previous
+        )
+    }
+
+    static func sets(from previous: [PreviousSet]) -> [DraftSet] {
+        previous.isEmpty
+            ? [DraftSet()]
+            : previous.map { DraftSet(weightKg: $0.weightKg, reps: $0.reps, isWarmup: $0.isWarmup) }
+    }
+
     func isValid(_ set: DraftSet) -> Bool {
         guard let reps = set.reps, reps > 0 else { return false }
         return set.weightKg != nil || allowsBlankWeight
