@@ -32,13 +32,15 @@ final class APIClient: Sendable {
         }
     }
 
-    static func live() -> APIClient {
+    static let serverURL: URL = {
         let value = Bundle.main.object(forInfoDictionaryKey: "FMAPIBaseURL") as? String
         guard let value, let url = URL(string: value) else {
             preconditionFailure("Info.plist 缺少 FMAPIBaseURL")
         }
-        return APIClient(baseURL: url)
-    }
+        return url
+    }()
+
+    static func live() -> APIClient { APIClient(baseURL: serverURL) }
 
     /// - Parameter cached: 断网时返回上一次成功的结果，让没信号的健身房也能开始训练。
     func get<Value: Decodable>(_ path: String, query: [String: String] = [:], cached: Bool = false) async throws -> Value {
@@ -57,14 +59,24 @@ final class APIClient: Sendable {
     }
 
     func post<Value: Decodable>(_ path: String, body: some Encodable) async throws -> Value {
-        var request = makeRequest("POST", path)
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try Self.encoder.encode(body)
-        return try decode(try await send(request))
+        try decode(try await send(makeRequest("POST", path, body: body)))
+    }
+
+    func patch(_ path: String, body: some Encodable) async throws {
+        _ = try await send(makeRequest("PATCH", path, body: body))
+    }
+
+    /// 用 PUT 的都是个人资料接口，请求里的字段名是驼峰，不转成下划线。
+    func put<Value: Decodable>(_ path: String, body: some Encodable) async throws -> Value {
+        try decode(try await send(makeRequest("PUT", path, body: body, encoder: JSONEncoder())))
     }
 
     func delete(_ path: String) async throws {
         _ = try await send(makeRequest("DELETE", path))
+    }
+
+    func delete(_ path: String, body: some Encodable) async throws {
+        _ = try await send(makeRequest("DELETE", path, body: body))
     }
 
     /// 服务端推送的事件流（SSE），每条事件的 `data` 是一段 JSON。
@@ -74,12 +86,10 @@ final class APIClient: Sendable {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    var request = makeRequest("POST", path)
-                    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                    var request = try makeRequest("POST", path, body: body)
                     request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
                     // 教练想的时候可能一分多钟没有新内容。
                     request.timeoutInterval = 120
-                    request.httpBody = try Self.encoder.encode(body)
                     let (bytes, response) = try await session.bytes(for: request)
                     if (response as? HTTPURLResponse)?.statusCode != 200 {
                         var data = Data()
@@ -130,6 +140,15 @@ final class APIClient: Sendable {
         var request = URLRequest(url: url)
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        return request
+    }
+
+    private func makeRequest(
+        _ method: String, _ path: String, body: some Encodable, encoder: JSONEncoder = APIClient.encoder
+    ) throws -> URLRequest {
+        var request = makeRequest(method, path)
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try encoder.encode(body)
         return request
     }
 

@@ -1,0 +1,183 @@
+import Foundation
+
+/// 改一次已经存下的训练。
+///
+/// 保存是一连串请求，可能只成功一半。再点保存时先读回服务端现在的样子，只补没存上的。
+struct WorkoutEdit: Equatable, Identifiable, Sendable {
+    struct EditSet: Identifiable, Equatable, Sendable {
+        var id = UUID()
+        /// 服务端的组 id；新加的组还没有。
+        var storedID: String?
+        var weightKg: Double?
+        var reps: Int?
+        var isWarmup = false
+        var rpe: Double?
+    }
+
+    struct Group: Identifiable, Equatable, Sendable {
+        var id: String
+        var name: String
+        var allowsBlankWeight: Bool
+        var sets: [EditSet]
+
+        func isValid(_ set: EditSet) -> Bool { (set.reps ?? 0) > 0 && (set.weightKg != nil || allowsBlankWeight) }
+    }
+
+    enum Write: Equatable, Sendable {
+        case workout(WorkoutPatch)
+        case delete(String)
+        case update(String, WorkoutSetInput)
+        case add(WorkoutSetInput)
+    }
+
+    static let longestMinutes = 24 * 60
+
+    var startedAt: Date
+    var minutes: Int?
+    var note: String
+    var groups: [Group]
+    /// 打开时服务端的样子。只删这里面有过的组，别处新加的不碰。
+    let original: WorkoutDetail
+    var id: String { original.id }
+
+    init(_ workout: WorkoutDetail, order: [String], exercises: [String: Exercise]) {
+        original = workout
+        startedAt = workout.start
+        minutes = workout.durationMinutes
+        note = workout.notes ?? ""
+        groups = workout.groups(order: order).map { group in
+            let exercise = exercises[group.id]
+            return Group(
+                id: group.id, name: exercise?.nameZh ?? "未知动作",
+                // 存着 0 kg 的组本来就能留空。
+                allowsBlankWeight: exercise?.allowsBlankWeight ?? true || group.sets.contains { $0.weightKg == 0 },
+                sets: group.sets.map {
+                    EditSet(storedID: $0.id, weightKg: $0.weightKg, reps: $0.reps, isWarmup: $0.isWarmup, rpe: $0.rpe)
+                }
+            )
+        }
+    }
+
+    /// 为什么现在不能存；空就是可以。
+    var problem: String? {
+        if groups.allSatisfy(\.sets.isEmpty) { return "至少留一组。整次都不要的话，回上一页删除" }
+        if let group = groups.first(where: { group in group.sets.contains { !group.isValid($0) } }) {
+            return "「\(group.name)」有一组没填完"
+        }
+        if original.durationMinutes != nil && minutes == nil { return "时长还没填" }
+        if let minutes, !(1...Self.longestMinutes).contains(minutes) { return "时长要在 1 分钟到 24 小时之间" }
+        return nil
+    }
+
+    mutating func addSet(to groupID: String) {
+        guard let index = groups.firstIndex(where: { $0.id == groupID }) else { return }
+        let last = groups[index].sets.last
+        groups[index].sets.append(EditSet(weightKg: last?.weightKg, reps: last?.reps, isWarmup: last?.isWarmup ?? false))
+    }
+
+    mutating func add(_ exercises: [Exercise]) {
+        groups += exercises.map {
+            Group(id: $0.id, name: $0.nameZh, allowsBlankWeight: $0.allowsBlankWeight, sets: [EditSet()])
+        }
+    }
+
+    // MARK: - 要发的请求
+
+    /// 把 `base` 变成现在这样要发的请求。
+    func writes(from base: WorkoutDetail) -> [Write] {
+        let stored = Dictionary(base.sets.map { ($0.id, $0) }) { first, _ in first }
+        var updates: [Write] = [], adds: [Write] = []
+        for (set, input) in inputs {
+            if let id = set.storedID, let old = stored[id] {
+                if !old.matches(input) { updates.append(.update(id, input)) }
+            } else {
+                adds.append(.add(input))
+            }
+        }
+        let kept = Set(groups.flatMap(\.sets).compactMap(\.storedID))
+        let deletes = original.sets.map(\.id).filter { !kept.contains($0) && stored[$0] != nil }
+        return [patch(from: base).map(Write.workout)].compactMap(\.self) + deletes.map(Write.delete) + updates + adds
+    }
+
+    /// 上次存到一半：已经加上的组认回来，不再加一遍。
+    mutating func adopt(_ base: WorkoutDetail) {
+        var known = Set(original.sets.map(\.id)).union(groups.flatMap(\.sets).compactMap(\.storedID))
+        for (set, input) in inputs where set.storedID == nil {
+            guard let match = base.sets.first(where: { !known.contains($0.id) && $0.matches(input) }) else { continue }
+            known.insert(match.id)
+            for group in groups.indices {
+                if let at = groups[group].sets.firstIndex(where: { $0.id == set.id }) { groups[group].sets[at].storedID = match.id }
+            }
+        }
+    }
+
+    private var inputs: [(EditSet, WorkoutSetInput)] {
+        groups.flatMap { group in
+            group.sets.enumerated().map { index, set in
+                (set, WorkoutSetInput(
+                    exerciseId: group.id, setIndex: index + 1, reps: set.reps ?? 0,
+                    weightKg: set.weightKg ?? 0, rpe: set.rpe, isWarmup: set.isWarmup
+                ))
+            }
+        }
+    }
+
+    private func patch(from base: WorkoutDetail) -> WorkoutPatch? {
+        var patch = WorkoutPatch()
+        let movesStart = startedAt != base.start
+        if movesStart {
+            patch.performedAt = startedAt
+            patch.startedAt = startedAt
+        }
+        if let minutes, minutes != base.durationMinutes { patch.durationMinutes = minutes }
+        // 只记了日期的旧训练没有起止时刻，改时长时不替它编一个。
+        if let minutes, movesStart || patch.durationMinutes != nil && base.startedAt != nil {
+            patch.startedAt = startedAt
+            patch.endedAt = startedAt.addingTimeInterval(Double(minutes) * 60)
+        }
+        let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        if note != (base.notes ?? "").trimmingCharacters(in: .whitespacesAndNewlines) { patch.notes = note }
+        return patch == WorkoutPatch() ? nil : patch
+    }
+}
+
+/// 没写的字段服务端不动。
+struct WorkoutPatch: Codable, Equatable, Sendable {
+    var performedAt: Date?
+    var startedAt: Date?
+    var endedAt: Date?
+    var durationMinutes: Int?
+    var notes: String?
+}
+
+extension WorkoutDetail {
+    var start: Date { startedAt ?? performedAt }
+}
+
+private extension WorkoutSet {
+    func matches(_ input: WorkoutSetInput) -> Bool {
+        exerciseId == input.exerciseId && setIndex == input.setIndex && reps == input.reps
+            && weightKg == input.weightKg && rpe == input.rpe && isWarmup == input.isWarmup
+    }
+}
+
+extension WorkoutSaver {
+    /// - Parameter isRetry: 上一次没存完。
+    func save(_ edit: WorkoutEdit, isRetry: Bool) async throws {
+        var edit = edit
+        var base = edit.original
+        if isRetry {
+            base = try await fetch(edit.original.id)
+            edit.adopt(base)
+        }
+        struct Reply: Decodable, Sendable {}
+        for write in edit.writes(from: base) {
+            switch write {
+            case .workout(let patch): try await api.patch("/api/workouts/\(base.id)", body: patch)
+            case .delete(let id): do { try await api.delete("/api/sets/\(id)") } catch APIError.notFound {}
+            case .update(let id, let input): try await api.patch("/api/sets/\(id)", body: input)
+            case .add(let input): let _: Reply = try await api.post("/api/workouts/\(base.id)/sets", body: input)
+            }
+        }
+    }
+}

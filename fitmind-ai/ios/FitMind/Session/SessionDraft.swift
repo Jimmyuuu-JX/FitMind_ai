@@ -49,6 +49,7 @@ struct DraftSet: Codable, Equatable, Identifiable, Sendable {
     var isWarmup = false
     var effort = Effort.normal
     var isCompleted = false
+    var completedAt: Date?
     /// 原定做几次；做少了才知道没做满。
     var goalReps: Int?
     /// 用户答过「刚才那组怎么样」。
@@ -231,6 +232,18 @@ extension SessionDraft {
         exercises.flatMap(\.sets).filter(\.isCompleted).reduce(0) { $0 + ($1.weightKg ?? 0) * Double($1.reps ?? 0) }
     }
 
+    /// 做完一组后这么久没动静，多半是练完忘了点完成。
+    static let idleLimit: TimeInterval = 30 * 60
+
+    var lastSetAt: Date? {
+        exercises.flatMap(\.sets).filter(\.isCompleted).compactMap(\.completedAt).max()
+    }
+
+    /// 练完忘了点完成：最后一组的时间。还在练就是空的。
+    func idleSince(_ now: Date) -> Date? {
+        lastSetAt.flatMap { now.timeIntervalSince($0) > Self.idleLimit ? $0 : nil }
+    }
+
     /// 接下来要做的一组：先把正在练的动作做完，再往后找，最后回头补前面漏的。
     var current: NextSet? {
         let start = exercises.firstIndex { $0.id == focusID } ?? 0
@@ -341,7 +354,10 @@ extension SessionDraft {
     /// 做完一组：打勾、记住在练哪个动作、开始休息。全部做完就不用歇了。
     mutating func complete(_ setID: UUID, now: Date) {
         guard let at = locate(setID), exercises[at.exercise].isValid(exercises[at.exercise].sets[at.set]) else { return }
-        updateSet(setID) { $0.isCompleted = true }
+        updateSet(setID) { set in
+            set.isCompleted = true
+            set.completedAt = now
+        }
         focusID = exercises[at.exercise].id
         let usual = exercises[at.exercise].restSeconds ?? RestState.defaultSeconds
         let seconds = exercises[at.exercise].sets[at.set].isWarmup ? min(usual, LoadRule.warmupRest) : usual

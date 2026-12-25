@@ -19,6 +19,9 @@ struct SummaryView: View {
                     }
                     .lineLimit(1).minimumScaleFactor(0.5)
                     Text("\(max(1, Int(summary.duration / 60))) 分钟 · \(summary.sets) 组").font(.fmRow).monospacedDigit()
+                    if let end = summary.countedUntil {
+                        Text("时长算到最后一组：\(end.momentLabel())").font(.fmCaption).opacity(0.8)
+                    }
                     if summary.skippedSets > 0 {
                         Text("\(summary.skippedSets) 组没做，没有记入").font(.fmCaption).opacity(0.8)
                     }

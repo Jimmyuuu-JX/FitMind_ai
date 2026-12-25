@@ -2,7 +2,6 @@ import SwiftUI
 
 struct HomeView: View {
     let user: User
-    @Environment(AuthStore.self) private var auth
     @Environment(WorkoutLibrary.self) private var library
     @Environment(SessionStore.self) private var session
     @Environment(Router.self) private var router
@@ -21,16 +20,8 @@ struct HomeView: View {
             .refreshable { await library.load() }
             .navigationTitle("\(greeting)，\(user.shownName)")
             .toolbar {
-                Menu {
-                    Text(user.email)
-                    Button("退出登录", systemImage: "rectangle.portrait.and.arrow.right") {
-                        session.persistNow()
-                        Task { await auth.signOut() }
-                    }
-                } label: {
-                    Image(systemName: "person.crop.circle")
-                }
-                .accessibilityLabel("我的")
+                NavigationLink { ProfileView(user: user) } label: { Image(systemName: "person.crop.circle") }
+                    .accessibilityLabel("我的")
             }
         }
     }
@@ -42,7 +33,11 @@ struct HomeView: View {
             if let draft = session.draft {
                 heading("训练还在进行") {
                     HStack(spacing: 4) {
-                        Text(draft.startedAt, style: .timer)
+                        if let last = draft.idleSince(.now) {
+                            Text("最后一组 \(last.momentLabel())")
+                        } else {
+                            Text(draft.startedAt, style: .timer)
+                        }
                         Text("· \(draft.completedSets)/\(draft.totalSets) 组")
                     }
                     .monospacedDigit()

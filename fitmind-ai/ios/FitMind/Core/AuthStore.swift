@@ -64,6 +64,20 @@ final class AuthStore {
         state = .signedOut
     }
 
+    /// 注销账号。密码由服务端再核对一次，不对就抛 `unauthorized`，账号不动。
+    func deleteAccount(password: String) async throws {
+        struct Body: Encodable { var password: String }
+        do {
+            try await api.delete("/api/auth/account", body: Body(password: password))
+        } catch {
+            // 401 可能是密码不对，也可能是登录过期；断网时可能已经删成了。问一次账号还在不在。
+            await refresh()
+            guard case APIError.network = error, state == .signedOut else { throw error }
+        }
+        api.forgetSession()
+        sessionExpired()
+    }
+
     /// 会话过期：回登录页。训练草稿按用户存在本机，重新登录后还在。
     func sessionExpired() {
         rememberedUser = nil

@@ -82,6 +82,25 @@ final class WorkoutLibrary {
         revision += 1
     }
 
+    /// 存下对一次旧训练的修改，返回存好后的样子；存上了但没读回来时为空。
+    func save(_ edit: WorkoutEdit, isRetry: Bool) async throws -> WorkoutDetail? {
+        do {
+            try await WorkoutSaver(api: api).save(edit, isRetry: isRetry)
+        } catch APIError.unauthorized {
+            onUnauthorized()
+            throw APIError.unauthorized
+        }
+        return try? await reload(edit.original.id)
+    }
+
+    /// 重新取一次训练，列表和统计跟着更新。
+    func reload(_ workoutID: String) async throws -> WorkoutDetail {
+        details[workoutID] = nil
+        revision += 1
+        await load()
+        return try await detail(workoutID)
+    }
+
     /// 进展页的几份统计。
     func analysis<Value: Decodable & Sendable>(
         _ name: String, from start: Date, extra: [String: String] = [:]

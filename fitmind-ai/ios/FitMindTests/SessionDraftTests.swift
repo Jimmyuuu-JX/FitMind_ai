@@ -99,4 +99,25 @@ struct SessionDraftTests {
         file.write(nil)
         #expect(file.read() == nil)
     }
+
+    @Test func aForgottenWorkoutEndsAtItsLastSet() {
+        var draft = draft([DraftSet(weightKg: 100, reps: 5), DraftSet(weightKg: 100, reps: 5)])
+        let last = draft.startedAt.addingTimeInterval(1800)
+        #expect(draft.idleSince(last) == nil)
+        draft.complete(draft.exercises[0].sets[0].id, now: draft.startedAt.addingTimeInterval(600))
+        draft.complete(draft.exercises[0].sets[1].id, now: last)
+        #expect(draft.idleSince(last.addingTimeInterval(20 * 60)) == nil)
+        #expect(draft.idleSince(last.addingTimeInterval(17 * 3600)) == last)
+        // 最后一组取消打勾，就退到前一组。
+        draft.updateSet(draft.exercises[0].sets[1].id) { $0.isCompleted = false }
+        #expect(draft.idleSince(last.addingTimeInterval(17 * 3600)) == draft.startedAt.addingTimeInterval(600))
+    }
+
+    /// 更新 app 之前存下的训练没有这个时间，照样能读回来。
+    @Test func draftsFromBeforeCompletionTimesStillOpen() throws {
+        let text = #"{"startedAt":0,"exercises":[{"id":"a","name":"深蹲","allowsBlankWeight":false,"previous":[],"sets":[{"id":"6B29FC40-CA47-1067-B31D-00DD010662DA","weightKg":100,"reps":5,"isWarmup":false,"effort":"normal","isCompleted":true}]}],"note":"","isTouched":true,"saveMayHaveLanded":false}"#
+        let draft = try JSONDecoder().decode(SessionDraft.self, from: Data(text.utf8))
+        #expect(draft.completedSets == 1)
+        #expect(draft.idleSince(.now) == nil)
+    }
 }

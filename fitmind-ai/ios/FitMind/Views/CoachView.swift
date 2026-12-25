@@ -29,7 +29,7 @@ struct CoachView: View {
                 .background(Palette.bg)
             }
             .navigationTitle("教练")
-            .navigationBarTitleDisplayMode(coach.messages.isEmpty ? .large : .inline)
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("以前的对话", systemImage: "clock.arrow.circlepath") {
@@ -53,26 +53,35 @@ struct CoachView: View {
 
     // MARK: - 还没开聊
 
+    /// 键盘升起来或字号很大时放不下，要能滚，不然会把输入框挤到键盘后面。
     private var welcome: some View {
-        VStack(spacing: 24) {
-            Spacer()
-            Image("Mascot").resizable().frame(width: 72, height: 72).clipShape(.rect(cornerRadius: 20))
-                .accessibilityHidden(true)
-            VStack(spacing: 4) {
-                Text("想问什么都可以").font(.fmConclusion).foregroundStyle(Palette.ink)
-                Text("训练、吃睡、随便聊都行").font(.fmBody).foregroundStyle(Palette.ink3)
+        GeometryReader { proxy in
+            ScrollView {
+                VStack(spacing: 24) {
+                    Spacer(minLength: 0)
+                    Image("Mascot").resizable().frame(width: 72, height: 72).clipShape(.rect(cornerRadius: 20))
+                        .accessibilityHidden(true)
+                    VStack(spacing: 4) {
+                        Text("想问什么都可以").font(.fmConclusion).foregroundStyle(Palette.ink)
+                        Text("训练、吃睡、随便聊都行").font(.fmBody).foregroundStyle(Palette.ink3)
+                    }
+                    Spacer(minLength: 0)
+                    VStack(spacing: 0) {
+                        suggestion("今天练什么")
+                        Palette.line.frame(height: 1).padding(.leading, 16)
+                        suggestion("我最近练得怎么样")
+                        Palette.line.frame(height: 1).padding(.leading, 16)
+                        suggestion("我是不是偏科")
+                    }
+                    .card()
+                }
+                .padding(.horizontal, 20).padding(.bottom, 8)
+                .frame(minHeight: proxy.size.height)
             }
-            Spacer()
-            VStack(spacing: 0) {
-                suggestion("今天练什么")
-                Palette.line.frame(height: 1).padding(.leading, 16)
-                suggestion("我最近练得怎么样")
-                Palette.line.frame(height: 1).padding(.leading, 16)
-                suggestion("我是不是偏科")
-            }
-            .card()
+            .defaultScrollAnchor(.bottom)
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollDismissesKeyboard(.interactively)
         }
-        .padding(.horizontal, 20).padding(.bottom, 8)
         .contentShape(.rect)
         .onTapGesture { isTyping = false }
     }

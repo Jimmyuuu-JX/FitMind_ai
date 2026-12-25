@@ -2,17 +2,20 @@ import ActivityKit
 import Foundation
 import UserNotifications
 
-/// 离开 app 时仍然可见的部分：休息结束的通知，以及锁屏和灵动岛上的「训练中」。
+/// 离开 app 时仍然可见的部分：休息结束和忘了点完成的通知，以及锁屏和灵动岛上的「训练中」。
 @MainActor
 final class RestAlerts {
     private static let requestID = "rest-finished"
+    private static let idleID = "still-open"
     private var center: UNUserNotificationCenter { .current() }
     private var scheduling: Task<Void, Never>?
+    private var idleReminder: Task<Void, Never>?
     private var activityUpdates: Task<Void, Never>?
 
     /// 让通知和锁屏卡片与当前草稿一致；`nil` 表示训练结束，全部收走。
     func sync(_ draft: SessionDraft?) {
         syncNotification(draft)
+        syncIdleReminder(draft)
         syncActivity(draft)
     }
 
@@ -38,8 +41,28 @@ final class RestAlerts {
         }
     }
 
+    /// 最后一组过了半小时还没点完成，提醒一次。不为它单独要权限。
+    private func syncIdleReminder(_ draft: SessionDraft?) {
+        idleReminder?.cancel()
+        center.removePendingNotificationRequests(withIdentifiers: [Self.idleID])
+        guard let last = draft?.lastSetAt else { return center.removeDeliveredNotifications(withIdentifiers: [Self.idleID]) }
+
+        let content = UNMutableNotificationContent()
+        content.title = "练完了吗"
+        content.body = "这次训练还没存。点完成就行，时长会算到最后一组。"
+        content.sound = .default
+        idleReminder = Task { [center] in
+            guard await center.notificationSettings().authorizationStatus == .authorized else { return }
+            let seconds = last.addingTimeInterval(SessionDraft.idleLimit).timeIntervalSinceNow
+            guard !Task.isCancelled, seconds > 0 else { return }
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false)
+            try? await center.add(UNNotificationRequest(identifier: Self.idleID, content: content, trigger: trigger))
+        }
+    }
+
     /// 等通知和锁屏卡片都更新完。
     func settle() async {
+        await idleReminder?.value
         await scheduling?.value
         await activityUpdates?.value
     }

@@ -60,6 +60,15 @@ extension Date {
         }
     }
 
+    /// `21:32`
+    var clockLabel: String {
+        let parts = Calendar.training.dateComponents([.hour, .minute], from: self)
+        return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
+    }
+
+    /// `今天 21:32`、`昨天 21:32`
+    func momentLabel(now: Date = .now) -> String { "\(relativeDayLabel(now: now)) \(clockLabel)" }
+
     /// 坐标轴用：`12/24`。
     var axisLabel: String {
         let parts = Calendar.training.dateComponents([.month, .day], from: self)

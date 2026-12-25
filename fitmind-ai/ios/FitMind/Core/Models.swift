@@ -57,6 +57,8 @@ struct WorkoutDetail: Codable, Identifiable, Equatable, Sendable {
     var performedAt: Date
     var startedAt: Date?
     var endedAt: Date?
+    var durationMinutes: Int?
+    var notes: String?
     var sets: [WorkoutSet]
 }
 
@@ -66,7 +68,7 @@ struct WorkoutSetInput: Codable, Equatable, Sendable {
     var setIndex: Int
     var reps: Int
     var weightKg: Double
-    var rpe: Double
+    var rpe: Double?
     var isWarmup: Bool
 }
 

@@ -32,7 +32,11 @@ struct WorkoutSaver: Sendable {
             "/api/workouts", query: ["from": instant, "to": instant, "limit": "1"]
         )
         guard let summary = found.items.first else { return nil }
-        let body: Body = try await api.get("/api/workouts/\(summary.id)")
+        return try await fetch(summary.id)
+    }
+
+    func fetch(_ workoutID: String) async throws -> WorkoutDetail {
+        let body: Body = try await api.get("/api/workouts/\(workoutID)")
         return body.workout
     }
 }
@@ -42,7 +46,7 @@ extension WorkoutDetail {
         let stored = sets.map {
             WorkoutSetInput(
                 exerciseId: $0.exerciseId, setIndex: $0.setIndex, reps: $0.reps,
-                weightKg: $0.weightKg, rpe: $0.rpe ?? 0, isWarmup: $0.isWarmup
+                weightKg: $0.weightKg, rpe: $0.rpe, isWarmup: $0.isWarmup
             )
         }
         return stored.count == inputs.count && inputs.allSatisfy(stored.contains)

@@ -35,6 +35,7 @@ private final class ForegroundNotifications: NSObject, UNUserNotificationCenterD
 private struct RootView: View {
     let api: APIClient
     @Environment(AuthStore.self) private var auth
+    @AppStorage(Appearance.key) private var appearance = Appearance.system
 
     var body: some View {
         ZStack {
@@ -55,6 +56,7 @@ private struct RootView: View {
             }
         }
         .animation(.smooth(duration: 0.3), value: auth.state)
+        .onChange(of: appearance, initial: true) { appearance.apply() }
     }
 }
 
@@ -63,6 +65,7 @@ private struct SignedInView: View {
     @State private var library: WorkoutLibrary
     @State private var session: SessionStore
     @State private var coach: CoachStore
+    @State private var profile: ProfileStore
     @Environment(\.scenePhase) private var scenePhase
 
     init(user: User, api: APIClient, auth: AuthStore) {
@@ -74,6 +77,7 @@ private struct SignedInView: View {
             alerts: RestAlerts()
         ) { auth.sessionExpired() })
         _coach = State(initialValue: CoachStore(api: api, userID: user.id) { auth.sessionExpired() })
+        _profile = State(initialValue: ProfileStore(api: api) { auth.sessionExpired() })
     }
 
     var body: some View {
@@ -81,6 +85,7 @@ private struct SignedInView: View {
             .environment(library)
             .environment(session)
             .environment(coach)
+            .environment(profile)
             .onAppear { WorkoutRemote.store = session }
             .task { await library.load() }
             .task { await coach.restore() }

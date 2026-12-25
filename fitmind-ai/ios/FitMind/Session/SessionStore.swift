@@ -19,6 +19,8 @@ final class SessionStore {
 
     struct Summary: Equatable {
         var duration: TimeInterval
+        /// 忘了点完成时，时长算到这里。
+        var countedUntil: Date?
         var sets: Int
         var volumeKg: Double
         var skippedSets: Int
@@ -121,6 +123,9 @@ final class SessionStore {
         close()
     }
 
+    /// 账号注销后，本机不再留没存的训练。
+    func forget() { close() }
+
     /// 页面收起之后调用：还在练的留着，准备页和总结页就此结束。
     func didDismiss() {
         summary = nil
@@ -141,7 +146,8 @@ final class SessionStore {
         guard let draft, saveState == .idle else { return }
         editing = nil
         let now = Date.now
-        guard let request = draft.makeRequest(endedAt: now) else {
+        let idleSince = draft.idleSince(now)
+        guard let request = draft.makeRequest(endedAt: idleSince ?? now) else {
             rejectedTick += 1
             notice = Notice(text: "还没有完成的组，打个勾再点完成")
             return
@@ -155,7 +161,8 @@ final class SessionStore {
         do {
             try await saver.save(request, mayHaveLanded: mayHaveLanded)
             summary = Summary(
-                duration: now.timeIntervalSince(draft.startedAt), sets: request.sets.count,
+                duration: request.endedAt.timeIntervalSince(draft.startedAt), countedUntil: idleSince,
+                sets: request.sets.count,
                 volumeKg: draft.volumeKg, skippedSets: draft.totalSets - draft.completedSets,
                 next: draft.nextTimes(now: now)
             )

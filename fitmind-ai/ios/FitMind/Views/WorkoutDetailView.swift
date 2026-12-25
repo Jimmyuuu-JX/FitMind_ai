@@ -7,6 +7,7 @@ struct WorkoutDetailView: View {
     @State private var isConfirmingDelete = false
     @State private var isDeleting = false
     @State private var deleteFailed = false
+    @State private var edit: WorkoutEdit?
     @Environment(WorkoutLibrary.self) private var library
     @Environment(SessionStore.self) private var session
     @Environment(Router.self) private var router
@@ -44,6 +45,7 @@ struct WorkoutDetailView: View {
                         router.repeatAfterDetail = workout
                         dismiss()
                     }
+                    .disabled(isDeleting)
                     .padding(.horizontal, 20).padding(.vertical, 8)
                 }
             }
@@ -51,6 +53,9 @@ struct WorkoutDetailView: View {
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(28)
         .task(id: workout.id) { await load() }
+        .sheet(item: $edit) { edit in
+            WorkoutEditView(edit) { show($0) }
+        }
         .alert("没删掉，这次训练还在", isPresented: $deleteFailed) {
             Button("好") {}
         } message: {
@@ -60,6 +65,11 @@ struct WorkoutDetailView: View {
 
     private var moreMenu: some View {
         Menu("更多", systemImage: "ellipsis") {
+            Button("修改", systemImage: "pencil") {
+                guard let detail else { return }
+                edit = WorkoutEdit(detail, order: workout.exerciseIds ?? [], exercises: library.exercises)
+            }
+            .disabled(detail == nil)
             Button("删除这次训练", systemImage: "trash", role: .destructive) { isConfirmingDelete = true }
         }
         .disabled(isDeleting)
@@ -91,7 +101,7 @@ struct WorkoutDetailView: View {
     private var dayPicker: some View {
         Picker("这一天的训练", selection: $workout) {
             ForEach(Array(sameDay.enumerated()), id: \.element.id) { index, item in
-                Text("第 \(index + 1) 次 · \(clock(item.performedAt))").tag(item)
+                Text("第 \(index + 1) 次 · \(item.performedAt.clockLabel)").tag(item)
             }
         }
         .pickerStyle(.segmented)
@@ -147,6 +157,22 @@ struct WorkoutDetailView: View {
         .card()
     }
 
+    /// 改完之后，顶上的数字和各组都换成新的。
+    private func show(_ saved: WorkoutDetail?) {
+        detail = saved
+        if let fresh = library.recent.first(where: { $0.id == workout.id }) {
+            workout = fresh
+        } else if let saved {
+            workout.performedAt = saved.performedAt
+            workout.durationMinutes = saved.durationMinutes
+            workout.notes = saved.notes
+            workout.setsCount = saved.sets.count
+            workout.totalVolume = saved.sets.reduce(0) { $0 + $1.weightKg * Double($1.reps) }
+            workout.exerciseIds = saved.groups(order: workout.exerciseIds ?? []).map(\.id)
+        }
+        if saved == nil { Task { await load() } }
+    }
+
     private func load() async {
         hasFailed = false
         do {
@@ -163,11 +189,6 @@ struct WorkoutDetailView: View {
 
     private var timeRange: String? {
         guard let detail, let start = detail.startedAt, let end = detail.endedAt else { return nil }
-        return "\(clock(start))–\(clock(end))"
-    }
-
-    private func clock(_ date: Date) -> String {
-        let parts = Calendar.training.dateComponents([.hour, .minute], from: date)
-        return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
+        return "\(start.clockLabel)–\(end.clockLabel)"
     }
 }

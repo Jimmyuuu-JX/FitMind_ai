@@ -582,7 +582,7 @@ When exceeded, both endpoints return:
 | `GET /api/athlete-profile` / `PUT /api/athlete-profile` | 训练档案，见「Slice 4 Addition」一节 |
 | `POST /api/feedback` | 应用内反馈。请求体 `message`（必填）+ 可选 `source_route`；返回创建的反馈 id |
 
-账户注销尚未实现，需要时另行设计（涉及级联删除范围与不可逆确认）。
+账户注销见 `DELETE /api/auth/account`。
 
 
 ## 8. Tool Calling 内部约定（后端实现要点）
