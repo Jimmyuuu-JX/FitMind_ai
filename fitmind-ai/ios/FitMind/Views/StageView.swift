@@ -24,8 +24,8 @@ struct StageView: View {
                 (isReady ? Palette.sun : Palette.bg).ignoresSafeArea()
                 content(isReady ? .ready : .dry)
                 if let rest = draft.rest, isResting {
-                    TimelineView(.animation(minimumInterval: 1.0 / 30)) { timeline in
-                        let water = water(rest, at: timeline.date, bottomInset: bottomInset)
+                    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: draft.isPaused)) { timeline in
+                        let water = water(rest, at: draft.pausedAt ?? timeline.date, bottomInset: bottomInset)
                         ZStack {
                             water.fill(Palette.primary)
                             // 同一份画面用反色再画一遍，只露出泡在水里的部分。
@@ -124,7 +124,9 @@ struct StageView: View {
     }
 
     @ViewBuilder private func clock(_ colors: Colors) -> some View {
-        if let rest = draft.rest, isResting {
+        if draft.isPaused {
+            Text("已暂停").font(.system(size: 34, weight: .bold, design: .rounded)).foregroundStyle(colors.ink)
+        } else if let rest = draft.rest, isResting {
             Text(timerInterval: rest.startedAt...max(rest.startedAt, rest.endsAt), countsDown: true)
                 .font(.system(size: 40, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(colors.ink)
         } else if isReady {
@@ -201,7 +203,7 @@ struct StageView: View {
 
     private var topRow: some View {
         HStack {
-            if isResting {
+            if isResting && !draft.isPaused {
                 small("−15", label: "少休息 15 秒") { session.adjustRest(by: -15) }
                 Spacer()
                 small("+15", label: "多休息 15 秒") { session.adjustRest(by: 15) }
@@ -273,6 +275,12 @@ struct StageView: View {
             .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
+    private var mainColors: (text: Color, fill: Color) {
+        if isReady { return (Palette.sun, Palette.onSun) }
+        if draft.isPaused { return (Palette.onSun, Palette.sun) }
+        return isResting ? (Palette.ink, Palette.card) : (Palette.onPrimary, Palette.primary)
+    }
+
     private var actions: some View {
         HStack(spacing: 12) {
             round("list.bullet", label: "全部动作", action: onShowAll)
@@ -280,12 +288,12 @@ struct StageView: View {
                     Button("换动作", systemImage: "arrow.left.arrow.right", action: onReplace)
                 }
             Button {
-                if isResting { session.endRest() } else { session.completeCurrent() }
+                if draft.isPaused { session.unpause() } else if isResting { session.endRest() } else { session.completeCurrent() }
             } label: {
-                Text(isResting ? "不歇了" : "做完了").font(.system(.title3, weight: .bold))
-                    .foregroundStyle(isReady ? Palette.sun : isResting ? Palette.ink : Palette.onPrimary)
+                Text(draft.isPaused ? "继续" : isResting ? "不歇了" : "做完了").font(.system(.title3, weight: .bold))
+                    .foregroundStyle(mainColors.text)
                     .frame(maxWidth: .infinity, minHeight: 68)
-                    .background(isReady ? Palette.onSun : isResting ? Palette.card : Palette.primary, in: .capsule)
+                    .background(mainColors.fill, in: .capsule)
             }
             .buttonStyle(PressStyle())
             round("mic.fill", label: listener.isListening ? "说完了" : "说一声就记下") {

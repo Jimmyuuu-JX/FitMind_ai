@@ -2,13 +2,10 @@ import SwiftUI
 
 enum MainTab: Hashable { case today, history, analysis, coach }
 
-/// 跨标签页的跳转：谁在前面、打开了哪次训练的详情。
+/// 跨标签页的跳转。
 @MainActor @Observable
 final class Router {
     var tab = MainTab.today
-    var detail: WorkoutSummary?
-    /// 详情收起之后再打开准备页；两张页不能同时出现。
-    var repeatAfterDetail: WorkoutSummary?
 }
 
 struct MainTabs: View {
@@ -49,13 +46,6 @@ struct MainTabs: View {
         .environment(router)
         .overlay(alignment: .top) {
             if !session.isPresented { NoticeBar().padding(.top, 8).animation(.snappy, value: session.notice) }
-        }
-        .sheet(item: $router.detail, onDismiss: {
-            guard let workout = router.repeatAfterDetail else { return }
-            router.repeatAfterDetail = nil
-            session.prepare(from: workout)
-        }) { workout in
-            WorkoutDetailView(workout: workout).environment(router)
         }
         .sensoryFeedback(.selection, trigger: router.tab)
     }
@@ -104,9 +94,9 @@ struct SessionShortcut: View {
         if let draft = session.draft {
             Button(action: session.resume) {
                 HStack(spacing: 8) {
-                    Image(systemName: "dumbbell.fill").foregroundStyle(Palette.sun)
-                    Text("训练中").fontWeight(.semibold)
-                    Text(draft.startedAt, style: .timer).monospacedDigit()
+                    Image(systemName: draft.isPaused ? "pause.fill" : "dumbbell.fill").foregroundStyle(Palette.sun)
+                    Text(draft.isPaused ? "已暂停" : "训练中").fontWeight(.semibold)
+                    WorkoutClock(draft: draft)
                     Spacer()
                     Text("\(draft.completedSets)/\(draft.totalSets) 组").monospacedDigit()
                         .foregroundStyle(Palette.onFloat2)

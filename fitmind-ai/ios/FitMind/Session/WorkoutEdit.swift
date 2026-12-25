@@ -1,6 +1,6 @@
 import Foundation
 
-/// 改一次已经存下的训练。
+/// 已经存下的一次训练，记录页照它显示，也在它上面改。
 ///
 /// 保存是一连串请求，可能只成功一半。再点保存时先读回服务端现在的样子，只补没存上的。
 struct WorkoutEdit: Equatable, Identifiable, Sendable {
@@ -21,6 +21,17 @@ struct WorkoutEdit: Equatable, Identifiable, Sendable {
         var sets: [EditSet]
 
         func isValid(_ set: EditSet) -> Bool { (set.reps ?? 0) > 0 && (set.weightKg != nil || allowsBlankWeight) }
+
+        /// 正式组从 1 数起，热身不占号。
+        func label(at index: Int) -> String {
+            sets[index].isWarmup ? "热身" : "第 \(sets[...index].count { !$0.isWarmup }) 组"
+        }
+
+        /// 「3 组 · 1.3 吨」
+        var summary: String {
+            let volume = sets.reduce(0) { $0 + ($1.weightKg ?? 0) * Double($1.reps ?? 0) }
+            return "\(sets.count) 组" + (volume > 0 ? " · \(tonnage(volume))" : "")
+        }
     }
 
     enum Write: Equatable, Sendable {
@@ -60,7 +71,7 @@ struct WorkoutEdit: Equatable, Identifiable, Sendable {
 
     /// 为什么现在不能存；空就是可以。
     var problem: String? {
-        if groups.allSatisfy(\.sets.isEmpty) { return "至少留一组。整次都不要的话，回上一页删除" }
+        if groups.allSatisfy(\.sets.isEmpty) { return "至少留一组。整次都不要的话，先取消修改，再删除这次训练" }
         if let group = groups.first(where: { group in group.sets.contains { !group.isValid($0) } }) {
             return "「\(group.name)」有一组没填完"
         }
@@ -74,6 +85,54 @@ struct WorkoutEdit: Equatable, Identifiable, Sendable {
         let last = groups[index].sets.last
         groups[index].sets.append(EditSet(weightKg: last?.weightKg, reps: last?.reps, isWarmup: last?.isWarmup ?? false))
     }
+
+    private func locate(_ setID: UUID) -> (group: Int, set: Int)? {
+        for group in groups.indices {
+            if let set = groups[group].sets.firstIndex(where: { $0.id == setID }) { return (group, set) }
+        }
+        return nil
+    }
+
+    /// 「深蹲 · 第 2 组」
+    func title(of setID: UUID) -> String {
+        locate(setID).map { "\(groups[$0.group].name) · \(groups[$0.group].label(at: $0.set))" } ?? ""
+    }
+
+    func value(_ field: SetField, of setID: UUID) -> Double? {
+        guard let at = locate(setID) else { return nil }
+        let set = groups[at.group].sets[at.set]
+        return field == .weight ? set.weightKg : set.reps.map(Double.init)
+    }
+
+    /// 只改这一组：已经练完的，别的组不跟着变。
+    mutating func setValue(_ value: Double?, for field: SetField, of setID: UUID) {
+        guard let at = locate(setID) else { return }
+        switch field {
+        case .weight: groups[at.group].sets[at.set].weightKg = value
+        case .reps: groups[at.group].sets[at.set].reps = value.map { Int($0) }
+        }
+    }
+
+    mutating func toggleWarmup(_ setID: UUID) {
+        guard let at = locate(setID) else { return }
+        groups[at.group].sets[at.set].isWarmup.toggle()
+    }
+
+    mutating func duplicateSet(_ setID: UUID) {
+        guard let at = locate(setID) else { return }
+        var copy = groups[at.group].sets[at.set]
+        copy.id = UUID()
+        copy.storedID = nil
+        groups[at.group].sets.insert(copy, at: at.set + 1)
+    }
+
+    mutating func removeSet(_ setID: UUID) {
+        guard let at = locate(setID) else { return }
+        groups[at.group].sets.remove(at: at.set)
+        if groups[at.group].sets.isEmpty { groups.remove(at: at.group) }
+    }
+
+    mutating func removeExercise(_ id: String) { groups.removeAll { $0.id == id } }
 
     mutating func add(_ exercises: [Exercise]) {
         groups += exercises.map {

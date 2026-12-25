@@ -16,12 +16,12 @@ extension TrainingType {
 struct WorkoutRows: View {
     let workouts: [WorkoutSummary]
     @Environment(WorkoutLibrary.self) private var library
-    @Environment(Router.self) private var router
+    var onOpen: (WorkoutSummary) -> Void
 
     var body: some View {
         VStack(spacing: 0) {
             ForEach(workouts) { workout in
-                Button { router.detail = workout } label: { row(workout) }.buttonStyle(PressStyle(scale: 0.98))
+                Button { onOpen(workout) } label: { row(workout) }.buttonStyle(PressStyle(scale: 0.98))
                 if workout.id != workouts.last?.id { Palette.line.frame(height: 1).padding(.leading, 36) }
             }
         }

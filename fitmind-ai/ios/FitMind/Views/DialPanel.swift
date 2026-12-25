@@ -1,19 +1,33 @@
 import SwiftUI
 
-/// 调重量和次数：滑动刻度快速拨，± 精确加减，点中间的数字直接输入。
+/// 调重量、次数和时长：滑动刻度快速拨，± 精确加减，点中间的数字直接输入。
 struct DialPanel: View {
-    let cell: SessionStore.Cell
-    let exercise: DraftExercise
-    let rest: RestState?
+    enum Kind {
+        case weight, reps, minutes
+
+        init(_ field: SetField) { self = field == .weight ? .weight : .reps }
+
+        var name: String { switch self { case .weight: "重量"; case .reps: "次数"; case .minutes: "时长" } }
+        var unit: String { switch self { case .weight: "kg"; case .reps: "次"; case .minutes: "分钟" } }
+        var step: Double { switch self { case .weight: 2.5; case .reps: 1; case .minutes: 5 } }
+        var limit: Double { switch self { case .weight: 500; case .reps: 100; case .minutes: Double(WorkoutEdit.longestMinutes) } }
+        /// 隔几格写一个数。
+        var majorEvery: Int { switch self { case .weight: 4; case .reps: 5; case .minutes: 6 } }
+    }
+
+    let kind: Kind
+    let title: String
+    /// 换了一格就换一个。
+    let id: AnyHashable
+    @Binding var value: Double?
+    var rest: RestState?
+    /// 重量和次数之间来回切。
+    var onSwitch: (() -> Void)?
+    var onClose: () -> Void
     @Environment(SessionStore.self) private var session
     @State private var typed: String?
     @State private var stepTick = 0
     @FocusState private var isTyping: Bool
-
-    private var isWeight: Bool { cell.field == .weight }
-    private var step: Double { isWeight ? 2.5 : 1 }
-    private var limit: Double { isWeight ? 500 : 100 }
-    private var value: Double? { session.value(of: cell) }
 
     var body: some View {
         VStack(spacing: 10) {
@@ -32,22 +46,20 @@ struct DialPanel: View {
                     }
                 }
                 Spacer()
-                Button(isWeight ? "调次数" : "调重量") {
-                    session.editing = .init(setID: cell.setID, field: isWeight ? .reps : .weight)
+                if let onSwitch {
+                    Button(kind == .weight ? "调次数" : "调重量", action: onSwitch)
+                        .font(.fmBody.weight(.semibold)).frame(minHeight: 44).padding(.horizontal, 8)
                 }
-                .font(.fmBody.weight(.semibold)).frame(minHeight: 44).padding(.horizontal, 8)
                 Button("好") { close() }
                     .font(.fmBody.weight(.semibold)).frame(minWidth: 44, minHeight: 44)
             }
             HStack(spacing: 12) {
-                stepButton("minus", label: "减少") { nudge(-step) }
+                stepButton("minus", label: "减少") { nudge(-kind.step) }
                 number.frame(maxWidth: .infinity)
-                stepButton("plus", label: "增加") { nudge(step) }
+                stepButton("plus", label: "增加") { nudge(kind.step) }
             }
-            Ruler(value: value ?? 0, step: step, limit: limit, majorEvery: isWeight ? 4 : 5) { next in
-                session.setValue(next, of: cell)
-            }
-            .id(cell)
+            Ruler(value: value ?? 0, step: kind.step, limit: kind.limit, majorEvery: kind.majorEvery) { value = $0 }
+                .id(id)
         }
         .padding(.horizontal, 12).padding(.bottom, 12).padding(.top, 2)
         .background(Palette.card, in: .rect(cornerRadius: 20))
@@ -55,23 +67,19 @@ struct DialPanel: View {
         .compositingGroup()
         .shadow(color: .black.opacity(0.18), radius: 15, y: 8)
         .sensoryFeedback(.selection, trigger: stepTick)
-        .onChange(of: cell) { finishTyping() }
-    }
-
-    private var title: String {
-        exercise.sets.firstIndex { $0.id == cell.setID }.map { "\(exercise.name) · \(exercise.label(at: $0))" } ?? exercise.name
+        .onChange(of: id) { finishTyping() }
     }
 
     @ViewBuilder private var number: some View {
         if let typed {
             TextField("", text: Binding(get: { typed }, set: accept))
-                .keyboardType(isWeight ? .decimalPad : .numberPad)
+                .keyboardType(kind == .weight ? .decimalPad : .numberPad)
                 .multilineTextAlignment(.center)
                 .font(.system(.largeTitle, weight: .bold)).monospacedDigit().foregroundStyle(Palette.ink)
                 .focused($isTyping)
                 .onAppear { isTyping = true }
                 .onChange(of: isTyping) { _, focused in if !focused { finishTyping() } }
-                .accessibilityLabel(isWeight ? "输入重量" : "输入次数")
+                .accessibilityLabel("输入\(kind.name)")
         } else {
             Button { typed = "" } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -79,12 +87,12 @@ struct DialPanel: View {
                         .foregroundStyle(Palette.ink)
                         .contentTransition(.numericText(value: value ?? 0))
                         .animation(.snappy(duration: 0.18), value: value)
-                    Text(isWeight ? "kg" : "次").font(.fmBody).foregroundStyle(Palette.ink3)
+                    Text(kind.unit).font(.fmBody).foregroundStyle(Palette.ink3)
                 }
                 .frame(maxWidth: .infinity, minHeight: 52).contentShape(.rect)
             }
             .buttonStyle(PressStyle())
-            .accessibilityLabel(isWeight ? "重量" : "次数")
+            .accessibilityLabel(kind.name)
             .accessibilityValue(value?.kg ?? "没填")
             .accessibilityHint("点一下用键盘输入")
         }
@@ -98,29 +106,33 @@ struct DialPanel: View {
         }
         .buttonStyle(PressStyle(scale: 0.92))
         .buttonRepeatBehavior(.enabled)
-        .accessibilityLabel(label + (isWeight ? "重量" : "次数"))
+        .accessibilityLabel(label + kind.name)
     }
 
     private func nudge(_ delta: Double) {
         typed = nil
         stepTick += 1
-        session.setValue(min(limit, max(0, (value ?? 0) + delta)), of: cell)
+        value = min(kind.limit, max(0, (value ?? 0) + delta))
     }
 
     /// 输入途中删空不算清空，收起键盘时没输新数字就保持原样。
     private func accept(_ text: String) {
         let normalized = text.replacingOccurrences(of: ",", with: ".")
-        let pattern = isWeight ? /\d{0,3}(?:\.\d{0,2})?/ : /\d{0,3}/
-        guard normalized.wholeMatch(of: pattern) != nil else { return }
+        let isNumber = switch kind {
+        case .weight: normalized.wholeMatch(of: /\d{0,3}(?:\.\d{0,2})?/) != nil
+        case .reps: normalized.wholeMatch(of: /\d{0,3}/) != nil
+        case .minutes: normalized.wholeMatch(of: /\d{0,4}/) != nil
+        }
+        guard isNumber else { return }
         typed = normalized
-        if let number = Double(normalized) { session.setValue(min(limit, number), of: cell) }
+        if let number = Double(normalized) { value = min(kind.limit, number) }
     }
 
     private func finishTyping() { typed = nil }
 
     private func close() {
         isTyping = false
-        session.editing = nil
+        onClose()
     }
 }
 

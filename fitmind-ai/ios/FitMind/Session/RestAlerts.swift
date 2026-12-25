@@ -23,7 +23,7 @@ final class RestAlerts {
         scheduling?.cancel()
         center.removePendingNotificationRequests(withIdentifiers: [Self.requestID])
         center.removeDeliveredNotifications(withIdentifiers: [Self.requestID])
-        guard let draft, let rest = draft.rest, rest.remaining(at: .now) > 0 else { return }
+        guard let draft, !draft.isPaused, let rest = draft.rest, rest.remaining(at: .now) > 0 else { return }
 
         let content = UNMutableNotificationContent()
         content.title = "休息结束"
@@ -41,19 +41,22 @@ final class RestAlerts {
         }
     }
 
-    /// 最后一组过了半小时还没点完成，提醒一次。不为它单独要权限。
+    /// 最后一组过了半小时还没点完成，或者停了半小时，提醒一次。不为它单独要权限。
     private func syncIdleReminder(_ draft: SessionDraft?) {
         idleReminder?.cancel()
         center.removePendingNotificationRequests(withIdentifiers: [Self.idleID])
-        guard let last = draft?.lastSetAt else { return center.removeDeliveredNotifications(withIdentifiers: [Self.idleID]) }
+        guard let draft, let last = draft.pausedAt ?? draft.lastSetAt else { return center.removeDeliveredNotifications(withIdentifiers: [Self.idleID]) }
 
         let content = UNMutableNotificationContent()
-        content.title = "练完了吗"
-        content.body = "这次训练还没存。点完成就行，时长会算到最后一组。"
+        content.title = draft.isPaused ? "训练还停着" : "练完了吗"
+        content.body = draft.isPaused
+            ? "接着练就点继续；练完了就点完成，停着的时间不算。" : "这次训练还没存。点完成就行，时长会算到最后一组。"
         content.sound = .default
         idleReminder = Task { [center] in
             guard await center.notificationSettings().authorizationStatus == .authorized else { return }
-            let seconds = last.addingTimeInterval(SessionDraft.idleLimit).timeIntervalSinceNow
+            let now = Date.now
+            let seconds = SessionDraft.idleLimit
+                - (draft.isPaused ? now.timeIntervalSince(last) : draft.activeSeconds(from: last, to: now))
             guard !Task.isCancelled, seconds > 0 else { return }
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: seconds, repeats: false)
             try? await center.add(UNNotificationRequest(identifier: Self.idleID, content: content, trigger: trigger))
@@ -70,7 +73,7 @@ final class RestAlerts {
     private func syncActivity(_ draft: SessionDraft?) {
         guard let draft, draft.totalSets > 0 else { return enqueue { await Self.endActivities() } }
         let rest = draft.rest.flatMap { rest in
-            rest.remaining(at: .now) > 0
+            rest.remaining(at: draft.pausedAt ?? .now) > 0
                 ? WorkoutActivityAttributes.ContentState.Rest(startedAt: rest.startedAt, endsAt: rest.endsAt) : nil
         }
         let state = WorkoutActivityAttributes.ContentState(
@@ -82,7 +85,8 @@ final class RestAlerts {
                 )
             },
             rest: rest, asksEffort: draft.ratable != nil,
-            effort: draft.ratable.flatMap { $0.isRated == true ? $0.effort.rawValue : nil }
+            effort: draft.ratable.flatMap { $0.isRated == true ? $0.effort.rawValue : nil },
+            pausedAt: draft.pausedAt, pausedSeconds: draft.pausedSeconds
         )
         let startedAt = draft.startedAt
         enqueue { await Self.show(state, startedAt: startedAt) }
@@ -105,7 +109,7 @@ final class RestAlerts {
 
     private nonisolated static func show(_ state: WorkoutActivityAttributes.ContentState, startedAt: Date) async {
         // 休息到点后系统把内容标成过期，锁屏卡片据此换成「休息结束」。
-        let content = ActivityContent(state: state, staleDate: state.rest?.endsAt)
+        let content = ActivityContent(state: state, staleDate: state.pausedAt == nil ? state.rest?.endsAt : nil)
         if let activity = Activity<WorkoutActivityAttributes>.activities.first(where: { $0.attributes.startedAt == startedAt }) {
             if activity.content.state != state { await activity.update(content) }
             return

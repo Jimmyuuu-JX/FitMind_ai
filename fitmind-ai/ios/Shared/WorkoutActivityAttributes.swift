@@ -27,7 +27,18 @@ struct WorkoutActivityAttributes: ActivityAttributes {
         /// 问不问「刚才那组怎么样」；答过了是那个答案。
         var asksEffort: Bool
         var effort: String?
+        /// 停在什么时候；在走就是空的。
+        var pausedAt: Date?
+        /// 之前停过的时间加起来。
+        var pausedSeconds: TimeInterval?
     }
 
     var startedAt: Date
+}
+
+extension TimeInterval {
+    /// 停住的计时，写法和系统的计时文字一样：「0:29」「1:02:03」。
+    var clockText: String {
+        Duration.seconds(rounded(.down)).formatted(.time(pattern: self >= 3600 ? .hourMinuteSecond : .minuteSecond))
+    }
 }

@@ -122,7 +122,9 @@ final class SessionStore {
     func discard() {
         if let draft, draft.saveMayHaveLanded {
             Task {
-                try? await saver.removeEarlierCopy(startedAt: draft.startedAt)
+                for start in [draft.startedAt] + (draft.formerStarts ?? []) {
+                    try? await saver.removeEarlierCopy(startedAt: start)
+                }
                 await library.load()
             }
         }
@@ -153,7 +155,7 @@ final class SessionStore {
         editing = nil
         let now = Date.now
         let idleSince = draft.idleSince(now)
-        guard let request = draft.makeRequest(endedAt: idleSince ?? now) else {
+        guard let request = draft.makeRequest(endedAt: draft.endedAt(now)) else {
             rejectedTick += 1
             notice = Notice(text: "还没有完成的组，打个勾再点完成")
             return
@@ -165,9 +167,10 @@ final class SessionStore {
         self.draft?.saveMayHaveLanded = true
         persistNow()
         do {
+            for start in draft.formerStarts ?? [] { try await saver.removeEarlierCopy(startedAt: start) }
             let workoutID = try await saver.save(request, mayHaveLanded: mayHaveLanded)
             summary = Summary(
-                duration: request.endedAt.timeIntervalSince(draft.startedAt), countedUntil: idleSince,
+                duration: draft.activeSeconds(from: draft.startedAt, to: request.endedAt), countedUntil: idleSince,
                 sets: request.sets.count,
                 volumeKg: draft.volumeKg, skippedSets: draft.totalSets - draft.completedSets,
                 comparison: draft.comparison, next: draft.nextTimes(now: now)
@@ -193,6 +196,18 @@ final class SessionStore {
         case .unauthorized: "登录已失效，重新登录后再存。记录都还在。"
         default: "这次没存上。记录都还在，再点一次完成。"
         }
+    }
+
+    // MARK: - 计时
+
+    func pause() { change { $0.pause(now: .now) } }
+    func unpause() { change { $0.unpause(now: .now) } }
+    func moveStart(to date: Date) { change { $0.moveStart(to: date) } }
+
+    func restartClock() {
+        guard let before = draft else { return }
+        change { $0.restartClock(now: .now) }
+        notice = Notice(text: "重新计时了，记下的组都还在", before: before)
     }
 
     // MARK: - 组
@@ -358,7 +373,13 @@ final class SessionStore {
         change { $0.rest = $0.rest?.adjusted(by: seconds, now: .now) }
     }
 
-    func endRest() { change { $0.rest = nil } }
+    /// 不歇了就是要接着练，停着的话一起继续。
+    func endRest() {
+        change { draft in
+            draft.unpause(now: .now)
+            draft.rest = nil
+        }
+    }
 
     private func restDidChange() {
         restEnd?.cancel()
@@ -366,9 +387,9 @@ final class SessionStore {
             isRestFinished = false
             return
         }
-        let seconds = rest.remaining(at: .now)
+        let seconds = rest.remaining(at: draft?.pausedAt ?? .now)
         isRestFinished = seconds <= 0
-        guard seconds > 0 else { return }
+        guard seconds > 0, draft?.isPaused == false else { return }
         restEnd = Task { [weak self] in
             try? await Task.sleep(for: .seconds(seconds))
             guard !Task.isCancelled else { return }
@@ -382,7 +403,7 @@ final class SessionStore {
         guard var next = draft else { return }
         edit(&next)
         guard next != draft else { return }
-        let restChanged = next.rest != draft?.rest
+        let restChanged = next.rest != draft?.rest || next.isPaused != draft?.isPaused
         draft = next
         if restChanged { restDidChange() }
         didChange()

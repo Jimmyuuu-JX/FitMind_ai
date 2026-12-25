@@ -3,6 +3,7 @@ import SwiftUI
 struct HistoryView: View {
     @Environment(WorkoutLibrary.self) private var library
     @Environment(Router.self) private var router
+    @State private var opened: WorkoutSummary?
     @State private var month = Date.now.startOfMonth
     @State private var movesForward = false
     @State private var hasFailed = false
@@ -32,6 +33,7 @@ struct HistoryView: View {
             .refreshable { await library.load() }
             .safeAreaInset(edge: .bottom, spacing: 0) { SessionShortcut() }
             .navigationTitle("记录")
+            .navigationDestination(item: $opened) { WorkoutDetailView(workout: $0) }
         }
         .task(id: month) { await loadMonth() }
     }
@@ -123,7 +125,7 @@ struct HistoryView: View {
 
     private func cell(_ day: Date, _ workouts: [WorkoutSummary]) -> some View {
         let isToday = day == Date.now.startOfDay
-        return Button { router.detail = workouts.last } label: {
+        return Button { opened = workouts.last } label: {
             VStack(spacing: 3) {
                 Text("\(Calendar.training.component(.day, from: day))")
                     .font(.fmBody.weight(workouts.isEmpty && !isToday ? .regular : .semibold)).monospacedDigit()
@@ -179,7 +181,7 @@ struct HistoryView: View {
         if hasFailed {
             RetryView(title: "这个月的记录没取到", detail: "记录都还在，再试一次就好。") { await loadMonth() }
         } else if !workouts.isEmpty {
-            WorkoutRows(workouts: workouts)
+            WorkoutRows(workouts: workouts) { opened = $0 }
         } else if !isLoadingMonth {
             DashedPlaceholder(text: "练过的日子会写在日历上")
         }

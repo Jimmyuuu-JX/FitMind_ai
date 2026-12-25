@@ -5,6 +5,7 @@ struct HomeView: View {
     @Environment(WorkoutLibrary.self) private var library
     @Environment(SessionStore.self) private var session
     @Environment(Router.self) private var router
+    @State private var opened: WorkoutSummary?
 
     var body: some View {
         NavigationStack {
@@ -19,6 +20,7 @@ struct HomeView: View {
             .background(Palette.bg)
             .refreshable { await library.load() }
             .navigationTitle("\(greeting)，\(user.shownName)")
+            .navigationDestination(item: $opened) { WorkoutDetailView(workout: $0) }
             .toolbar {
                 NavigationLink { ExerciseLibraryView() } label: { Image(systemName: "figure.strengthtraining.traditional") }
                     .accessibilityLabel("动作库")
@@ -33,12 +35,12 @@ struct HomeView: View {
     private var mainCard: some View {
         VStack(alignment: .leading, spacing: 16) {
             if let draft = session.draft {
-                heading("训练还在进行") {
+                heading(draft.isPaused ? "训练暂停了" : "训练还在进行") {
                     HStack(spacing: 4) {
                         if let last = draft.idleSince(.now) {
                             Text("最后一组 \(last.momentLabel())")
                         } else {
-                            Text(draft.startedAt, style: .timer)
+                            WorkoutClock(draft: draft)
                         }
                         Text("· \(draft.completedSets)/\(draft.totalSets) 组")
                     }
@@ -50,7 +52,7 @@ struct HomeView: View {
                     Text([done.title, "\(done.setsCount) 组", done.durationText].compactMap(\.self).joined(separator: " · "))
                 }
                 HStack(spacing: 12) {
-                    FilledButton(title: "看这次训练", kind: .secondary) { router.detail = done }
+                    FilledButton(title: "看这次训练", kind: .secondary) { opened = done }
                     FilledButton(title: "再练一次", kind: .secondary) { session.prepare() }
                 }
             } else if let suggestion = TodaySuggestion(workouts: library.recent, now: .now) {
@@ -106,7 +108,7 @@ struct HomeView: View {
             case .loaded where library.recent.isEmpty:
                 DashedPlaceholder(text: "练完的每一次都会出现在这里")
             case .loaded:
-                WorkoutRows(workouts: Array(library.recent.prefix(3)))
+                WorkoutRows(workouts: Array(library.recent.prefix(3))) { opened = $0 }
             }
         }
     }

@@ -125,6 +125,25 @@ struct WorkoutEditTests {
         #expect(try await saver.fetch("w").sets.map(\.setIndex) == [1, 2, 3, 4, 5])
     }
 
+    @Test func changingOneSetLeavesTheOthers() async throws {
+        var edit = try await opened()
+        let id = edit.groups[0].sets[0].id
+        edit.setValue(120, for: .weight, of: id)
+        edit.setValue(3, for: .reps, of: id)
+        #expect(edit.groups[0].sets.map(\.weightKg) == [120, 100, 90])
+        #expect(edit.groups[0].sets.map(\.reps) == [3, 5, 5])
+    }
+
+    @Test func aCopiedSetIsNewAndARemovedExerciseIsDeleted() async throws {
+        var edit = try await opened()
+        edit.duplicateSet(edit.groups[0].sets[2].id)
+        try await saver.save(edit, isRetry: false)
+        #expect(try await saver.fetch("w").sets.map(\.weightKg) == [100, 100, 90, 90])
+        edit = try await opened()
+        for set in edit.groups[0].sets { edit.removeSet(set.id) }
+        #expect(edit.groups.isEmpty && edit.problem != nil)
+    }
+
     @Test func setsAddedElsewhereSurvive() async throws {
         var edit = try await opened()
         edit.minutes = 50

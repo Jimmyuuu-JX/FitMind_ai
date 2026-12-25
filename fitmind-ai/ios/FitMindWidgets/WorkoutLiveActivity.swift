@@ -30,11 +30,11 @@ struct WorkoutLiveActivity: Widget {
                     }
                 }
             } compactLeading: {
-                Image(systemName: context.isResting ? "timer" : "dumbbell.fill").foregroundStyle(Palette.sun)
+                Image(systemName: context.isPaused ? "pause.fill" : context.isResting ? "timer" : "dumbbell.fill").foregroundStyle(Palette.sun)
             } compactTrailing: {
                 Clock(context: context).foregroundStyle(Palette.sun).frame(maxWidth: 52)
             } minimal: {
-                Image(systemName: context.isResting ? "timer" : "dumbbell.fill").foregroundStyle(Palette.sun)
+                Image(systemName: context.isPaused ? "pause.fill" : context.isResting ? "timer" : "dumbbell.fill").foregroundStyle(Palette.sun)
             }
         }
     }
@@ -48,9 +48,11 @@ private struct LockScreenView: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(context.state.next?.exercise ?? "都做完了").font(.headline).lineLimit(1)
                 Spacer(minLength: 0)
-                if context.isResting { Text("休息").font(.footnote).foregroundStyle(Palette.onFloat2) }
+                if context.isPaused || context.isResting {
+                    Text(context.isPaused ? "已暂停" : "休息").font(.footnote).foregroundStyle(Palette.onFloat2)
+                }
                 Clock(context: context).font(.headline).multilineTextAlignment(.trailing).frame(maxWidth: 64)
-                    .foregroundStyle(context.isResting ? Palette.sun : Palette.onFloat)
+                    .foregroundStyle(context.isResting && !context.isPaused ? Palette.sun : Palette.onFloat)
             }
             if context.state.next == nil {
                 Text("回到 app 点一下保存").font(.subheadline).foregroundStyle(Palette.onFloat2)
@@ -78,7 +80,14 @@ private struct NextRow: View {
                 }
                 .monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
                 Spacer(minLength: 8)
-                if next.canComplete {
+                if state.pausedAt != nil {
+                    Button(intent: ResumeWorkoutIntent()) {
+                        Text("继续").font(.headline).foregroundStyle(Palette.onSun)
+                            .padding(.horizontal, 20).frame(minHeight: 44)
+                            .background(Palette.sun, in: .capsule)
+                    }
+                    .buttonStyle(.plain)
+                } else if next.canComplete {
                     Button(intent: CompleteSetIntent()) {
                         Text("做完了").font(.headline).foregroundStyle(Palette.onSun)
                             .padding(.horizontal, 20).frame(minHeight: 44)
@@ -113,16 +122,18 @@ private struct EffortRow: View {
     }
 }
 
-/// 休息时倒计时，其余时间是训练时长。
+/// 休息时倒计时，其余时间是训练时长。停着的时候是停住的训练时长。
 private struct Clock: View {
     let context: ActivityViewContext<WorkoutActivityAttributes>
 
     var body: some View {
         Group {
-            if context.isResting, let rest = context.state.rest {
+            if let pausedAt = context.state.pausedAt {
+                Text(pausedAt.timeIntervalSince(context.clockStart).clockText)
+            } else if context.isResting, let rest = context.state.rest {
                 Text(timerInterval: rest.startedAt...max(rest.startedAt, rest.endsAt), countsDown: true)
             } else {
-                Text(context.attributes.startedAt, style: .timer)
+                Text(context.clockStart, style: .timer)
             }
         }
         .monospacedDigit()
@@ -131,4 +142,7 @@ private struct Clock: View {
 
 private extension ActivityViewContext where Attributes == WorkoutActivityAttributes {
     var isResting: Bool { state.rest != nil && !isStale }
+    var isPaused: Bool { state.pausedAt != nil }
+    /// 从这一刻往上数就是练了多久，停过的时间已经扣掉。
+    var clockStart: Date { attributes.startedAt.addingTimeInterval(state.pausedSeconds ?? 0) }
 }

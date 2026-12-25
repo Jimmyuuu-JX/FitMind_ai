@@ -32,6 +32,7 @@ extension SessionDraft {
         case .completeSet:
             if let rest, now.timeIntervalSince(rest.startedAt) < Self.doubleTapSeconds { return }
             if let current { complete(current.setID, now: now) }
+        case .resume: unpause(now: now)
         case .rate(let name):
             if let effort = Effort(rawValue: name), let set = ratable { rate(set.id, as: effort) }
         }

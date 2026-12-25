@@ -20,6 +20,7 @@ struct SessionView: View {
         .sensoryFeedback(.impact(weight: .medium), trigger: session.completedTick)
         .sensoryFeedback(.selection, trigger: session.ratedTick)
         .sensoryFeedback(.warning, trigger: session.rejectedTick)
+        .sensoryFeedback(trigger: session.draft?.isPaused) { old, new in old != nil && new != nil ? .impact(weight: .medium) : nil }
         .sensoryFeedback(trigger: session.isRestFinished) { _, finished in finished ? .success : nil }
     }
 }
@@ -31,6 +32,7 @@ private struct ActiveSessionView: View {
     @State private var picker: PickerPurpose?
     @State private var shown: Exercise?
     @State private var isNoteOpen = false
+    @State private var isStartOpen = false
     @State private var isConfirmingDiscard = false
     @State private var isConfirmingFinish = false
     /// 平时只看下一组；要改顺序、改前面的组时才翻开整张单子。
@@ -68,6 +70,7 @@ private struct ActiveSessionView: View {
         }
         .sheet(item: $shown) { ExerciseDetailSheet(exercise: $0) }
         .sheet(isPresented: $isNoteOpen) { NoteEditor(text: draft.note) }
+        .sheet(isPresented: $isStartOpen) { StartTimeEditor(draft: draft) }
     }
 
     /// 换动作时先列同一部位的。
@@ -99,13 +102,7 @@ private struct ActiveSessionView: View {
                     }
                     if draft.exercises.isEmpty { UsualExercises(present: []) { session.add([$0]) } }
                 }
-                .listStyle(.insetGrouped)
-                .listSectionSpacing(12)
-                .contentMargins(.horizontal, 12, for: .scrollContent)
-                .contentMargins(.top, 8, for: .scrollContent)
-                .scrollContentBackground(.hidden)
-                .background(Palette.bg)
-                .environment(\.defaultMinListRowHeight, 0)
+                .cardList()
                 .animation(.snappy(duration: 0.3), value: structure)
                 .onChange(of: session.editing) { revealEditedRow(proxy) }
                 .onChange(of: draft.exercises.map(\.id)) { old, new in
@@ -135,7 +132,9 @@ private struct ActiveSessionView: View {
         VStack(spacing: 8) {
             NoticeBar()
             // 调数字时倒计时并进拨盘里，给列表多留地方。
-            if let rest = draft.rest, session.editing == nil, showsAll, !session.isRestFinished {
+            if draft.isPaused, showsAll, session.editing == nil {
+                PausedBar().transition(.move(edge: .bottom).combined(with: .opacity))
+            } else if let rest = draft.rest, session.editing == nil, showsAll, !session.isRestFinished {
                 RestBar(rest: rest, next: draft.current)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -144,7 +143,12 @@ private struct ActiveSessionView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             if let cell = session.editing, let exercise = draft.exercise(owning: cell.setID) {
-                DialPanel(cell: cell, exercise: exercise, rest: draft.rest)
+                DialPanel(
+                    kind: .init(cell.field), title: title(of: cell, in: exercise), id: cell,
+                    value: Binding { session.value(of: cell) } set: { session.setValue($0, of: cell) },
+                    rest: draft.isPaused ? nil : draft.rest,
+                    onSwitch: { session.editing = .init(setID: cell.setID, field: cell.field == .weight ? .reps : .weight) }
+                ) { session.editing = nil }
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
@@ -152,7 +156,12 @@ private struct ActiveSessionView: View {
         .padding(.bottom, 8)
         .animation(.snappy(duration: 0.32), value: session.editing == nil)
         .animation(.snappy(duration: 0.32), value: draft.rest == nil)
+        .animation(.snappy(duration: 0.32), value: draft.isPaused)
         .animation(.snappy(duration: 0.32), value: session.notice)
+    }
+
+    private func title(of cell: SessionStore.Cell, in exercise: DraftExercise) -> String {
+        exercise.sets.firstIndex { $0.id == cell.setID }.map { "\(exercise.name) · \(exercise.label(at: $0))" } ?? exercise.name
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
@@ -183,15 +192,7 @@ private struct ActiveSessionView: View {
             }
         }
         ToolbarItem(placement: .principal) {
-            VStack(spacing: 0) {
-                Text(draft.startedAt, style: .timer).font(.fmHeading).monospacedDigit()
-                    .multilineTextAlignment(.center)
-                Text("\(draft.completedSets)/\(draft.totalSets) 组")
-                    .font(.fmCaption).monospacedDigit().opacity(0.75)
-                    .contentTransition(.numericText(value: Double(draft.completedSets)))
-                    .animation(.snappy, value: draft.completedSets)
-            }
-            .foregroundStyle(isYellow ? Palette.onSun : Palette.ink)
+            ClockMenu(draft: draft, ink: isYellow ? Palette.onSun : Palette.ink) { isStartOpen = true }
         }
         ToolbarItem(placement: .topBarTrailing) {
             Button {
@@ -262,42 +263,25 @@ private struct ExerciseSection: View {
             ForEach(Array(exercise.sets.enumerated()), id: \.element.id) { index, set in
                 SetRow(
                     set: set, label: exercise.number(at: index).map(String.init) ?? "热",
-                    previous: exercise.previousSet(at: index), exerciseName: exercise.name
+                    previous: exercise.previousSet(at: index), exerciseName: exercise.name,
+                    allowsBlankWeight: exercise.allowsBlankWeight
                 )
                 .id(set.id)
                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                     Button("删除", role: .destructive) { session.removeSet(set.id) }.tint(Palette.danger)
                 }
             }
-            Button { session.addSet(to: exercise.id) } label: {
-                Text("加一组").font(.fmBody.weight(.semibold)).foregroundStyle(Palette.primary)
-                    .frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
-            }
-            .buttonStyle(PressStyle())
-            .modifier(PlainRow())
+            AddSetButton { session.addSet(to: exercise.id) }
         }
         .listRowBackground(Palette.card)
     }
 
     private var header: some View {
-        HStack(spacing: 10) {
-            if let known = library.exercises[exercise.id] {
-                Button(action: onShow) { ExerciseFigure(exercise: known, size: 44) }
-                    .buttonStyle(PressStyle()).accessibilityLabel("看\(exercise.name)怎么做")
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(exercise.name).font(.fmHeading).foregroundStyle(Palette.ink)
-                    if exercise.isDone {
-                        Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.ok)
-                            .transition(.scale.combined(with: .opacity))
-                            .accessibilityLabel("已做完")
-                    }
-                }
-                Text(exercise.previousSummary.map { "上次 \($0)" } ?? "第一次练这个动作")
-                    .font(.fmCaption).monospacedDigit().foregroundStyle(Palette.ink3).lineLimit(1)
-            }
-            Spacer(minLength: 0)
+        ExerciseCardHeader(
+            exercise: library.exercises[exercise.id], name: exercise.name,
+            caption: exercise.previousSummary.map { "上次 \($0)" } ?? "第一次练这个动作",
+            isDone: exercise.isDone, onShow: onShow
+        ) {
             Menu {
                 if !exercise.isDone { Button("现在练这个", systemImage: "scope") { session.focus(on: exercise.id) } }
                 Button("换动作", systemImage: "arrow.left.arrow.right", action: onReplace)
@@ -309,24 +293,10 @@ private struct ExerciseSection: View {
                 }
                 Button("删掉这个动作", systemImage: "trash", role: .destructive) { session.removeExercise(exercise.id) }
             } label: {
-                Image(systemName: "ellipsis").foregroundStyle(Palette.ink4).frame(width: 44, height: 44)
-                    .contentShape(.rect)
+                MoreLabel()
             }
             .accessibilityLabel("\(exercise.name) 的更多操作")
         }
-        .padding(.bottom, 8)
-        .animation(.snappy, value: exercise.isDone)
-        .modifier(PlainRow(top: 8))
-    }
-}
-
-private struct PlainRow: ViewModifier {
-    var top: CGFloat = 0
-
-    func body(content: Content) -> some View {
-        content
-            .listRowInsets(EdgeInsets(top: top, leading: 12, bottom: 0, trailing: 6))
-            .listRowSeparator(.hidden)
     }
 }
 
@@ -335,6 +305,7 @@ private struct SetRow: View {
     let label: String
     let previous: PreviousSet?
     let exerciseName: String
+    let allowsBlankWeight: Bool
     @Environment(SessionStore.self) private var session
 
     var body: some View {
@@ -345,8 +316,8 @@ private struct SetRow: View {
                 .foregroundStyle(comparison.isChange ? Palette.primary : Palette.ink3)
                 .lineLimit(1).minimumScaleFactor(0.75)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            cell(.weight, text: set.weightKg?.kg, unit: "kg")
-            cell(.reps, text: set.reps.map(String.init), unit: "次")
+            cell(.weight)
+            cell(.reps)
             check
         }
         .padding(.vertical, 4)
@@ -369,34 +340,18 @@ private struct SetRow: View {
             Button("复制这一组", systemImage: "plus.square.on.square") { session.duplicate(set.id) }
             Button("删除", systemImage: "trash", role: .destructive) { session.removeSet(set.id) }
         } label: {
-            Text(label).font(.fmBody.weight(.semibold)).monospacedDigit()
-                .foregroundStyle(Palette.ink2).frame(width: 32, height: 44).contentShape(.rect)
+            SetNumber(label: label)
         }
         .accessibilityLabel("第 \(label) 组的更多操作")
     }
 
-    private func cell(_ field: SetField, text: String?, unit: String) -> some View {
+    private func cell(_ field: SetField) -> some View {
         let target = SessionStore.Cell(setID: set.id, field: field)
         let isEditing = session.editing == target
-        return Button { session.editing = isEditing ? nil : target } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 2) {
-                Text(text ?? "–").font(.fmRow.weight(.semibold)).monospacedDigit()
-                    .foregroundStyle(text == nil ? Palette.ink4 : Palette.ink)
-                    .contentTransition(.numericText())
-                Text(unit).font(.fmSmall).foregroundStyle(Palette.ink3)
-            }
-            .lineLimit(1).minimumScaleFactor(0.7)
-            .frame(width: field == .weight ? 84 : 64, height: 44)
-            .background(isEditing ? Palette.primarySoft : Palette.sunk, in: .rect(cornerRadius: 12))
-            .overlay {
-                RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.primary, lineWidth: 2).opacity(isEditing ? 1 : 0)
-            }
-            .animation(.snappy(duration: 0.2), value: isEditing)
-            .animation(.snappy(duration: 0.2), value: text)
-        }
-        .buttonStyle(PressStyle(scale: 0.94))
-        .accessibilityLabel("\(exerciseName) 第 \(label) 组\(field == .weight ? "重量" : "次数")")
-        .accessibilityValue(text.map { "\($0) \(unit)" } ?? "没填")
+        return ValueCell(
+            field: field, value: session.value(of: target), allowsBlankWeight: allowsBlankWeight,
+            owner: "\(exerciseName) 第 \(label) 组", isEditing: isEditing
+        ) { session.editing = isEditing ? nil : target }
     }
 
     private var check: some View {

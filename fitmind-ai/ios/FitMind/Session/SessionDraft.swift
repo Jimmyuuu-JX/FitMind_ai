@@ -14,10 +14,17 @@ struct SessionDraft: Codable, Equatable, Sendable {
     var isTouched = false
     /// 发出过保存请求但没收到结果。服务端可能已经存下，再存之前要先查。
     var saveMayHaveLanded = false
+    /// 发出过保存请求之后又改了开始时间：改之前的那些。
+    var formerStarts: [Date]?
+    var pauses: [Pause]?
 
     init(startedAt: Date) {
-        // 保存时靠开始时间认出同一次训练。整秒在浮点数里是精确的，写成文字再读回来不会差一点。
-        self.startedAt = Date(timeIntervalSince1970: startedAt.timeIntervalSince1970.rounded(.down))
+        self.startedAt = Self.wholeSecond(startedAt)
+    }
+
+    /// 保存时靠开始时间认出同一次训练。整秒在浮点数里是精确的，写成文字再读回来不会差一点。
+    static func wholeSecond(_ date: Date) -> Date {
+        Date(timeIntervalSince1970: date.timeIntervalSince1970.rounded(.down))
     }
 }
 
@@ -243,12 +250,13 @@ extension SessionDraft {
     static let idleLimit: TimeInterval = 30 * 60
 
     var lastSetAt: Date? {
-        exercises.flatMap(\.sets).filter(\.isCompleted).compactMap(\.completedAt).max()
+        // 重新计时之前做的不算。
+        exercises.flatMap(\.sets).filter(\.isCompleted).compactMap(\.completedAt).filter { $0 >= startedAt }.max()
     }
 
-    /// 练完忘了点完成：最后一组的时间。还在练就是空的。
+    /// 练完忘了点完成：最后一组的时间。还在练就是空的；停着的时间不算。
     func idleSince(_ now: Date) -> Date? {
-        lastSetAt.flatMap { now.timeIntervalSince($0) > Self.idleLimit ? $0 : nil }
+        lastSetAt.flatMap { activeSeconds(from: $0, to: now) > Self.idleLimit ? $0 : nil }
     }
 
     /// 接下来要做的一组：先把正在练的动作做完，再往后找，最后回头补前面漏的。
@@ -292,7 +300,7 @@ extension SessionDraft {
                 }
         }
         guard !sets.isEmpty else { return nil }
-        let minutes = Int(endedAt.timeIntervalSince(startedAt) / 60)
+        let minutes = Int(activeSeconds(from: startedAt, to: endedAt) / 60)
         let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
         return CreateWorkoutRequest(
             performedAt: startedAt, startedAt: startedAt,
@@ -356,9 +364,10 @@ extension SessionDraft {
         }
     }
 
-    /// 做完一组：打勾、记住在练哪个动作、开始休息。全部做完就不用歇了。
+    /// 做完一组：打勾、记住在练哪个动作、开始休息。全部做完就不用歇了。停着的时候做完一组，就是接着练了。
     mutating func complete(_ setID: UUID, now: Date) {
         guard let at = locate(setID), exercises[at.exercise].isValid(exercises[at.exercise].sets[at.set]) else { return }
+        unpause(now: now)
         updateSet(setID) { set in
             set.isCompleted = true
             set.completedAt = now
