@@ -192,7 +192,7 @@ export async function getUserMuscleLoad(
       workout_ids: totals.workout_ids,
       set_ids: totals.set_ids,
       calculation_rules: [
-        "每组 raw volume = weight_kg * reps。",
+        "每组 raw volume = weight_kg * reps；左右分开记时重量为两边之和。",
         "同一动作可关联多个肌群。",
         "肌群 weighted volume = set raw volume * normalized contribution weight。",
         "normalized contribution weight = contribution_weight / 当前动作所有 contribution_weight 之和。",

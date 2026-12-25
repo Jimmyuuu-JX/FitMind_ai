@@ -103,9 +103,9 @@ export async function getUserTrainingSummary(
         "workout_count counts distinct workouts whose performed_at falls inside the inclusive start_date to end_date range.",
         "set_count counts all sets attached to included workouts.",
         "total_reps sums reps across all included sets, treating nullable values as zero if encountered.",
-        "total_volume sums weight_kg multiplied by reps across all included sets, treating nullable values as zero if encountered.",
+        "total_volume sums weight_kg, plus left_weight_kg when the sides are logged apart, multiplied by reps across all included sets, treating nullable values as zero if encountered.",
         "by_exercise groups included sets by exercise_id and exercise name, then calculates set_count, total_reps, and total_volume for each group.",
-        "by_exercise max_weight_kg returns the maximum weight_kg per exercise group, and estimated_1rm_kg uses the Epley formula weight_kg * (1 + reps / 30) taking the maximum per group, treating nullable weight_kg or reps as zero.",
+        "by_exercise max_weight_kg returns the maximum weight_kg or left_weight_kg per exercise group, and estimated_1rm_kg uses the Epley formula weight_kg * (1 + reps / 30) taking the maximum per group, treating nullable weight_kg or reps as zero.",
       ],
     },
   };

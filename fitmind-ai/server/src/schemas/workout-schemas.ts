@@ -22,11 +22,15 @@ const positiveIntegerSchema = z.number().int().positive();
 
 const nonNegativeNumberSchema = z.number().nonnegative();
 
+/** Set only when the two sides are logged apart; `weight_kg` is then the right. */
+const leftWeightSchema = nonNegativeNumberSchema.nullable().optional();
+
 const setInputSchema = z.object({
   exercise_id: z.string().uuid(),
   set_index: positiveIntegerSchema,
   reps: z.number().int().nonnegative(),
   weight_kg: nonNegativeNumberSchema,
+  left_weight_kg: leftWeightSchema,
   rpe: z.number().min(1).max(10).optional(),
   is_warmup: z.boolean(),
   notes: optionalTrimmedStringSchema,
@@ -72,6 +76,7 @@ export const updateWorkoutSetSchema = z
     set_index: positiveIntegerSchema.optional(),
     reps: z.number().int().nonnegative().optional(),
     weight_kg: nonNegativeNumberSchema.optional(),
+    left_weight_kg: leftWeightSchema,
     rpe: z.number().min(1).max(10).optional(),
     is_warmup: z.boolean().optional(),
     notes: optionalTrimmedStringSchema,

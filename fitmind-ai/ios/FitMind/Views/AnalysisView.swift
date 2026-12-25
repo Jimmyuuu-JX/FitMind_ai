@@ -85,7 +85,7 @@ private struct ExerciseCard: View {
     @State private var picked: String?
     @State private var isPicking = false
 
-    private struct Key: Equatable { var id: String?; var revision: Int }
+    private struct Key: Equatable { var id: String?; var revision: Int; var pounds: Set<String> }
     private struct Loaded: Equatable {
         /// 近 12 周组数最多的几个动作。
         var top: [String]
@@ -98,7 +98,7 @@ private struct ExerciseCard: View {
     }
 
     var body: some View {
-        LoadingCard(key: Key(id: picked, revision: library.revision), height: 300, load: load) { loaded in
+        LoadingCard(key: Key(id: picked, revision: library.revision, pounds: library.poundExercises), height: 300, load: load) { loaded in
             chips(loaded)
             if let id = loaded.exerciseID, let progress = loaded.progress {
                 Text(progress.conclusion).font(.fmConclusion).foregroundStyle(Palette.ink)
@@ -129,7 +129,9 @@ private struct ExerciseCard: View {
         let name = library.exercises[id]?.nameZh ?? "这个动作"
         return Loaded(
             top: top, exerciseID: id,
-            progress: ExerciseProgress(name: name, response: response, windowStart: start, now: .now)
+            progress: ExerciseProgress(
+                name: name, response: response, loadUnit: library.unit(of: id), windowStart: start, now: .now
+            )
         )
     }
 

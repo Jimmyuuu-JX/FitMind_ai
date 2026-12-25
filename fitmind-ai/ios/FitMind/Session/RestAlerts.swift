@@ -81,7 +81,7 @@ final class RestAlerts {
             next: draft.current.map { next in
                 .init(
                     exercise: next.exerciseName, position: next.position,
-                    load: next.set.loadText, canComplete: next.isValid
+                    load: next.loadText, canComplete: next.isValid
                 )
             },
             rest: rest, asksEffort: draft.ratable != nil,

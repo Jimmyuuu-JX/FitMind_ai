@@ -19,15 +19,15 @@ enum LoadRule {
     static let extraRestWhenHard: TimeInterval = 30
 
     /// 开练前：这次每组做多少。
-    /// - Parameter history: 新的在前。
-    static func opening(history: [PastSession], step: Double, now: Date) -> Plan {
+    /// - Parameters:
+    ///   - history: 新的在前。
+    ///   - step: 加减一次多少，按 `unit` 算。
+    static func opening(history: [PastSession], step: Double, unit: LoadUnit = .kg, now: Date) -> Plan {
         guard let last = history.first else { return Plan(sets: []) }
         let days = last.date.days(to: now)
         if days >= longGapDays, let top = topWeight(last), top > 0 {
             let sets = last.sets.map { set in
-                var next = set
-                next.weightKg = max(min(step, set.weightKg), (set.weightKg * 0.9 / step).rounded(.down) * step)
-                return next
+                set.changingWeight { reduced(unit.value($0), step: step, unit: unit) }
             }
             return Plan(sets: sets, note: "\(days / 7) 周没练，先轻一成")
         }
@@ -38,30 +38,36 @@ enum LoadRule {
         } else {
             nil
         }
-        guard let reason, let raised = raise(last.sets, step: step) else { return Plan(sets: last.sets) }
+        guard let reason, let raised = raise(last.sets, step: step, unit: unit) else { return Plan(sets: last.sets) }
         return Plan(sets: raised.sets, note: "\(reason)，\(raised.change)")
     }
 
     /// 只动正式组。一步超过一成的小重量改为多做一次，免得一下子跳太多。
-    static func raise(_ sets: [PreviousSet], step: Double) -> (sets: [PreviousSet], change: String)? {
-        guard let lightest = sets.filter({ !$0.isWarmup }).map(\.weightKg).min() else { return nil }
+    static func raise(_ sets: [PreviousSet], step: Double, unit: LoadUnit = .kg) -> (sets: [PreviousSet], change: String)? {
+        guard let lightest = sets.filter({ !$0.isWarmup }).map({ unit.value($0.lighterKg) }).min() else { return nil }
         let addsWeight = lightest > 0 && step <= lightest * 0.1
         if !addsWeight, sets.contains(where: { !$0.isWarmup && $0.reps >= 20 }) { return nil }
         let raised = sets.map { set in
             guard !set.isWarmup else { return set }
+            if addsWeight { return set.changingWeight { unit.adding(step, to: $0) } }
             var next = set
-            if addsWeight { next.weightKg += step } else { next.reps += 1 }
+            next.reps += 1
             return next
         }
-        return (raised, addsWeight ? "加 \(step.kg) kg" : "每组多做 1 次")
+        return (raised, addsWeight ? "加 \(step.kg) \(unit.rawValue)" : "每组多做 1 次")
+    }
+
+    /// 减一成，往下取整到一档；本来就不到一档的不动。
+    static func reduced(_ value: Double, by ratio: Double = 0.9, step: Double, unit: LoadUnit) -> Double {
+        unit.kilograms(max(min(step, value), (value * ratio / step).rounded(.down) * step))
     }
 
     private static func working(_ session: PastSession) -> [PreviousSet] { session.sets.filter { !$0.isWarmup } }
-    private static func topWeight(_ session: PastSession) -> Double? { working(session).map(\.weightKg).max() }
+    private static func topWeight(_ session: PastSession) -> Double? { working(session).map(\.heavierKg).max() }
 
     private static func topSets(_ session: PastSession) -> [PreviousSet] {
         let top = topWeight(session)
-        return working(session).filter { $0.weightKg == top }
+        return working(session).filter { $0.heavierKg == top }
     }
 
     /// 最重的那几组次数没往下掉，也没有一组喊吃力。
@@ -77,7 +83,7 @@ enum LoadRule {
 
     private static func isRepeat(_ session: PastSession, of earlier: PastSession) -> Bool {
         guard let now = topSets(session).first, let before = topSets(earlier).first else { return false }
-        return now.weightKg == before.weightKg && now.reps >= before.reps && topSets(session).count >= topSets(earlier).count
+        return now.heavierKg == before.heavierKg && now.reps >= before.reps && topSets(session).count >= topSets(earlier).count
     }
 }
 
@@ -90,26 +96,26 @@ extension DraftExercise {
         var result = self
         let warmups = sets.filter(\.isWarmup)
         guard let top = sets.filter({ !$0.isWarmup && $0.weightKg != nil && $0.reps != nil })
-            .max(by: { $0.weightKg! < $1.weightKg! }), let usual = top.weightKg, let usualReps = top.reps
+            .max(by: { $0.heavierKg < $1.heavierKg }), top.weightKg != nil, let usualReps = top.reps
         else {
             result.sets = (0..<count).map { _ in DraftSet(reps: reps, goalReps: reps) }
             return result
         }
-        var weight = usual
-        if usual > 0 {
-            // Epley：同样的力气，多做几次就得轻一些。
-            if reps > usualReps { weight *= (1 + Double(usualReps) / 30) / (1 + Double(reps) / 30) }
-            if isLight { weight *= 0.9 }
-            let step = step ?? 2.5
-            if weight < usual { weight = max(min(step, usual), (weight / step).rounded(.down) * step) }
+        // Epley：同样的力气，多做几次就得轻一些。
+        var ratio = reps > usualReps ? (1 + Double(usualReps) / 30) / (1 + Double(reps) / 30) : 1
+        if isLight { ratio *= 0.9 }
+        let usual = PreviousSet(weightKg: top.weightKg ?? 0, reps: reps, isWarmup: false, leftKg: top.leftKg)
+        let load = ratio < 1 && usual.totalKg > 0
+            ? usual.changingWeight { LoadRule.reduced(loadUnit.value($0), by: ratio, step: stepAmount, unit: loadUnit) } : usual
+        result.sets = warmups + (0..<count).map { _ in
+            DraftSet(weightKg: load.weightKg, reps: reps, goalReps: reps, leftKg: load.leftKg)
         }
-        result.sets = warmups + (0..<count).map { _ in DraftSet(weightKg: weight, reps: reps, goalReps: reps) }
-        let before = previous.filter { !$0.isWarmup }.map(\.weightKg).max() ?? 0
-        result.note = if weight < usual {
-            isLight ? "今天轻一点，用 \(weight.kg) kg" : "次数比上次多，用 \(weight.kg) kg"
+        let before = previous.filter { !$0.isWarmup }.map(\.heavierKg).max() ?? 0
+        result.note = if load.heavierKg < usual.heavierKg {
+            (isLight ? "今天轻一点，用 " : "次数比上次多，用 ") + load.weightText(loadUnit)
         } else {
             // 次数已经换成教练的，只有重量也动了，原来的说明才还对。
-            weight == before ? nil : note
+            load.heavierKg == before ? nil : note
         }
         return result
     }

@@ -14,12 +14,22 @@ final class WorkoutLibrary {
     /// 更早的记录翻页用；空就是到头了。
     private var olderCursor: String?
     private var details: [String: WorkoutDetail] = [:]
+    /// 用磅的动作。同一台器械上写的是什么单位不会变，所以跟着动作记，只存在这台手机上。
+    private(set) var poundExercises = Set(UserDefaults.standard.stringArray(forKey: poundsKey) ?? [])
+    private static let poundsKey = "poundExercises"
     private let api: APIClient
     private let onUnauthorized: () -> Void
 
     init(api: APIClient, onUnauthorized: @escaping () -> Void) {
         self.api = api
         self.onUnauthorized = onUnauthorized
+    }
+
+    func unit(of exerciseID: String) -> LoadUnit { poundExercises.contains(exerciseID) ? .lbs : .kg }
+
+    func setUnit(_ unit: LoadUnit, of exerciseID: String) {
+        if unit == .lbs { poundExercises.insert(exerciseID) } else { poundExercises.remove(exerciseID) }
+        UserDefaults.standard.set(poundExercises.sorted(), forKey: Self.poundsKey)
     }
 
     func load() async {
@@ -145,7 +155,7 @@ final class WorkoutLibrary {
 
     /// 按最近两次练它的情况，定好这次每组做多少。
     func prepared(_ exercise: Exercise) async throws -> DraftExercise {
-        DraftExercise(exercise, history: try await history(of: exercise, limit: 2))
+        DraftExercise(exercise, history: try await history(of: exercise, limit: 2), unit: unit(of: exercise.id))
     }
 
     func lastSession(of exercise: Exercise) async throws -> PastSession? {
@@ -199,6 +209,6 @@ extension WorkoutDetail {
     func previousSets(of exerciseID: String) -> [PreviousSet] {
         sets.filter { $0.exerciseId == exerciseID }
             .sorted { $0.setIndex < $1.setIndex }
-            .map { PreviousSet(weightKg: $0.weightKg, reps: $0.reps, isWarmup: $0.isWarmup, rpe: $0.rpe) }
+            .map { PreviousSet(weightKg: $0.weightKg, reps: $0.reps, isWarmup: $0.isWarmup, rpe: $0.rpe, leftKg: $0.leftWeightKg) }
     }
 }

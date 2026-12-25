@@ -88,9 +88,7 @@ private struct ActiveSessionView: View {
                     }
                     Section {
                         Button { picker = .add } label: {
-                            Label("加动作", systemImage: "plus")
-                                .font(.fmHeading).foregroundStyle(Palette.primary)
-                                .frame(maxWidth: .infinity, minHeight: 52)
+                            AddExerciseLabel()
                         }
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Palette.card)
@@ -144,16 +142,22 @@ private struct ActiveSessionView: View {
             }
             if let cell = session.editing, let exercise = draft.exercise(owning: cell.setID) {
                 DialPanel(
-                    kind: .init(cell.field), title: title(of: cell, in: exercise), id: cell,
+                    kind: .init(cell.field, unit: exercise.loadUnit), title: title(of: cell, in: exercise), id: cell,
                     value: Binding { session.value(of: cell) } set: { session.setValue($0, of: cell) },
                     rest: draft.isPaused ? nil : draft.rest,
-                    onSwitch: { session.editing = .init(setID: cell.setID, field: cell.field == .weight ? .reps : .weight) }
+                    switchTo: cell.field.next(isSplit: exercise.isSided).name(isSplit: exercise.isSided),
+                    onSwitch: { session.editing = .init(setID: cell.setID, field: cell.field.next(isSplit: exercise.isSided)) },
+                    load: cell.field == .reps ? nil : .init(
+                        isSplit: exercise.isSided, setUnit: { session.setUnit($0, of: exercise.id) },
+                        setSplit: { session.setSplit($0, of: exercise.id) }
+                    )
                 ) { session.editing = nil }
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .padding(.horizontal, 12)
         .padding(.bottom, 8)
+        .background { if showsAll, session.editing == nil { Color.clear.fadesContentBehind() } }
         .animation(.snappy(duration: 0.32), value: session.editing == nil)
         .animation(.snappy(duration: 0.32), value: draft.rest == nil)
         .animation(.snappy(duration: 0.32), value: draft.isPaused)
@@ -161,7 +165,8 @@ private struct ActiveSessionView: View {
     }
 
     private func title(of cell: SessionStore.Cell, in exercise: DraftExercise) -> String {
-        exercise.sets.firstIndex { $0.id == cell.setID }.map { "\(exercise.name) · \(exercise.label(at: $0))" } ?? exercise.name
+        let set = exercise.sets.firstIndex { $0.id == cell.setID }.map { "\(exercise.name) · \(exercise.label(at: $0))" } ?? exercise.name
+        return set + SideNote.text(cell.field, isSplit: exercise.isSided, movesBoth: session.movesBothSides)
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
@@ -263,8 +268,7 @@ private struct ExerciseSection: View {
             ForEach(Array(exercise.sets.enumerated()), id: \.element.id) { index, set in
                 SetRow(
                     set: set, label: exercise.number(at: index).map(String.init) ?? "热",
-                    previous: exercise.previousSet(at: index), exerciseName: exercise.name,
-                    allowsBlankWeight: exercise.allowsBlankWeight
+                    previous: exercise.previousSet(at: index), exercise: exercise
                 )
                 .id(set.id)
                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -304,20 +308,21 @@ private struct SetRow: View {
     let set: DraftSet
     let label: String
     let previous: PreviousSet?
-    let exerciseName: String
-    let allowsBlankWeight: Bool
+    let exercise: DraftExercise
     @Environment(SessionStore.self) private var session
 
+    private var unit: LoadUnit { exercise.loadUnit }
+
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: exercise.isSided ? 6 : 8) {
             menu
-            Text(comparison.text)
-                .font(.fmCaption.weight(comparison.isChange ? .semibold : .regular)).monospacedDigit()
-                .foregroundStyle(comparison.isChange ? Palette.primary : Palette.ink3)
-                .lineLimit(1).minimumScaleFactor(0.75)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            cell(.weight)
-            cell(.reps)
+            ForEach(SetField.all(isSplit: exercise.isSided), id: \.self, content: cell)
+            if !exercise.isSided {
+                Text(change ?? "")
+                    .font(.fmCaption.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.primary)
+                    .lineLimit(1).minimumScaleFactor(0.75)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             check
         }
         .padding(.vertical, 4)
@@ -340,7 +345,7 @@ private struct SetRow: View {
             Button("复制这一组", systemImage: "plus.square.on.square") { session.duplicate(set.id) }
             Button("删除", systemImage: "trash", role: .destructive) { session.removeSet(set.id) }
         } label: {
-            SetNumber(label: label)
+            SetNumber(label: label, change: exercise.isSided ? change : nil)
         }
         .accessibilityLabel("第 \(label) 组的更多操作")
     }
@@ -349,8 +354,9 @@ private struct SetRow: View {
         let target = SessionStore.Cell(setID: set.id, field: field)
         let isEditing = session.editing == target
         return ValueCell(
-            field: field, value: session.value(of: target), allowsBlankWeight: allowsBlankWeight,
-            owner: "\(exerciseName) 第 \(label) 组", isEditing: isEditing
+            field: field, value: session.value(of: target), loadUnit: unit, isSplit: exercise.isSided,
+            allowsBlankWeight: exercise.allowsBlankWeight, owner: "\(exercise.name) 第 \(label) 组", isEditing: isEditing,
+            isFollowing: field == .weight && session.movesBothSides && session.editing?.setID == set.id
         ) { session.editing = isEditing ? nil : target }
     }
 
@@ -364,22 +370,19 @@ private struct SetRow: View {
                 .frame(width: 44, height: 44).contentShape(.rect)
         }
         .buttonStyle(PressStyle(scale: 0.85))
-        .accessibilityLabel("\(exerciseName) 第 \(label) 组")
+        .accessibilityLabel("\(exercise.name) 第 \(label) 组")
         .accessibilityValue(set.isCompleted ? "已完成" : "未完成")
     }
 
-    /// 和上次一样时写上次的数字，变了就写差多少。
-    private var comparison: (text: String, isChange: Bool) {
-        guard let previous else { return ("", false) }
-        if let weight = set.weightKg, weight != previous.weightKg {
-            let delta = weight - previous.weightKg
-            return ("\(delta > 0 ? "+" : "−")\(abs(delta).kg) kg", true)
+    /// 比上次多了或少了多少；一样就不写，上次的数字在动作名下面。
+    private var change: String? {
+        guard let previous else { return nil }
+        func signed(_ delta: Double, _ unit: String) -> String { "\(delta > 0 ? "+" : "−")\(abs(delta).kg) \(unit)" }
+        if set.weightKg != nil, set.heavierKg != previous.heavierKg {
+            return signed(unit.value(set.heavierKg) - unit.value(previous.heavierKg), unit.rawValue)
         }
-        if let reps = set.reps, reps != previous.reps {
-            let delta = reps - previous.reps
-            return ("\(delta > 0 ? "+" : "−")\(abs(delta)) 次", true)
-        }
-        return (previous.weightKg == 0 ? "自重×\(previous.reps)" : "\(previous.weightKg.kg)×\(previous.reps)", false)
+        guard let reps = set.reps, reps != previous.reps else { return nil }
+        return signed(Double(reps - previous.reps), "次")
     }
 }
 

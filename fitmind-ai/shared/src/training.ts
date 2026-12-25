@@ -22,6 +22,11 @@ export interface WorkoutSetDto {
   set_index: number;
   reps: number;
   weight_kg: number;
+  /**
+   * Set only when the two sides were logged apart; `weight_kg` is then the
+   * right side. Volume counts both, max weight and 1RM the heavier one.
+   */
+  left_weight_kg?: number | null | undefined;
   rpe: number | null;
   is_warmup: boolean;
   notes: string | null;
@@ -68,6 +73,8 @@ export interface WorkoutSetInput {
   set_index: number;
   reps: number;
   weight_kg: number;
+  /** See `WorkoutSetDto.left_weight_kg`. */
+  left_weight_kg?: number | null | undefined;
   rpe?: number | undefined;
   is_warmup: boolean;
   notes?: string | undefined;
@@ -104,6 +111,8 @@ export interface UpdateWorkoutSetRequest {
   set_index?: number | undefined;
   reps?: number | undefined;
   weight_kg?: number | undefined;
+  /** Null puts the two sides back together. */
+  left_weight_kg?: number | null | undefined;
   rpe?: number | undefined;
   is_warmup?: boolean | undefined;
   notes?: string | undefined;

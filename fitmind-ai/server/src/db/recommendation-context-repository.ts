@@ -45,7 +45,7 @@ export async function getRecentWorkoutsForRecommendationContext(
           w.notes,
           COUNT(s.id)::int AS set_count,
           COALESCE(
-            SUM(COALESCE(s.weight_kg, 0) * COALESCE(s.reps, 0)),
+            SUM((COALESCE(s.weight_kg, 0) + COALESCE(s.left_weight_kg, 0)) * COALESCE(s.reps, 0)),
             0
           )::numeric AS total_volume
         FROM workouts w

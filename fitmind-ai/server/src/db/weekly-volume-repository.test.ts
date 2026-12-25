@@ -73,10 +73,12 @@ describe("getWeeklyVolume", () => {
     expect(sql).toContain("unnest($2::date[], $3::date[])");
     // … and the same volume expression.
     expect(sql).toContain(
-      "SUM(COALESCE(s.weight_kg, 0) * COALESCE(s.reps, 0))",
+      "SUM((COALESCE(s.weight_kg, 0) + COALESCE(s.left_weight_kg, 0)) * COALESCE(s.reps, 0))",
     );
     expect(summarySource).toContain("COALESCE(s.reps, 0) AS reps");
-    expect(summarySource).toContain("COALESCE(s.weight_kg, 0) AS weight_kg");
+    expect(summarySource).toContain(
+      "(COALESCE(s.weight_kg, 0) + COALESCE(s.left_weight_kg, 0)) AS load_kg",
+    );
   });
 
   it("skips the database when there is nothing to ask", async () => {

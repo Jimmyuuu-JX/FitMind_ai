@@ -10,6 +10,8 @@ struct WorkoutDetailView: View {
     /// 动手改之前的样子；不在改就是空的。
     @State private var before: WorkoutEdit?
     @State private var target: Target?
+    /// 左右本来一样重时，调左边右边跟着变。
+    @State private var movesBothSides = false
     @State private var hasFailed = false
     @State private var isSaving = false
     @State private var saveFailed = false
@@ -52,7 +54,10 @@ struct WorkoutDetailView: View {
             .disabled(isSaving)
             .animation(.snappy(duration: 0.3), value: page?.groups.flatMap { [$0.id] + $0.sets.map(\.id.uuidString) })
             .animation(.snappy(duration: 0.3), value: isEditing)
-            .onChange(of: target) { reveal(proxy) }
+            .onChange(of: target) {
+                movesBothSides = canMoveBothSides
+                reveal(proxy)
+            }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in reveal(proxy) }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { bottomPanels }
@@ -132,6 +137,7 @@ struct WorkoutDetailView: View {
             }
         }
         .padding(.horizontal, 12).padding(.bottom, 8)
+        .background { if !isEditing { Color.clear.fadesContentBehind() } }
         .animation(.snappy(duration: 0.32), value: target == nil)
         .animation(.snappy(duration: 0.32), value: isEditing)
     }
@@ -144,12 +150,35 @@ struct WorkoutDetailView: View {
                 value: Binding { page?.minutes.map(Double.init) } set: { page?.minutes = $0.map { Int($0) } }
             ) { self.target = nil }
         case .set(let cell):
-            DialPanel(
-                kind: .init(cell.field), title: page?.title(of: cell.setID) ?? "", id: target,
-                value: Binding { page?.value(cell.field, of: cell.setID) } set: { page?.setValue($0, for: cell.field, of: cell.setID) },
-                onSwitch: { self.target = .set(.init(setID: cell.setID, field: cell.field == .weight ? .reps : .weight)) }
-            ) { self.target = nil }
+            if let page, let group = page.group(owning: cell.setID) {
+                let next = cell.field.next(isSplit: group.isSplit)
+                DialPanel(
+                    kind: .init(cell.field, unit: library.unit(of: group.id)),
+                    title: page.title(of: cell.setID)
+                        + SideNote.text(cell.field, isSplit: group.isSplit, movesBoth: movesBothSides),
+                    id: target,
+                    value: Binding { page.value(cell.field, of: cell.setID) } set: {
+                        self.page?.setValue($0, for: cell.field, of: cell.setID, bothSides: movesBothSides)
+                    },
+                    switchTo: next.name(isSplit: group.isSplit),
+                    onSwitch: { self.target = .set(.init(setID: cell.setID, field: next)) },
+                    load: cell.field == .reps ? nil : .init(
+                        isSplit: group.isSplit, setUnit: { library.setUnit($0, of: group.id) },
+                        setSplit: { isOn in
+                            self.page?.setSplit(isOn, of: group.id)
+                            self.target = .set(.init(setID: cell.setID, field: isOn ? .left : .weight))
+                            movesBothSides = canMoveBothSides
+                        }
+                    )
+                ) { self.target = nil }
+            }
         }
+    }
+
+    private var canMoveBothSides: Bool {
+        guard case .set(let cell) = target, let page, page.group(owning: cell.setID)?.isSplit == true else { return false }
+        let left = page.value(.left, of: cell.setID)
+        return cell.field == .left && left == page.value(.weight, of: cell.setID) || cell.field == .weight && left == nil
     }
 
     /// 等拨盘或键盘升起来，再把正在改的那行让出来。
@@ -185,10 +214,12 @@ struct WorkoutDetailView: View {
             HStack(spacing: 8) {
                 fact(workout.totalVolume.map(tonnage) ?? "—", "总重量")
                 fact("\(workout.setsCount)", "组")
-                fact(workout.durationText ?? "—", timeRange ?? "时长")
+                fact(workout.durationText ?? (timeRange == nil ? "没记" : "不到 1 分钟"), timeRange ?? "时长")
                 fact(workout.performedAt.dayLabel(), weekday)
             }
             .padding(.vertical, 16).padding(.horizontal, 8)
+            .alignmentGuide(.listRowSeparatorLeading) { _ in 16 }
+            .alignmentGuide(.listRowSeparatorTrailing) { $0.width - 16 }
             colors
         }
         .listRowInsets(EdgeInsets()).listRowBackground(Palette.card).listRowSeparatorTint(Palette.line)
@@ -301,31 +332,38 @@ struct WorkoutDetailView: View {
         .listRowBackground(Palette.card)
     }
 
-    private func row(_ set: WorkoutEdit.EditSet, label: String, in group: WorkoutEdit.Group) -> some View {
-        HStack(spacing: 8) {
-            let number = SetNumber(label: set.isWarmup ? "热" : label.filter(\.isNumber))
-            if isEditing {
+    @ViewBuilder private func row(_ set: WorkoutEdit.EditSet, label: String, in group: WorkoutEdit.Group) -> some View {
+        let number = set.isWarmup ? "热" : label.filter(\.isNumber)
+        if isEditing {
+            HStack(spacing: group.isSplit ? 6 : 8) {
+                SetNumber(label: number).accessibilityHidden(true)
+                ForEach(SetField.all(isSplit: group.isSplit), id: \.self) { field in
+                    let cell = Target.set(.init(setID: set.id, field: field))
+                    ValueCell(
+                        field: field, value: page?.value(field, of: set.id), loadUnit: library.unit(of: group.id),
+                        isSplit: group.isSplit, allowsBlankWeight: group.allowsBlankWeight, owner: "\(group.name) \(label)",
+                        isEditing: target == cell,
+                        isFollowing: field == .weight && movesBothSides && target == .set(.init(setID: set.id, field: .left))
+                    ) { target = target == cell ? nil : cell }
+                }
+                if !group.isSplit { Spacer(minLength: 0) }
                 Menu {
                     Button(set.isWarmup ? "改成正式组" : "改成热身组", systemImage: "flame") { page?.toggleWarmup(set.id) }
                     Button("复制这一组", systemImage: "plus.square.on.square") { page?.duplicateSet(set.id) }
                     Button("删除", systemImage: "trash", role: .destructive) { remove(set.id) }
-                } label: { number }
-                    .accessibilityLabel("\(label)的更多操作")
-            } else {
-                number.accessibilityLabel(label)
+                } label: { MoreLabel() }
+                    .accessibilityLabel("\(group.name) \(label)的更多操作")
             }
-            Spacer(minLength: 0)
-            ForEach([SetField.weight, .reps], id: \.self) { field in
-                let cell = Target.set(.init(setID: set.id, field: field))
-                ValueCell(
-                    field: field, value: field == .weight ? set.weightKg : set.reps.map(Double.init),
-                    allowsBlankWeight: group.allowsBlankWeight, owner: "\(group.name) \(label)",
-                    isEditable: isEditing, isEditing: target == cell
-                ) { target = target == cell ? nil : cell }
-            }
+            .padding(.vertical, 4)
+            .modifier(PlainRow())
+        } else {
+            SetLine(number: number, load: .init(set), effort: Effort(rpe: set.rpe), unit: library.unit(of: group.id))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(label)
+                .accessibilityValue(PreviousSet(set).loadText(library.unit(of: group.id)))
+                .padding(.bottom, set.id == group.sets.last?.id ? 8 : 0)
+                .modifier(PlainRow())
         }
-        .padding(.vertical, isEditing ? 4 : 0).padding(.trailing, 6)
-        .modifier(PlainRow())
     }
 
     private func remove(_ setID: UUID) {
@@ -336,8 +374,7 @@ struct WorkoutDetailView: View {
     @ViewBuilder private var editingExtras: some View {
         Section {
             Button { isPicking = true } label: {
-                Label("加动作", systemImage: "plus").font(.fmHeading).foregroundStyle(Palette.primary)
-                    .frame(maxWidth: .infinity, minHeight: 52)
+                AddExerciseLabel()
             }
             .listRowInsets(EdgeInsets())
         }
@@ -405,7 +442,7 @@ struct WorkoutDetailView: View {
             workout.durationMinutes = saved.durationMinutes
             workout.notes = saved.notes
             workout.setsCount = saved.sets.count
-            workout.totalVolume = saved.sets.reduce(0) { $0 + $1.weightKg * Double($1.reps) }
+            workout.totalVolume = saved.sets.reduce(0) { $0 + $1.volumeKg }
             workout.exerciseIds = saved.groups(order: workout.exerciseIds ?? []).map(\.id)
         }
         saveFailed = false

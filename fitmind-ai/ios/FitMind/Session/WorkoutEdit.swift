@@ -12,6 +12,10 @@ struct WorkoutEdit: Equatable, Identifiable, Sendable {
         var reps: Int?
         var isWarmup = false
         var rpe: Double?
+        /// 只有左右分开记时才有，这时 `weightKg` 是右边的。
+        var leftKg: Double?
+
+        var totalKg: Double { (weightKg ?? 0) + (leftKg ?? 0) }
     }
 
     struct Group: Identifiable, Equatable, Sendable {
@@ -19,8 +23,18 @@ struct WorkoutEdit: Equatable, Identifiable, Sendable {
         var name: String
         var allowsBlankWeight: Bool
         var sets: [EditSet]
+        /// 左右分开记。
+        var isSplit = false
 
-        func isValid(_ set: EditSet) -> Bool { (set.reps ?? 0) > 0 && (set.weightKg != nil || allowsBlankWeight) }
+        func isValid(_ set: EditSet) -> Bool {
+            (set.reps ?? 0) > 0 && (allowsBlankWeight || set.weightKg != nil && (!isSplit || set.leftKg != nil))
+        }
+
+        /// 分开时两边先一样重；合回去留右边的。
+        mutating func split(_ isOn: Bool) {
+            isSplit = isOn
+            for index in sets.indices { sets[index].leftKg = isOn ? sets[index].leftKg ?? sets[index].weightKg : nil }
+        }
 
         /// 正式组从 1 数起，热身不占号。
         func label(at index: Int) -> String {
@@ -29,7 +43,7 @@ struct WorkoutEdit: Equatable, Identifiable, Sendable {
 
         /// 「3 组 · 1.3 吨」
         var summary: String {
-            let volume = sets.reduce(0) { $0 + ($1.weightKg ?? 0) * Double($1.reps ?? 0) }
+            let volume = sets.reduce(0) { $0 + $1.totalKg * Double($1.reps ?? 0) }
             return "\(sets.count) 组" + (volume > 0 ? " · \(tonnage(volume))" : "")
         }
     }
@@ -58,14 +72,16 @@ struct WorkoutEdit: Equatable, Identifiable, Sendable {
         note = workout.notes ?? ""
         groups = workout.groups(order: order).map { group in
             let exercise = exercises[group.id]
-            return Group(
+            var result = Group(
                 id: group.id, name: exercise?.nameZh ?? "未知动作",
                 // 存着 0 kg 的组本来就能留空。
-                allowsBlankWeight: exercise?.allowsBlankWeight ?? true || group.sets.contains { $0.weightKg == 0 },
+                allowsBlankWeight: exercise?.allowsBlankWeight ?? true || group.sets.contains { $0.volumeKg == 0 },
                 sets: group.sets.map {
-                    EditSet(storedID: $0.id, weightKg: $0.weightKg, reps: $0.reps, isWarmup: $0.isWarmup, rpe: $0.rpe)
+                    EditSet(storedID: $0.id, weightKg: $0.weightKg, reps: $0.reps, isWarmup: $0.isWarmup, rpe: $0.rpe, leftKg: $0.leftWeightKg)
                 }
             )
+            if group.sets.contains(where: { $0.leftWeightKg != nil }) { result.split(true) }
+            return result
         }
     }
 
@@ -83,7 +99,7 @@ struct WorkoutEdit: Equatable, Identifiable, Sendable {
     mutating func addSet(to groupID: String) {
         guard let index = groups.firstIndex(where: { $0.id == groupID }) else { return }
         let last = groups[index].sets.last
-        groups[index].sets.append(EditSet(weightKg: last?.weightKg, reps: last?.reps, isWarmup: last?.isWarmup ?? false))
+        groups[index].sets.append(EditSet(weightKg: last?.weightKg, reps: last?.reps, isWarmup: last?.isWarmup ?? false, leftKg: last?.leftKg))
     }
 
     private func locate(_ setID: UUID) -> (group: Int, set: Int)? {
@@ -101,14 +117,27 @@ struct WorkoutEdit: Equatable, Identifiable, Sendable {
     func value(_ field: SetField, of setID: UUID) -> Double? {
         guard let at = locate(setID) else { return nil }
         let set = groups[at.group].sets[at.set]
-        return field == .weight ? set.weightKg : set.reps.map(Double.init)
+        return switch field {
+        case .left: set.leftKg
+        case .weight: set.weightKg
+        case .reps: set.reps.map(Double.init)
+        }
+    }
+
+    func group(owning setID: UUID) -> Group? { locate(setID).map { groups[$0.group] } }
+
+    mutating func setSplit(_ isOn: Bool, of groupID: String) {
+        guard let index = groups.firstIndex(where: { $0.id == groupID }), groups[index].isSplit != isOn else { return }
+        groups[index].split(isOn)
     }
 
     /// 只改这一组：已经练完的，别的组不跟着变。
-    mutating func setValue(_ value: Double?, for field: SetField, of setID: UUID) {
+    mutating func setValue(_ value: Double?, for field: SetField, of setID: UUID, bothSides: Bool = false) {
         guard let at = locate(setID) else { return }
         switch field {
-        case .weight: groups[at.group].sets[at.set].weightKg = value
+        case .left, .weight:
+            if field == .left || bothSides { groups[at.group].sets[at.set].leftKg = value }
+            if field == .weight || bothSides { groups[at.group].sets[at.set].weightKg = value }
         case .reps: groups[at.group].sets[at.set].reps = value.map { Int($0) }
         }
     }
@@ -175,7 +204,8 @@ struct WorkoutEdit: Equatable, Identifiable, Sendable {
             group.sets.enumerated().map { index, set in
                 (set, WorkoutSetInput(
                     exerciseId: group.id, setIndex: index + 1, reps: set.reps ?? 0,
-                    weightKg: set.weightKg ?? 0, rpe: set.rpe, isWarmup: set.isWarmup
+                    weightKg: set.weightKg ?? 0, rpe: set.rpe, isWarmup: set.isWarmup,
+                    leftWeightKg: group.isSplit && set.totalKg > 0 ? set.leftKg ?? 0 : nil
                 ))
             }
         }
@@ -216,7 +246,7 @@ extension WorkoutDetail {
 private extension WorkoutSet {
     func matches(_ input: WorkoutSetInput) -> Bool {
         exerciseId == input.exerciseId && setIndex == input.setIndex && reps == input.reps
-            && weightKg == input.weightKg && rpe == input.rpe && isWarmup == input.isWarmup
+            && weightKg == input.weightKg && rpe == input.rpe && isWarmup == input.isWarmup && leftWeightKg == input.leftWeightKg
     }
 }
 

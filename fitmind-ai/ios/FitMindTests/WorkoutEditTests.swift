@@ -104,6 +104,20 @@ struct WorkoutEditTests {
         #expect(saved.endedAt == edit.startedAt.addingTimeInterval(3600))
     }
 
+    @Test func sidesAreStoredAndCanBePutBackTogether() async throws {
+        var edit = try await opened()
+        edit.setSplit(true, of: "a")
+        edit.setValue(105, for: .left, of: edit.groups[0].sets[0].id)
+        try await saver.save(edit, isRetry: false)
+        edit = try await opened()
+        #expect(edit.groups[0].isSplit)
+        #expect(edit.original.sets.map(\.leftWeightKg) == [105, 100, 90])
+        #expect(edit.writes(from: edit.original) == [])
+        edit.setSplit(false, of: "a")
+        try await saver.save(edit, isRetry: false)
+        #expect(try await saver.fetch("w").sets.map(\.leftWeightKg) == [nil, nil, nil])
+    }
+
     @Test func removingASetRenumbersTheOnesAfterIt() async throws {
         var edit = try await opened()
         edit.groups[0].sets.remove(at: 0)

@@ -1,36 +1,57 @@
 import Foundation
 
-/// 从一句话里听出这组做了多少：「八十公斤八个，有点吃力」「做完了」「再加五公斤」。
+/// 从一句话里听出这组做了多少：「八十公斤八个，有点吃力」「左边四十右边三十五」「做完了」「再加五公斤」。
 struct SpokenSet: Equatable {
+    /// 左右分开说时是右边的。
     var weightKg: Double?
+    var leftKg: Double?
+    /// 加减多少，按 `unit` 算。
     var weightDelta: Double?
+    var unit: LoadUnit
     var reps: Int?
     var effort: Effort?
     var isDone = false
     var skipsRest = false
 
-    init?(_ text: String) {
+    /// - Parameter unit: 没说单位时按哪个算。
+    init?(_ text: String, unit: LoadUnit = .kg) {
+        self.unit = unit
         var text = Self.digits(in: text).replacingOccurrences(of: " ", with: "")
-        for (pattern, unit) in [("(?i)kgs?|千克|公斤", "K"), ("斤", "J"), ("[x×乘*]", "乘")] {
+        for (pattern, unit) in [("(?i)kgs?|千克|公斤", "K"), ("斤", "J"), ("(?i)英?磅|lbs?", "L"), ("[x×乘*]", "乘")] {
             text = text.replacingOccurrences(of: pattern, with: unit, options: .regularExpression)
         }
         // 「62公斤半」
-        text = text.replacing(/(\d+)([KJ])半/) { "\($0.1).5\($0.2)" }
+        text = text.replacing(/(\d+)([KJL])半/) { "\($0.1).5\($0.2)" }
+        func kilograms(_ value: Double, _ mark: Substring?) -> Double {
+            switch mark {
+            case "K": LoadUnit.kg.kilograms(value)
+            case "J": LoadUnit.kg.kilograms(value / 2)
+            case "L": LoadUnit.lbs.kilograms(value)
+            default: unit.kilograms(value)
+            }
+        }
 
         if text.contains(/跳过|不歇|不休息/) { skipsRest = true }
         if text.contains(/轻松|太轻|很轻|简单/) { effort = .easy }
         if text.contains(/吃力|费力|太重|很重|困难|好累/) { effort = .hard }
         if effort == nil, text.contains(/正好|刚好|合适|还行/) { effort = .normal }
 
-        if let match = text.firstMatch(of: /([加减])(\d+(?:\.\d+)?)([KJ])/), let value = Double(match.2) {
+        if let match = text.firstMatch(of: /([加减])(\d+(?:\.\d+)?)([KJL])/), let value = Double(match.2) {
+            self.unit = match.3 == "L" ? .lbs : .kg
             weightDelta = (match.1 == "减" ? -1 : 1) * (match.3 == "J" ? value / 2 : value)
             text.removeSubrange(match.range)
         }
-        if let match = text.firstMatch(of: /(\d+(?:\.\d+)?)([KJ])/), let value = Double(match.1) {
-            weightKg = match.2 == "J" ? value / 2 : value
+        if let match = text.firstMatch(of: /左[边手]?(\d+(?:\.\d+)?)([KJL])?[，,、]?右[边手]?(\d+(?:\.\d+)?)([KJL])?/),
+           let left = Double(match.1), let right = Double(match.3) {
+            // 单位常常只在最后说一次。
+            leftKg = kilograms(left, match.2 ?? match.4)
+            weightKg = kilograms(right, match.4 ?? match.2)
+            text.replaceSubrange(match.range, with: "，")
+        } else if let match = text.firstMatch(of: /(\d+(?:\.\d+)?)([KJL])/), let value = Double(match.1) {
+            weightKg = kilograms(value, match.2)
             text.replaceSubrange(match.range, with: "，")
         } else if let match = text.firstMatch(of: /(\d+(?:\.\d+)?)乘(\d+)/), let value = Double(match.1) {
-            weightKg = value
+            weightKg = kilograms(value, nil)
             text.replaceSubrange(match.range, with: "\(match.2)个")
         }
         if let match = text.firstMatch(of: /(\d{1,3})(?:个|次|下)/) ?? text.firstMatch(of: /乘(\d{1,3})/) {
@@ -40,7 +61,7 @@ struct SpokenSet: Equatable {
         }
         isDone = text.contains(/做完|完成|搞定|好了/) || reps != nil
 
-        if let weightKg, !(0...500).contains(weightKg) { return nil }
+        if [weightKg, leftKg].contains(where: { $0.map { !(0...500).contains($0) } ?? false }) { return nil }
         if let reps, !(1...100).contains(reps) { return nil }
         guard weightKg != nil || weightDelta != nil || reps != nil || effort != nil || isDone || skipsRest else { return nil }
     }

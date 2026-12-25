@@ -21,7 +21,6 @@ struct StageView: View {
         GeometryReader { proxy in
             let bottomInset = proxy.safeAreaInsets.bottom
             ZStack {
-                (isReady ? Palette.sun : Palette.bg).ignoresSafeArea()
                 content(isReady ? .ready : .dry)
                 if let rest = draft.rest, isResting {
                     TimelineView(.animation(minimumInterval: 1.0 / 30, paused: draft.isPaused)) { timeline in
@@ -39,6 +38,7 @@ struct StageView: View {
                 controls
             }
         }
+        .background((isReady ? Palette.sun : Palette.bg).ignoresSafeArea())
         // 主要的字本来就够大，说明文字不必跟到最大一档，免得挤掉按钮。
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .animation(.smooth(duration: 0.45), value: isReady)
@@ -94,15 +94,15 @@ struct StageView: View {
                 Text("自重").font(.system(size: 34, weight: .bold, design: .rounded)).foregroundStyle(colors.ink)
                     .frame(height: 82)
             } else {
-                number(next.set.weightKg?.kg ?? "–", unit: "kg", size: 128, colors).padding(.top, 12)
+                weight(colors).padding(.top, 12)
                 number(reps, unit: "次", size: 76, colors).padding(.top, -8)
             }
             Text(note ?? " ").font(.fmRow.weight(.semibold)).foregroundStyle(colors.ink)
                 .contentTransition(.opacity).padding(.top, 10)
             dashes(colors).padding(.top, 20)
             Spacer(minLength: 0)
-            // 给底部的按钮留出位置。
-            Color.clear.frame(height: 176)
+            // 给底部的按钮留出位置；调数字时按钮收起来了，不用留。
+            Color.clear.frame(height: session.editing == nil ? 176 : 12)
         }
         .padding(.horizontal, 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -113,14 +113,39 @@ struct StageView: View {
     private var previous: String? {
         guard let exercise = draft.exercises.first(where: { $0.id == next.exerciseID }),
               let index = exercise.sets.firstIndex(where: { $0.id == next.setID }) else { return nil }
-        return exercise.previousSet(at: index).map { "上次 \($0.loadText)" }
+        return exercise.previousSet(at: index).map { "上次 \($0.loadText(next.unit))" }
     }
 
     private var reps: String { next.set.reps.map(String.init) ?? "–" }
 
     /// 自重动作没加重时，重量不占大字。
     private var isBodyweight: Bool {
-        (next.set.weightKg ?? 0) == 0 && draft.exercises.first { $0.id == next.exerciseID }?.allowsBlankWeight == true
+        next.set.totalKg == 0 && draft.exercises.first { $0.id == next.exerciseID }?.allowsBlankWeight == true
+    }
+
+    /// 两边不一样重，得分开看。
+    private var isUneven: Bool { next.isSplit && next.set.leftKg != next.set.weightKg }
+
+    private func text(_ kilograms: Double?) -> String { kilograms.map(next.unit.number) ?? "–" }
+
+    @ViewBuilder private func weight(_ colors: Colors) -> some View {
+        if isUneven {
+            let sides = [("左", text(next.set.leftKg)), ("右", text(next.set.weightKg))]
+            // 两边用同一个字号，看位数多的那个能放多大。
+            let size: CGFloat = switch sides.map(\.1.count).max() ?? 0 { case ...3: 72; case 4: 64; default: 54 }
+            HStack(spacing: 0) {
+                ForEach(sides, id: \.0) { side, value in
+                    VStack(spacing: 0) {
+                        Text(side).font(.system(size: 22, weight: .bold, design: .rounded)).foregroundStyle(colors.soft)
+                        number(value, unit: next.unit.rawValue, size: size, colors)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            .frame(height: 153)
+        } else {
+            number(text(next.set.weightKg), unit: next.unit.rawValue, note: next.isSplit ? "每边" : nil, size: 128, colors)
+        }
     }
 
     @ViewBuilder private func clock(_ colors: Colors) -> some View {
@@ -134,11 +159,18 @@ struct StageView: View {
         }
     }
 
-    private func number(_ value: String, unit: String, size: CGFloat, _ colors: Colors) -> some View {
+    private func number(_ value: String, unit: String, note: String? = nil, size: CGFloat, _ colors: Colors) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(value).font(.system(size: size, weight: .heavy, design: .rounded)).monospacedDigit()
                 .contentTransition(.numericText())
             Text(unit).font(.system(size: size * 0.22, weight: .bold, design: .rounded))
+                .overlay(alignment: .bottomLeading) {
+                    // 叠在单位上面，不占宽度，大数字的位置不动。
+                    if let note {
+                        Text(note).font(.system(size: size * 0.18, weight: .bold, design: .rounded)).fixedSize()
+                            .foregroundStyle(colors.soft).offset(y: -size * 0.27)
+                    }
+                }
         }
         .foregroundStyle(colors.ink).lineLimit(1).minimumScaleFactor(0.5)
     }
@@ -172,7 +204,17 @@ struct StageView: View {
                 topRow.frame(height: 64)
                 // 大数字直接点开就能改。
                 VStack(spacing: 0) {
-                    let weight = hitArea("重量", value: isBodyweight ? "自重" : next.set.weightKg.map { "\($0.kg) 公斤" }, .weight)
+                    let weight = HStack(spacing: 0) {
+                        if isUneven {
+                            hitArea("左边重量", value: spoken(next.set.leftKg), .left)
+                            hitArea("右边重量", value: spoken(next.set.weightKg), .weight)
+                        } else {
+                            hitArea(
+                                next.isSplit ? "每边重量" : "重量", value: isBodyweight ? "自重" : spoken(next.set.weightKg),
+                                next.isSplit ? .left : .weight
+                            )
+                        }
+                    }
                     let reps = hitArea("次数", value: next.set.reps.map { "\($0) 次" }, .reps)
                     if isBodyweight { reps; weight } else { weight; reps }
                 }
@@ -224,6 +266,10 @@ struct StageView: View {
         .accessibilityLabel(label)
     }
 
+    private func spoken(_ kilograms: Double?) -> String? {
+        kilograms.map { "\(next.unit.number($0)) \(next.unit.spokenName)" }
+    }
+
     private func hitArea(_ label: String, value: String?, _ field: SetField) -> some View {
         Button { session.editing = .init(setID: next.setID, field: field) } label: {
             Color.clear.contentShape(.rect)
@@ -234,6 +280,9 @@ struct StageView: View {
         .accessibilityHint("点一下修改")
     }
 
+    /// 刚做完的那组可能是上一个动作的。
+    private var ratedUnit: LoadUnit { draft.ratable.flatMap { draft.exercise(owning: $0.id) }?.loadUnit ?? .kg }
+
     private func efforts(_ rated: DraftSet) -> some View {
         HStack(spacing: 8) {
             // 做少了、记错了，点这里改刚才那组。
@@ -241,7 +290,7 @@ struct StageView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text("刚才").font(.fmSmall).foregroundStyle(Palette.ink3)
                     HStack(spacing: 3) {
-                        Text(rated.loadText).font(.fmBody.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.ink)
+                        Text(rated.shortLoadText(ratedUnit)).font(.fmBody.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.ink)
                         Image(systemName: "pencil").font(.fmSmall).foregroundStyle(Palette.ink3)
                     }
                     .lineLimit(1).minimumScaleFactor(0.7)
@@ -249,7 +298,7 @@ struct StageView: View {
                 .frame(width: 104, alignment: .leading).frame(minHeight: 44).contentShape(.rect)
             }
             .buttonStyle(PressStyle())
-            .accessibilityLabel("刚才那组，\(rated.loadText)")
+            .accessibilityLabel("刚才那组，\(rated.loadText(ratedUnit))")
             .accessibilityHint("点一下修改")
             ForEach(Effort.allCases, id: \.self) { effort in
                 let isOn = rated.isRated == true && rated.effort == effort

@@ -55,11 +55,41 @@ export function groupWorkoutSets(
       sets: [...groupSets].sort(
         (left, right) => left.set_index - right.set_index,
       ),
-      totalVolume: groupSets.reduce(
-        (sum, set) => sum + set.weight_kg * set.reps,
-        0,
-      ),
+      totalVolume: groupSets.reduce((sum, set) => sum + getSetVolume(set), 0),
     }));
+}
+
+/**
+ * Weight times reps, counting both sides when they were logged apart.
+ *
+ * @param set - Stored set
+ * @returns Volume in kg
+ */
+export function getSetVolume(
+  set: Pick<WorkoutSetDto, "left_weight_kg" | "reps" | "weight_kg">,
+): number {
+  return (set.weight_kg + (set.left_weight_kg ?? 0)) * set.reps;
+}
+
+/**
+ * The weight of one set as the detail sheet writes it: 「40」, 「每边 40」 or
+ * 「左 40 右 35」.
+ *
+ * @param set - Stored set
+ * @returns Weight without its unit
+ */
+export function formatSetWeight(
+  set: Pick<WorkoutSetDto, "left_weight_kg" | "weight_kg">,
+): string {
+  const left = set.left_weight_kg ?? null;
+
+  if (left === null) {
+    return formatKg(set.weight_kg);
+  }
+
+  return left === set.weight_kg
+    ? `每边 ${formatKg(left)}`
+    : `左 ${formatKg(left)} 右 ${formatKg(set.weight_kg)}`;
 }
 
 function firstLoggedAt(sets: readonly WorkoutSetDto[]): number {

@@ -30,8 +30,7 @@ struct PrepareView: View {
                         }
                         .onMove { exercises.move(fromOffsets: $0, toOffset: $1) }
                     Button { isPicking = true } label: {
-                        Label("加动作", systemImage: "plus").font(.fmHeading).foregroundStyle(Palette.primary)
-                            .frame(maxWidth: .infinity, minHeight: 44)
+                        AddExerciseLabel()
                     }
                 } header: {
                     if !exercises.isEmpty {
@@ -64,7 +63,7 @@ struct PrepareView: View {
             }
             .safeAreaInset(edge: .bottom) {
                 FilledButton(title: "开始训练", icon: "play.fill") { session.start(planned, color: library.recent.first { $0.id == sourceID }?.color) }
-                    .padding(.horizontal, 20).padding(.vertical, 8)
+                    .padding(.horizontal, 20).padding(.vertical, 8).fadesContentBehind()
             }
         }
         .task(id: sourceID) { await load() }
@@ -111,7 +110,7 @@ struct PrepareView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(exercise.name).font(.fmCaption).foregroundStyle(Palette.ink2)
                 Text(exercise.plannedSummary ?? "第一次练，边练边定").font(.fmHeading).monospacedDigit()
-                    .foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.7)
+                    .foregroundStyle(Palette.ink).lineLimit(3)
                     .contentTransition(.numericText())
                 if let note = exercise.note {
                     Text(note).font(.fmCaption).foregroundStyle(Palette.primary)
@@ -172,7 +171,7 @@ struct PrepareView: View {
             ids = (try? await library.detail(sourceID))?.groups(order: []).map(\.id) ?? []
         }
         guard !Task.isCancelled else { return }
-        exercises = ids.compactMap { library.exercises[$0] }.map { following(advice, DraftExercise($0)) }
+        exercises = ids.compactMap { library.exercises[$0] }.map { following(advice, DraftExercise($0, unit: library.unit(of: $0.id))) }
         await fillHistory(ids)
     }
 
@@ -184,7 +183,7 @@ struct PrepareView: View {
     }
 
     private func add(_ ids: [String]) {
-        exercises += ids.compactMap { library.exercises[$0] }.map { DraftExercise($0) }
+        exercises += ids.compactMap { library.exercises[$0] }.map { DraftExercise($0, unit: library.unit(of: $0.id)) }
         Task { await fillHistory(ids) }
     }
 

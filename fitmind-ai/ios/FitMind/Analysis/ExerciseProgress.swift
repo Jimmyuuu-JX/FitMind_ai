@@ -50,17 +50,17 @@ struct ExerciseProgress: Equatable {
     var latest: Point?
     var workoutCount: Int
 
-    init(name: String, response: ExerciseProgressResponse, windowStart: Date, now: Date) {
+    init(name: String, response: ExerciseProgressResponse, loadUnit: LoadUnit = .kg, windowStart: Date, now: Date) {
         let usesWeight = response.sessions.contains { ($0.maxWeightKg ?? 0) > 0 }
         let all = response.sessions
             .map { session in
                 Point(
                     id: session.workoutId, date: session.performedAt,
-                    value: usesWeight ? session.maxWeightKg ?? 0 : Double(session.maxReps ?? 0)
+                    value: usesWeight ? loadUnit.value(session.maxWeightKg ?? 0) : Double(session.maxReps ?? 0)
                 )
             }
             .sorted { ($0.date, $0.id) < ($1.date, $1.id) }
-        unit = usesWeight ? "kg" : "次"
+        unit = usesWeight ? loadUnit.rawValue : "次"
         workoutCount = response.totals.workoutCount
         question = "\(name)下周怎么排？"
         latest = all.last

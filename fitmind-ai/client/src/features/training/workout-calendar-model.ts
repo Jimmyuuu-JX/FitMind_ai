@@ -5,6 +5,7 @@ import type {
 import type { TrainingTypeKey } from "../../theme/tokens";
 
 import { getWorkoutTrainingType } from "./body-part";
+import { getSetVolume } from "./workout-detail-model";
 
 /** Legend and dot order (docs/UI_SPEC.md 1.1). */
 export const TRAINING_TYPE_ORDER: readonly TrainingTypeKey[] = [
@@ -157,10 +158,7 @@ export function formatMonthSummaryLine(summary: WorkoutMonthSummary): string {
 }
 
 export function calculateWorkoutVolume(workout: WorkoutDetailDto): number {
-  return workout.sets.reduce(
-    (total, set) => total + set.weight_kg * set.reps,
-    0,
-  );
+  return workout.sets.reduce((total, set) => total + getSetVolume(set), 0);
 }
 
 export function toWorkoutLocalDateKey(date: Date): string {

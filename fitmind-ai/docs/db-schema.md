@@ -164,6 +164,7 @@ CREATE TABLE sets (
   set_index       INT NOT NULL,                   -- 该动作的第几组（1, 2, 3...）
   reps            INT NOT NULL CHECK (reps >= 0),
   weight_kg       NUMERIC(6,2) NOT NULL CHECK (weight_kg >= 0),
+  left_weight_kg  NUMERIC(6,2) CHECK (left_weight_kg >= 0),  -- 左右分开记时的左边，weight_kg 是右边；没分开为 NULL
   rpe             NUMERIC(3,1) CHECK (rpe BETWEEN 1 AND 10),  -- 主观疲劳 1-10
   is_warmup       BOOLEAN NOT NULL DEFAULT FALSE, -- 热身组不计入疲劳
   notes           TEXT,

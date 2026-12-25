@@ -29,6 +29,7 @@ export interface WorkoutSetRow {
   set_index: number;
   reps: number;
   weight_kg: number;
+  left_weight_kg: number | null;
   rpe: number | null;
   is_warmup: boolean;
   notes: string | null;
@@ -74,6 +75,7 @@ export interface SetInput {
   set_index: number;
   reps: number;
   weight_kg: number;
+  left_weight_kg?: number | null | undefined;
   rpe?: number | undefined;
   is_warmup: boolean;
   notes?: string | undefined;
@@ -103,6 +105,7 @@ export interface UpdateSetInput {
   set_index?: number | undefined;
   reps?: number | undefined;
   weight_kg?: number | undefined;
+  left_weight_kg?: number | null | undefined;
   rpe?: number | undefined;
   is_warmup?: boolean | undefined;
   notes?: string | undefined;
@@ -187,7 +190,10 @@ export async function listWorkoutsByUser(
           COUNT(DISTINCT s.id)::int AS sets_count,
           COALESCE(
             (
-              SELECT SUM(workout_set.weight_kg * workout_set.reps)::float8
+              SELECT SUM(
+                (workout_set.weight_kg + COALESCE(workout_set.left_weight_kg, 0))
+                * workout_set.reps
+              )::float8
               FROM sets workout_set
               WHERE workout_set.workout_id = w.id
             ),
@@ -345,6 +351,7 @@ export async function hasWorkoutById(
  *     set_index: number;
  *     reps: number;
  *     weight_kg: number;
+ *     left_weight_kg?: number | null | undefined;
  *     rpe?: number | undefined;
  *     is_warmup: boolean;
  *     notes?: string | undefined;
@@ -391,9 +398,10 @@ export async function createWorkoutWithSets(
             weight_kg,
             rpe,
             is_warmup,
-            notes
+            notes,
+            left_weight_kg
           )
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
         `,
         [
           workoutId,
@@ -404,6 +412,7 @@ export async function createWorkoutWithSets(
           set.rpe ?? null,
           set.is_warmup,
           set.notes ?? null,
+          set.left_weight_kg ?? null,
         ],
       );
     }
@@ -550,6 +559,7 @@ export async function deleteWorkoutByIdForUser(
  *   set_index: number;
  *   reps: number;
  *   weight_kg: number;
+ *   left_weight_kg?: number | null | undefined;
  *   rpe?: number | undefined;
  *   is_warmup: boolean;
  *   notes?: string | undefined;
@@ -579,7 +589,8 @@ export async function addSetToWorkoutForUser(
           weight_kg,
           rpe,
           is_warmup,
-          notes
+          notes,
+          left_weight_kg
         )
         SELECT
           w.id,
@@ -589,7 +600,8 @@ export async function addSetToWorkoutForUser(
           $6,
           $7,
           $8,
-          $9
+          $9,
+          $10
         FROM workouts w
         WHERE w.id = $1 AND w.user_id = $2
         RETURNING
@@ -598,6 +610,7 @@ export async function addSetToWorkoutForUser(
           set_index,
           reps,
           weight_kg,
+          left_weight_kg,
           rpe,
           is_warmup,
           notes,
@@ -613,6 +626,7 @@ export async function addSetToWorkoutForUser(
         input.rpe ?? null,
         input.is_warmup,
         input.notes ?? null,
+        input.left_weight_kg ?? null,
       ],
     );
 
@@ -636,6 +650,7 @@ export async function addSetToWorkoutForUser(
  *   set_index?: number | undefined;
  *   reps?: number | undefined;
  *   weight_kg?: number | undefined;
+ *   left_weight_kg?: number | null | undefined;
  *   rpe?: number | undefined;
  *   is_warmup?: boolean | undefined;
  *   notes?: string | undefined;
@@ -678,6 +693,11 @@ export async function updateSetByIdForUser(
       values.push(input.weight_kg);
     }
 
+    if (input.left_weight_kg !== undefined) {
+      fields.push(`left_weight_kg = $${fields.length + 3}`);
+      values.push(input.left_weight_kg);
+    }
+
     if (input.rpe !== undefined) {
       fields.push(`rpe = $${fields.length + 3}`);
       values.push(input.rpe);
@@ -711,6 +731,7 @@ export async function updateSetByIdForUser(
           s.set_index,
           s.reps,
           s.weight_kg,
+          s.left_weight_kg,
           s.rpe,
           s.is_warmup,
           s.notes,
@@ -884,6 +905,8 @@ async function loadWorkoutDetail(
                 s.reps,
                 'weight_kg',
                 s.weight_kg,
+                'left_weight_kg',
+                s.left_weight_kg,
                 'rpe',
                 s.rpe,
                 'is_warmup',
@@ -934,6 +957,7 @@ async function findSetByIdForUser(
         s.set_index,
         s.reps,
         s.weight_kg,
+        s.left_weight_kg,
         s.rpe,
         s.is_warmup,
         s.notes,

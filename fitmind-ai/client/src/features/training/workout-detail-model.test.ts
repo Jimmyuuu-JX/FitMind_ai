@@ -7,6 +7,8 @@ import type {
 
 import {
   formatKg,
+  formatSetWeight,
+  getSetVolume,
   getWorkoutMinutes,
   groupWorkoutSets,
 } from "./workout-detail-model";
@@ -100,6 +102,25 @@ describe("getWorkoutMinutes", () => {
   it("falls back to the stored duration", () => {
     expect(getWorkoutMinutes(detail({ duration_minutes: 45 }))).toBe(45);
     expect(getWorkoutMinutes(detail({}))).toBeNull();
+  });
+});
+
+describe("sides logged apart", () => {
+  it("counts both sides in the volume", () => {
+    expect(getSetVolume({ reps: 8, weight_kg: 40 })).toBe(320);
+    expect(getSetVolume({ left_weight_kg: 45, reps: 8, weight_kg: 40 })).toBe(
+      680,
+    );
+  });
+
+  it("names the sides only when they were logged apart", () => {
+    expect(formatSetWeight({ left_weight_kg: null, weight_kg: 40 })).toBe("40");
+    expect(formatSetWeight({ left_weight_kg: 40, weight_kg: 40 })).toBe(
+      "每边 40",
+    );
+    expect(formatSetWeight({ left_weight_kg: 45, weight_kg: 40 })).toBe(
+      "左 45 右 40",
+    );
   });
 });
 

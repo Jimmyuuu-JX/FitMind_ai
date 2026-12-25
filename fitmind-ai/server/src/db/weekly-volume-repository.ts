@@ -76,7 +76,7 @@ export async function getWeeklyVolume(
           COUNT(DISTINCT bw.workout_id)::int AS workout_count,
           COUNT(s.id)::int AS set_count,
           COALESCE(
-            SUM(COALESCE(s.weight_kg, 0) * COALESCE(s.reps, 0)),
+            SUM((COALESCE(s.weight_kg, 0) + COALESCE(s.left_weight_kg, 0)) * COALESCE(s.reps, 0)),
             0
           )::numeric AS total_volume,
           (

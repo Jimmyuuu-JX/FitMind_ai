@@ -76,7 +76,8 @@ export async function getExerciseProgress(
             s.id,
             s.workout_id,
             COALESCE(s.reps, 0) AS reps,
-            COALESCE(s.weight_kg, 0) AS weight_kg
+            GREATEST(s.weight_kg, s.left_weight_kg, 0) AS weight_kg,
+            (COALESCE(s.weight_kg, 0) + COALESCE(s.left_weight_kg, 0)) AS load_kg
           FROM sets s
           JOIN included_workouts w ON w.id = s.workout_id
           WHERE s.exercise_id = $2
@@ -87,7 +88,7 @@ export async function getExerciseProgress(
           (SELECT COUNT(*)::int FROM included_sets) AS set_count,
           (SELECT COALESCE(SUM(reps), 0)::int FROM included_sets) AS total_reps,
           (
-            SELECT COALESCE(SUM(weight_kg * reps), 0)::numeric
+            SELECT COALESCE(SUM(load_kg * reps), 0)::numeric
             FROM included_sets
           ) AS total_volume,
           (
@@ -130,13 +131,13 @@ export async function getExerciseProgress(
           COUNT(*)::int AS set_count,
           COALESCE(SUM(COALESCE(s.reps, 0)), 0)::int AS total_reps,
           COALESCE(
-            SUM(COALESCE(s.weight_kg, 0) * COALESCE(s.reps, 0)),
+            SUM((COALESCE(s.weight_kg, 0) + COALESCE(s.left_weight_kg, 0)) * COALESCE(s.reps, 0)),
             0
           )::numeric AS total_volume,
-          MAX(COALESCE(s.weight_kg, 0))::numeric AS max_weight_kg,
+          MAX(GREATEST(s.weight_kg, s.left_weight_kg, 0))::numeric AS max_weight_kg,
           MAX(COALESCE(s.reps, 0))::int AS max_reps,
           MAX(
-            COALESCE(s.weight_kg, 0) * (1 + (COALESCE(s.reps, 0)::numeric / 30))
+            GREATEST(s.weight_kg, s.left_weight_kg, 0) * (1 + (COALESCE(s.reps, 0)::numeric / 30))
           )::numeric AS estimated_1rm_kg,
           COALESCE(
             ARRAY_AGG(s.id ORDER BY s.set_index ASC, s.created_at ASC, s.id ASC),

@@ -83,7 +83,7 @@ export async function getMuscleLoad(
             s.exercise_id,
             COALESCE(s.reps, 0) AS reps,
             COALESCE(s.weight_kg, 0) AS weight_kg,
-            COALESCE(s.weight_kg, 0) * COALESCE(s.reps, 0) AS raw_volume
+            (COALESCE(s.weight_kg, 0) + COALESCE(s.left_weight_kg, 0)) * COALESCE(s.reps, 0) AS raw_volume
           FROM sets s
           JOIN included_workouts w ON w.id = s.workout_id
         ),
@@ -161,7 +161,7 @@ export async function getMuscleLoad(
             s.workout_id,
             s.exercise_id,
             COALESCE(s.reps, 0) AS reps,
-            COALESCE(s.weight_kg, 0) * COALESCE(s.reps, 0) AS raw_volume
+            (COALESCE(s.weight_kg, 0) + COALESCE(s.left_weight_kg, 0)) * COALESCE(s.reps, 0) AS raw_volume
           FROM sets s
           JOIN included_workouts w ON w.id = s.workout_id
         ),
@@ -221,7 +221,7 @@ export async function getMuscleLoad(
             s.id,
             s.workout_id,
             s.exercise_id,
-            COALESCE(s.weight_kg, 0) * COALESCE(s.reps, 0) AS raw_volume
+            (COALESCE(s.weight_kg, 0) + COALESCE(s.left_weight_kg, 0)) * COALESCE(s.reps, 0) AS raw_volume
           FROM sets s
           JOIN included_workouts w ON w.id = s.workout_id
         ),

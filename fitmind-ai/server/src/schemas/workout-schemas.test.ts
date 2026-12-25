@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { createWorkoutSchema, updateWorkoutSchema } from "./workout-schemas.js";
+import {
+  createWorkoutSchema,
+  updateWorkoutSchema,
+  updateWorkoutSetSchema,
+} from "./workout-schemas.js";
 
 describe("workout schemas", () => {
   it("accepts optional workout start and end time", () => {
@@ -33,6 +37,15 @@ describe("workout schemas", () => {
         ended_at: "2026-05-31T08:30:00.000Z",
       }),
     ).toThrow();
+  });
+
+  it("takes a left weight, and null to put the sides back together", () => {
+    const parse = (left_weight_kg: unknown) =>
+      updateWorkoutSetSchema.safeParse({ left_weight_kg });
+
+    expect(parse(40).data).toEqual({ left_weight_kg: 40 });
+    expect(parse(null).data).toEqual({ left_weight_kg: null });
+    expect(parse(-1).success).toBe(false);
   });
 
   it("takes a known colour, and null to clear it", () => {

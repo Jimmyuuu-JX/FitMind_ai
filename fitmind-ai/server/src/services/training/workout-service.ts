@@ -41,6 +41,7 @@ export interface WorkoutSetDto {
   set_index: number;
   reps: number;
   weight_kg: number;
+  left_weight_kg: number | null;
   rpe: number | null;
   is_warmup: boolean;
   notes: string | null;
@@ -96,6 +97,7 @@ export interface AddWorkoutSetRequest {
   set_index: number;
   reps: number;
   weight_kg: number;
+  left_weight_kg?: number | null | undefined;
   rpe?: number | undefined;
   is_warmup: boolean;
   notes?: string | undefined;
@@ -106,6 +108,7 @@ export interface UpdateWorkoutSetRequest {
   set_index?: number | undefined;
   reps?: number | undefined;
   weight_kg?: number | undefined;
+  left_weight_kg?: number | null | undefined;
   rpe?: number | undefined;
   is_warmup?: boolean | undefined;
   notes?: string | undefined;
@@ -135,6 +138,9 @@ const workoutSetDtoSchema = z.object({
   set_index: z.number().int().positive(),
   reps: z.number().int().nonnegative(),
   weight_kg: z.preprocess(normalizeNumericValue, z.number().nonnegative()),
+  left_weight_kg: z
+    .preprocess(normalizeNumericValue, z.number().nonnegative())
+    .nullable(),
   rpe: z
     .preprocess(normalizeNumericValue, z.number().min(1).max(10))
     .nullable(),

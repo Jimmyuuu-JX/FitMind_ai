@@ -56,7 +56,9 @@ final class SessionStore {
     private(set) var isRestFinished = false
     var notice: Notice?
     /// 正在用底部拨盘调的格子。
-    var editing: Cell?
+    var editing: Cell? { didSet { if editing != oldValue { movesBothSides = canMoveBothSides } } }
+    /// 左右本来一样重时，调左边右边跟着变；单独调过右边以后就各调各的。
+    private(set) var movesBothSides = false
     var isPresented = false
 
     // 触感反馈的触发器：数值一变就震一次。
@@ -224,7 +226,10 @@ final class SessionStore {
         guard exercise.isValid(set) else {
             // 缺哪个数就直接打开哪个。
             rejectedTick += 1
-            editing = Cell(setID: setID, field: set.weightKg == nil && !exercise.allowsBlankWeight ? .weight : .reps)
+            let field: SetField = if exercise.allowsBlankWeight || !exercise.isSided && set.weightKg != nil { .reps }
+                else if exercise.isSided, set.leftKg == nil { .left }
+                else { set.weightKg == nil ? .weight : .reps }
+            editing = Cell(setID: setID, field: field)
             return
         }
         completedTick += 1
@@ -250,7 +255,7 @@ final class SessionStore {
     /// 用户说的一句话。记下了什么写在提示里，可以整个撤销。
     func hear(_ sentence: String) {
         guard let before = draft else { return }
-        guard !sentence.isEmpty, let spoken = SpokenSet(sentence) else {
+        guard !sentence.isEmpty, let spoken = SpokenSet(sentence, unit: before.current?.unit ?? .kg) else {
             rejectedTick += 1
             notice = Notice(text: sentence.isEmpty ? "没听到声音，再说一次" : "没听懂「\(sentence)」，试试「八十公斤八个」")
             return
@@ -260,12 +265,24 @@ final class SessionStore {
         // 休息时只说感觉，是在说刚才那组；连着数字或「做完了」一起说，是在说这一组。
         if spoken.skipsRest { endRest() }
         if let set = draft?.current, spoken.weightKg != nil || spoken.weightDelta != nil || spoken.reps != nil || spoken.isDone {
-            if let weight = spoken.weightKg ?? spoken.weightDelta.map({ max(0, (set.set.weightKg ?? 0) + $0) }) {
-                change { $0.setValue(weight, for: .weight, of: set.setID) }
+            if let left = spoken.leftKg, let right = spoken.weightKg {
+                change { draft in
+                    draft.setSplit(true, of: set.exerciseID)
+                    draft.setValue(left, for: .left, of: set.setID)
+                    draft.setValue(right, for: .weight, of: set.setID)
+                }
+            } else if let weight = spoken.weightKg {
+                change { $0.setValue(weight, for: .weight, of: set.setID, bothSides: set.isSplit) }
+            } else if let delta = spoken.weightDelta {
+                func moved(_ kilograms: Double?) -> Double { max(0, spoken.unit.adding(delta, to: kilograms ?? 0)) }
+                change { draft in
+                    if set.isSplit { draft.setValue(moved(set.set.leftKg), for: .left, of: set.setID) }
+                    draft.setValue(moved(set.set.weightKg), for: .weight, of: set.setID)
+                }
             }
             if let reps = spoken.reps { change { $0.setValue(Double(reps), for: .reps, of: set.setID) } }
             if spoken.isDone { completeCurrent() }
-            if let now = draft?.set(set.setID) { said.append((now.isCompleted ? "记下 " : "改成 ") + now.loadText) }
+            if let now = draft?.set(set.setID) { said.append((now.isCompleted ? "记下 " : "改成 ") + now.loadText(set.unit)) }
         }
         if let effort = spoken.effort, wasResting || spoken.isDone, draft?.ratable != nil {
             rate(as: effort)
@@ -283,12 +300,37 @@ final class SessionStore {
 
     func value(of cell: Cell) -> Double? {
         guard let set = draft?.set(cell.setID) else { return nil }
-        return cell.field == .weight ? set.weightKg : set.reps.map(Double.init)
+        return switch cell.field {
+        case .left: set.leftKg
+        case .weight: set.weightKg
+        case .reps: set.reps.map(Double.init)
+        }
+    }
+
+    private var canMoveBothSides: Bool {
+        guard let editing, let set = draft?.set(editing.setID), draft?.exercise(owning: editing.setID)?.isSided == true
+        else { return false }
+        return editing.field == .left && set.leftKg == set.weightKg || editing.field == .weight && set.leftKg == nil
     }
 
     func setValue(_ value: Double?, of cell: Cell) {
         guard self.value(of: cell) != value else { return }
-        change { $0.setValue(value, for: cell.field, of: cell.setID) }
+        change { $0.setValue(value, for: cell.field, of: cell.setID, bothSides: movesBothSides && cell == editing) }
+    }
+
+    /// 换单位和分左右都跟着动作走，下次练它还是这样。
+    func setUnit(_ unit: LoadUnit, of exerciseID: String) {
+        library.setUnit(unit, of: exerciseID)
+        change { $0.setUnit(unit, of: exerciseID) }
+    }
+
+    func setSplit(_ isOn: Bool, of exerciseID: String) {
+        guard let before = draft, let exercise = before.exercises.first(where: { $0.id == exerciseID }) else { return }
+        let loses = !isOn && exercise.sets.contains { $0.leftKg != $0.weightKg }
+        change { $0.setSplit(isOn, of: exerciseID) }
+        if let editing, editing.field != .reps { self.editing = Cell(setID: editing.setID, field: isOn ? .left : .weight) }
+        movesBothSides = canMoveBothSides
+        if loses { notice = Notice(text: "不分左右了，留下右边的重量", before: before) }
     }
 
     func update(_ setID: UUID, _ edit: (inout DraftSet) -> Void) { change { $0.updateSet(setID, edit) } }
@@ -307,7 +349,7 @@ final class SessionStore {
         let added = exerciseIDs.filter { !present.contains($0) }.compactMap { library.exercises[$0] }
         guard !added.isEmpty else { return }
         change { draft in
-            draft.exercises += added.map { DraftExercise($0) }
+            draft.exercises += added.map { DraftExercise($0, unit: library.unit(of: $0.id)) }
             draft.isTouched = true
         }
         for exercise in added { Task { await fillHistory(of: exercise.id) } }
@@ -318,7 +360,7 @@ final class SessionStore {
         else { return }
         change { draft in
             guard let index = draft.exercises.firstIndex(where: { $0.id == exerciseID }) else { return }
-            draft.exercises[index] = DraftExercise(exercise)
+            draft.exercises[index] = DraftExercise(exercise, unit: library.unit(of: newID))
             draft.isTouched = true
         }
         Task { await fillHistory(of: newID) }

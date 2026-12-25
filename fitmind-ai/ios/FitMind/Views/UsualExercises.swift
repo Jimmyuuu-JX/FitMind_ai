@@ -46,10 +46,11 @@ private struct UsualRow: View {
 
     /// 各组不同时一行写不下，只写最重的那组。
     private var lastText: String {
-        guard let sets = last?.sets, let summary = sets.summary else { return " " }
+        let unit = library.unit(of: exercise.id)
+        guard let sets = last?.sets, let summary = sets.summary(unit) else { return " " }
         guard summary.contains(" · "),
-              let top = sets.filter({ !$0.isWarmup }).max(by: { ($0.weightKg, $0.reps) < ($1.weightKg, $1.reps) })
+              let top = sets.filter({ !$0.isWarmup }).max(by: { ($0.heavierKg, $0.reps) < ($1.heavierKg, $1.reps) })
         else { return "上次 \(summary)" }
-        return top.weightKg > 0 ? "上次最重 \(top.loadText)" : "上次最多 \(top.loadText)"
+        return (top.heavierKg > 0 ? "上次最重 " : "上次最多 ") + top.loadText(unit)
     }
 }

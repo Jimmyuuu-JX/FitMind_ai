@@ -49,7 +49,7 @@ extension WorkoutDetail {
         let stored = sets.map {
             WorkoutSetInput(
                 exerciseId: $0.exerciseId, setIndex: $0.setIndex, reps: $0.reps,
-                weightKg: $0.weightKg, rpe: $0.rpe, isWarmup: $0.isWarmup
+                weightKg: $0.weightKg, rpe: $0.rpe, isWarmup: $0.isWarmup, leftWeightKg: $0.leftWeightKg
             )
         }
         return stored.count == inputs.count && inputs.allSatisfy(stored.contains)

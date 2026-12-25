@@ -48,7 +48,7 @@ struct RestBar: View {
 
     private var caption: String {
         if isFinished { return next?.summary ?? "可以继续了" }
-        guard let load = next?.set.loadText, !load.isEmpty else { return "休息" }
+        guard let load = next?.loadText, !load.isEmpty else { return "休息" }
         return "休息 · 下一组 \(load)"
     }
 

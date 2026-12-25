@@ -368,6 +368,7 @@ When exceeded, both endpoints return:
       "set_index": 1,
       "reps": 5,
       "weight_kg": 100,
+      "left_weight_kg": null,
       "rpe": 8,
       "is_warmup": false
     },
@@ -377,6 +378,8 @@ When exceeded, both endpoints return:
 ```
 
 `color` 可不传，取值 `pink` / `red` / `orange` / `yellow` / `green` / `teal` / `blue` / `purple`；`null` 或不传表示用户没挑过，由各端按练的部位显示。
+
+`left_weight_kg` 可不传，只在左右分开记时有值，这时 `weight_kg` 是右边的重量。各接口的总重量按两边相加算，最重和估算 1RM 取重的那边。读取训练时每组都带这个字段，没分开的是 `null`。
 
 **Response 201**：
 
@@ -440,7 +443,7 @@ When exceeded, both endpoints return:
 
 ### PATCH /api/sets/:id
 
-修改单组数据。
+修改单组数据。`left_weight_kg` 传 `null` 是不再分左右；不传则左边保持原样。
 
 ### DELETE /api/sets/:id
 

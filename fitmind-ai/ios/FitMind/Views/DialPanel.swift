@@ -2,27 +2,43 @@ import SwiftUI
 
 /// 调重量、次数和时长：滑动刻度快速拨，± 精确加减，点中间的数字直接输入。
 struct DialPanel: View {
-    enum Kind {
-        case weight, reps, minutes
+    enum Kind: Equatable {
+        case weight(LoadUnit), reps, minutes
 
-        init(_ field: SetField) { self = field == .weight ? .weight : .reps }
+        init(_ field: SetField, unit: LoadUnit) { self = field == .reps ? .reps : .weight(unit) }
 
         var name: String { switch self { case .weight: "重量"; case .reps: "次数"; case .minutes: "时长" } }
-        var unit: String { switch self { case .weight: "kg"; case .reps: "次"; case .minutes: "分钟" } }
-        var step: Double { switch self { case .weight: 2.5; case .reps: 1; case .minutes: 5 } }
-        var limit: Double { switch self { case .weight: 500; case .reps: 100; case .minutes: Double(WorkoutEdit.longestMinutes) } }
+        var unit: String { switch self { case .weight(let unit): unit.rawValue; case .reps: "次"; case .minutes: "分钟" } }
+        var step: Double { switch self { case .weight(let unit): unit.dialStep; case .reps: 1; case .minutes: 5 } }
+        var limit: Double {
+            switch self {
+            case .weight(let unit): unit.limit
+            case .reps: 100
+            case .minutes: Double(WorkoutEdit.longestMinutes)
+            }
+        }
         /// 隔几格写一个数。
         var majorEvery: Int { switch self { case .weight: 4; case .reps: 5; case .minutes: 6 } }
+    }
+
+    /// 重量怎么记：用什么单位，两边分不分开。改了对这个动作的每一组都算。
+    struct LoadOptions {
+        var isSplit: Bool
+        var setUnit: (LoadUnit) -> Void
+        var setSplit: (Bool) -> Void
     }
 
     let kind: Kind
     let title: String
     /// 换了一格就换一个。
     let id: AnyHashable
+    /// 重量进出都是公斤。
     @Binding var value: Double?
     var rest: RestState?
-    /// 重量和次数之间来回切。
+    /// 切到这组的下一个数。
+    var switchTo: String?
     var onSwitch: (() -> Void)?
+    var load: LoadOptions?
     var onClose: () -> Void
     @Environment(SessionStore.self) private var session
     @State private var typed: String?
@@ -46,8 +62,8 @@ struct DialPanel: View {
                     }
                 }
                 Spacer()
-                if let onSwitch {
-                    Button(kind == .weight ? "调次数" : "调重量", action: onSwitch)
+                if let onSwitch, let switchTo {
+                    Button("调" + switchTo.replacingOccurrences(of: "边重量", with: "边"), action: onSwitch)
                         .font(.fmBody.weight(.semibold)).frame(minHeight: 44).padding(.horizontal, 8)
                 }
                 Button("好") { close() }
@@ -58,8 +74,9 @@ struct DialPanel: View {
                 number.frame(maxWidth: .infinity)
                 stepButton("plus", label: "增加") { nudge(kind.step) }
             }
-            Ruler(value: value ?? 0, step: kind.step, limit: kind.limit, majorEvery: kind.majorEvery) { value = $0 }
-                .id(id)
+            Ruler(value: shown ?? 0, step: kind.step, limit: kind.limit, majorEvery: kind.majorEvery) { set($0) }
+                .id([id, AnyHashable(kind.unit)])
+            if let load { options(load) }
         }
         .padding(.horizontal, 12).padding(.bottom, 12).padding(.top, 2)
         .background(Palette.card, in: .rect(cornerRadius: 20))
@@ -70,10 +87,61 @@ struct DialPanel: View {
         .onChange(of: id) { finishTyping() }
     }
 
+    /// 现在的数，按显示的单位。
+    private var shown: Double? {
+        if case .weight(let unit) = kind { value.map(unit.value) } else { value }
+    }
+
+    private func set(_ number: Double) {
+        let number = min(kind.limit, max(0, number))
+        if case .weight(let unit) = kind { value = unit.kilograms(number) } else { value = number }
+    }
+
+    private func options(_ load: LoadOptions) -> some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 0) {
+                ForEach(LoadUnit.allCases, id: \.self) { unit in
+                    let isOn = kind == .weight(unit)
+                    Button {
+                        typed = nil
+                        load.setUnit(unit)
+                    } label: {
+                        Text(unit.rawValue).font(.fmBody.weight(isOn ? .semibold : .regular))
+                            .foregroundStyle(isOn ? Palette.ink : Palette.ink3)
+                            .frame(width: 56, height: 36)
+                            .background { if isOn { Capsule().fill(Palette.card).shadow(color: .black.opacity(0.08), radius: 2, y: 1) } }
+                            .frame(height: 44).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(unit.spokenName)
+                    .accessibilityAddTraits(isOn ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal, 3).background { Capsule().fill(Palette.sunk).frame(height: 42) }
+            Spacer(minLength: 0)
+            Button {
+                typed = nil
+                load.setSplit(!load.isSplit)
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: load.isSplit ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(load.isSplit ? Palette.primary : Palette.ink4)
+                        .contentTransition(.symbolEffect(.replace))
+                    Text("左右分开记").foregroundStyle(Palette.ink)
+                }
+                .font(.fmBody.weight(.semibold)).padding(.horizontal, 8).frame(minHeight: 44).contentShape(.rect)
+            }
+            .buttonStyle(PressStyle())
+            .accessibilityAddTraits(load.isSplit ? .isSelected : [])
+        }
+        .sensoryFeedback(.selection, trigger: kind)
+        .sensoryFeedback(.selection, trigger: load.isSplit)
+    }
+
     @ViewBuilder private var number: some View {
         if let typed {
             TextField("", text: Binding(get: { typed }, set: accept))
-                .keyboardType(kind == .weight ? .decimalPad : .numberPad)
+                .keyboardType(load != nil ? .decimalPad : .numberPad)
                 .multilineTextAlignment(.center)
                 .font(.system(.largeTitle, weight: .bold)).monospacedDigit().foregroundStyle(Palette.ink)
                 .focused($isTyping)
@@ -83,17 +151,17 @@ struct DialPanel: View {
         } else {
             Button { typed = "" } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(value?.kg ?? "–").font(.system(.largeTitle, weight: .bold)).monospacedDigit()
+                    Text(shown?.kg ?? "–").font(.system(.largeTitle, weight: .bold)).monospacedDigit()
                         .foregroundStyle(Palette.ink)
-                        .contentTransition(.numericText(value: value ?? 0))
-                        .animation(.snappy(duration: 0.18), value: value)
+                        .contentTransition(.numericText(value: shown ?? 0))
+                        .animation(.snappy(duration: 0.18), value: shown)
                     Text(kind.unit).font(.fmBody).foregroundStyle(Palette.ink3)
                 }
                 .frame(maxWidth: .infinity, minHeight: 52).contentShape(.rect)
             }
             .buttonStyle(PressStyle())
             .accessibilityLabel(kind.name)
-            .accessibilityValue(value?.kg ?? "没填")
+            .accessibilityValue(shown.map { "\($0.kg) \(kind.unit)" } ?? "没填")
             .accessibilityHint("点一下用键盘输入")
         }
     }
@@ -112,20 +180,27 @@ struct DialPanel: View {
     private func nudge(_ delta: Double) {
         typed = nil
         stepTick += 1
-        value = min(kind.limit, max(0, (value ?? 0) + delta))
+        var next = (shown ?? 0) + delta
+        // 换算出来的零头先凑到整格，再一格一格走。
+        if (next * 2).rounded() != next * 2 {
+            let grid = (shown ?? 0) / kind.step
+            next = (delta > 0 ? grid.rounded(.up) : grid.rounded(.down)) * kind.step
+        }
+        set(next)
     }
 
     /// 输入途中删空不算清空，收起键盘时没输新数字就保持原样。
     private func accept(_ text: String) {
         let normalized = text.replacingOccurrences(of: ",", with: ".")
         let isNumber = switch kind {
-        case .weight: normalized.wholeMatch(of: /\d{0,3}(?:\.\d{0,2})?/) != nil
+        case .weight(.kg): normalized.wholeMatch(of: /\d{0,3}(?:\.\d{0,2})?/) != nil
+        case .weight(.lbs): normalized.wholeMatch(of: /\d{0,4}(?:\.\d?)?/) != nil
         case .reps: normalized.wholeMatch(of: /\d{0,3}/) != nil
         case .minutes: normalized.wholeMatch(of: /\d{0,4}/) != nil
         }
         guard isNumber else { return }
         typed = normalized
-        if let number = Double(normalized) { value = min(kind.limit, number) }
+        if let number = Double(normalized) { set(number) }
     }
 
     private func finishTyping() { typed = nil }
@@ -133,6 +208,14 @@ struct DialPanel: View {
     private func close() {
         isTyping = false
         onClose()
+    }
+}
+
+/// 拨盘标题里补一句：现在调的是哪边。
+enum SideNote {
+    static func text(_ field: SetField, isSplit: Bool, movesBoth: Bool) -> String {
+        guard isSplit, field != .reps else { return "" }
+        return movesBoth ? " · 两边一起" : field == .left ? " · 左边" : " · 右边"
     }
 }
 

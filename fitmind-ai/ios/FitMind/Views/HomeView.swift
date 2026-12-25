@@ -156,7 +156,7 @@ private struct PlanPreview: View {
         .padding(16)
         .background(Palette.sunk, in: .rect(cornerRadius: 16))
         .animation(.smooth(duration: 0.25), value: planned)
-        .task(id: "\(workout.id) \(library.revision)") {
+        .task(id: [workout.id, "\(library.revision)"] + library.poundExercises.sorted()) {
             var result: [String: DraftExercise] = [:]
             for exercise in exercises.prefix(Self.shownCount) {
                 result[exercise.id] = try? await library.prepared(exercise)

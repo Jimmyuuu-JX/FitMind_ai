@@ -52,9 +52,14 @@ struct WorkoutSet: Codable, Equatable, Sendable {
     var exerciseId: String
     var setIndex: Int
     var reps: Int
+    /// 左右分开记时是右边的。
     var weightKg: Double
     var rpe: Double?
     var isWarmup: Bool
+    /// 只有左右分开记的组才有。
+    var leftWeightKg: Double?
+
+    var volumeKg: Double { (weightKg + (leftWeightKg ?? 0)) * Double(reps) }
 }
 
 struct WorkoutDetail: Codable, Identifiable, Equatable, Sendable {
@@ -75,6 +80,19 @@ struct WorkoutSetInput: Codable, Equatable, Sendable {
     var weightKg: Double
     var rpe: Double?
     var isWarmup: Bool
+    var leftWeightKg: Double?
+
+    /// 左边空着也写出来：改旧训练时，这样才能把左右合回去。
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(exerciseId, forKey: .exerciseId)
+        try container.encode(setIndex, forKey: .setIndex)
+        try container.encode(reps, forKey: .reps)
+        try container.encode(weightKg, forKey: .weightKg)
+        try container.encodeIfPresent(rpe, forKey: .rpe)
+        try container.encode(isWarmup, forKey: .isWarmup)
+        try container.encode(leftWeightKg, forKey: .leftWeightKg)
+    }
 }
 
 struct CreateWorkoutRequest: Codable, Equatable, Sendable {
@@ -96,7 +114,7 @@ extension WorkoutDetail {
     struct Group: Identifiable, Equatable {
         var id: String
         var sets: [WorkoutSet]
-        var volume: Double { sets.reduce(0) { $0 + $1.weightKg * Double($1.reps) } }
+        var volume: Double { sets.reduce(0) { $0 + $1.volumeKg } }
     }
 
     /// 按动作分组。`order` 是列表接口给的动作顺序，不在里面的排最后。

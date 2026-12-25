@@ -20,7 +20,7 @@ import { TRAINING_TYPE_LABELS } from "./today-model";
 import { SKELETON_DELAY_MS, useDelayedFlag } from "./use-delayed-flag";
 import {
   formatClock,
-  formatKg,
+  formatSetWeight,
   formatWorkoutDuration,
   getWorkoutMinutes,
   groupWorkoutSets,
@@ -296,9 +296,9 @@ export function WorkoutDetailSheet(props: WorkoutDetailSheetProps) {
                       {set.is_warmup ? " 热" : ""}
                     </span>
                     <span style={setValueStyle}>
-                      {set.weight_kg > 0 ? (
+                      {set.weight_kg > 0 || (set.left_weight_kg ?? 0) > 0 ? (
                         <>
-                          {formatKg(set.weight_kg)}
+                          {formatSetWeight(set)}
                           <small style={unitStyle(theme)}> kg </small>
                           <small style={unitStyle(theme)}>×</small> {set.reps}
                         </>

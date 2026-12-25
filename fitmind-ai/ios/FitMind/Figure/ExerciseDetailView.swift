@@ -18,7 +18,7 @@ struct ExerciseDetailView: View {
                     Text(exercise.nameZh).font(.fmTitle).foregroundStyle(Palette.ink)
                     Text(muscles).font(.fmBody).foregroundStyle(Palette.ink2)
                 }
-                if let last, let summary = last.sets.summary {
+                if let last, let summary = last.sets.summary(library.unit(of: exercise.id)) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("上次 · \(last.date.relativeDayLabel())").font(.fmCaption).foregroundStyle(Palette.ink3)
                         Text(summary).font(.fmHeading).monospacedDigit().foregroundStyle(Palette.ink)

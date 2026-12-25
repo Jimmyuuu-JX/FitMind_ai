@@ -42,6 +42,10 @@ struct DraftExercise: Codable, Equatable, Identifiable, Sendable {
     /// 这次的数字为什么和上次不一样。
     var note: String?
     var adjustment: Adjustment?
+    /// 用哪个单位看和填，空就是公斤。
+    var unit: LoadUnit?
+    /// 左右分开记。
+    var isSplit: Bool?
 
     /// 按「刚才那组怎么样」调过后面的组。留着调之前的数字，改口时能从头算。
     struct Adjustment: Codable, Equatable, Sendable {
@@ -53,6 +57,7 @@ struct DraftExercise: Codable, Equatable, Identifiable, Sendable {
 
 struct DraftSet: Codable, Equatable, Identifiable, Sendable {
     var id = UUID()
+    /// 左右分开记时是右边的。
     var weightKg: Double?
     var reps: Int?
     var isWarmup = false
@@ -63,6 +68,8 @@ struct DraftSet: Codable, Equatable, Identifiable, Sendable {
     var goalReps: Int?
     /// 用户答过「刚才那组怎么样」。
     var isRated: Bool?
+    /// 只有左右分开记时才有。
+    var leftKg: Double?
 }
 
 struct PreviousSet: Codable, Equatable, Sendable {
@@ -70,6 +77,8 @@ struct PreviousSet: Codable, Equatable, Sendable {
     var reps: Int
     var isWarmup: Bool
     var rpe: Double?
+    /// 只有左右分开记的才有，这时 `weightKg` 是右边的。
+    var leftKg: Double?
 }
 
 enum Effort: String, Codable, CaseIterable, Sendable {
@@ -81,6 +90,12 @@ enum Effort: String, Codable, CaseIterable, Sendable {
         case .normal: "正好"
         case .hard: "吃力"
         }
+    }
+
+    /// 存着的强度读回来，分界和网页版一样。
+    init?(rpe: Double?) {
+        guard let rpe else { return nil }
+        self = rpe <= 6 ? .easy : rpe >= 9 ? .hard : .normal
     }
 
     var rpe: Double {
@@ -110,7 +125,25 @@ struct RestState: Codable, Equatable, Sendable {
     }
 }
 
-enum SetField: String, Sendable { case weight, reps }
+enum SetField: String, Sendable {
+    /// `weight` 在左右分开记时是右边。
+    case left, weight, reps
+
+    static func all(isSplit: Bool) -> [SetField] { isSplit ? [.left, .weight, .reps] : [.weight, .reps] }
+
+    func name(isSplit: Bool) -> String {
+        switch self {
+        case .left: "左边重量"
+        case .weight: isSplit ? "右边重量" : "重量"
+        case .reps: "次数"
+        }
+    }
+
+    func next(isSplit: Bool) -> SetField {
+        let all = Self.all(isSplit: isSplit)
+        return all[((all.firstIndex(of: self) ?? 0) + 1) % all.count]
+    }
+}
 
 struct NextSet: Equatable {
     var setID: UUID
@@ -122,9 +155,13 @@ struct NextSet: Equatable {
     var position: String
     var set: DraftSet
     var isValid: Bool
+    var unit = LoadUnit.kg
+    var isSplit = false
+
+    var loadText: String { self.set.loadText(unit) }
 
     var summary: String {
-        let load = set.loadText
+        let load = loadText
         return "\(exerciseName) \(label)" + (load.isEmpty ? "" : " · \(load)")
     }
 }
@@ -133,21 +170,39 @@ struct NextSet: Equatable {
 
 extension DraftExercise {
     /// 各组的数字按以前练的定好；没练过就给三个空组，填了第一组后面跟着填。
-    init(_ exercise: Exercise, history: [PastSession] = [], now: Date = .now) {
+    init(_ exercise: Exercise, history: [PastSession] = [], unit: LoadUnit = .kg, now: Date = .now) {
         let step = exercise.loadStep
-        let plan = LoadRule.opening(history: history, step: step, now: now)
+        let plan = LoadRule.opening(history: history, step: Self.amount(step, in: unit), unit: unit, now: now)
         self.init(
             id: exercise.id, name: exercise.nameZh, allowsBlankWeight: exercise.allowsBlankWeight,
             sets: Self.sets(from: plan.sets), previous: history.first?.sets ?? [], step: step,
-            restSeconds: exercise.defaultRestSeconds, note: plan.note
+            restSeconds: exercise.defaultRestSeconds, note: plan.note, unit: unit
         )
+        // 上次左右分开记的，这次也分开。
+        if previous.contains(where: { $0.leftKg != nil }) { split(true) }
+    }
+
+    var loadUnit: LoadUnit { unit ?? .kg }
+    var isSided: Bool { isSplit == true }
+    /// 加减一次多少，按现在的单位。
+    var stepAmount: Double { Self.amount(step ?? 2.5, in: loadUnit) }
+
+    /// 磅的插片和杠铃片都是 5 磅起，插片器械一格 10 磅。
+    private static func amount(_ step: Double, in unit: LoadUnit) -> Double {
+        unit == .kg ? step : step >= 5 ? 10 : 5
+    }
+
+    /// 分开时两边先一样重；合回去留右边的。
+    mutating func split(_ isOn: Bool) {
+        isSplit = isOn
+        for index in sets.indices { sets[index].leftKg = isOn ? sets[index].leftKg ?? sets[index].weightKg : nil }
     }
 
     static func sets(from planned: [PreviousSet]) -> [DraftSet] {
         planned.isEmpty
             ? [DraftSet(), DraftSet(), DraftSet()]
             : planned.map {
-                DraftSet(weightKg: $0.weightKg, reps: $0.reps, isWarmup: $0.isWarmup, goalReps: $0.reps)
+                DraftSet(weightKg: $0.weightKg, reps: $0.reps, isWarmup: $0.isWarmup, goalReps: $0.reps, leftKg: $0.leftKg)
             }
     }
 
@@ -155,12 +210,13 @@ extension DraftExercise {
     mutating func repeatPrevious() {
         sets = Self.sets(from: previous)
         note = nil
+        if isSided { split(true) }
     }
 
     /// 最重那组做多少，给今天页一眼看的。
     var topLoad: String? {
         let working = sets.filter { !$0.isWarmup && $0.reps != nil }
-        return working.max { ($0.weightKg ?? 0) < ($1.weightKg ?? 0) }?.loadText
+        return working.max { $0.heavierKg < $1.heavierKg }?.loadText(loadUnit)
     }
 
     var plannedSummary: String? {
@@ -169,14 +225,14 @@ extension DraftExercise {
             return "\(sets.count) 组 × \(reps)，重量边练边定"
         }
         let planned = sets.compactMap { set in
-            set.reps.map { PreviousSet(weightKg: set.weightKg ?? 0, reps: $0, isWarmup: set.isWarmup) }
+            set.reps.map { PreviousSet(weightKg: set.weightKg ?? 0, reps: $0, isWarmup: set.isWarmup, leftKg: set.leftKg) }
         }
-        return Self.summary(of: planned)
+        return planned.summary(loadUnit)
     }
 
     func isValid(_ set: DraftSet) -> Bool {
         guard let reps = set.reps, reps > 0 else { return false }
-        return set.weightKg != nil || allowsBlankWeight
+        return allowsBlankWeight || set.weightKg != nil && (!isSided || set.leftKg != nil)
     }
 
     var isDone: Bool { !sets.isEmpty && sets.allSatisfy(\.isCompleted) }
@@ -200,38 +256,72 @@ extension DraftExercise {
         return candidates.indices.contains(ordinal) ? candidates[ordinal] : nil
     }
 
-    /// 「上次 100 kg × 5 × 3」；各组不同就逐组列出。
-    var previousSummary: String? { Self.summary(of: previous) }
-
-    private static func summary(of sets: [PreviousSet]) -> String? { sets.summary }
+    /// 「100 kg × 5 × 3」
+    var previousSummary: String? { previous.summary(loadUnit) }
 }
 
 extension [PreviousSet] {
-    /// 「100 kg × 5 × 3」；各组不同就逐组列出。有正式组就不写热身。
-    var summary: String? {
+    /// 「100 kg × 5 × 3」；次数不同写「100 kg × 5/5/4」，换了重量另起一段。有正式组就不写热身。
+    func summary(_ unit: LoadUnit) -> String? {
         let working = filter { !$0.isWarmup }
-        let shown = working.isEmpty ? self : working
-        guard let first = shown.first else { return nil }
-        if shown.allSatisfy({ $0.weightKg == first.weightKg && $0.reps == first.reps }) {
-            return shown.count > 1 ? "\(first.loadText) × \(shown.count)" : first.loadText
+        var runs: [[PreviousSet]] = []
+        for set in working.isEmpty ? self : working {
+            if let last = runs.last?.last, last.weightKg == set.weightKg, last.leftKg == set.leftKg {
+                runs[runs.count - 1].append(set)
+            } else {
+                runs.append([set])
+            }
         }
-        return shown.map(\.loadText).joined(separator: " · ")
+        guard !runs.isEmpty else { return nil }
+        return runs.map { run in
+            if run.count > 1, run.allSatisfy({ $0.reps == run[0].reps }) { return "\(run[0].loadText(unit)) × \(run.count)" }
+            return ([run[0].loadText(unit)] + run.dropFirst().map { "\($0.reps)" }).joined(separator: "/")
+        }.joined(separator: " · ")
     }
 }
 
 extension DraftSet {
-    var loadText: String {
+    var heavierKg: Double { max(weightKg ?? 0, leftKg ?? 0) }
+    var totalKg: Double { (weightKg ?? 0) + (leftKg ?? 0) }
+
+    /// 地方窄的时候用，两边不一样重就写「45/40 × 8」。
+    func shortLoadText(_ unit: LoadUnit) -> String {
+        guard let leftKg, let weightKg, let reps, leftKg != weightKg else { return loadText(unit) }
+        return "\(unit.number(leftKg))/\(unit.number(weightKg)) × \(reps)"
+    }
+
+    func loadText(_ unit: LoadUnit) -> String {
         switch (weightKg, reps) {
         case (nil, nil): ""
         case (nil, let reps?): "× \(reps)"
-        case (let weight?, nil): "\(weight.kg) kg"
-        case (let weight?, let reps?): PreviousSet(weightKg: weight, reps: reps, isWarmup: isWarmup).loadText
+        case (let weight?, nil): PreviousSet(weightKg: weight, reps: 0, isWarmup: isWarmup, leftKg: leftKg).weightText(unit)
+        case (let weight?, let reps?):
+            PreviousSet(weightKg: weight, reps: reps, isWarmup: isWarmup, leftKg: leftKg).loadText(unit)
         }
     }
 }
 
 extension PreviousSet {
-    var loadText: String { weightKg == 0 ? "自重 × \(reps)" : "\(weightKg.kg) kg × \(reps)" }
+    /// 两边不一样时按重的那边算。
+    var heavierKg: Double { max(weightKg, leftKg ?? 0) }
+    var lighterKg: Double { min(weightKg, leftKg ?? weightKg) }
+    var totalKg: Double { weightKg + (leftKg ?? 0) }
+
+    /// 「40 kg」「每边 40 kg」「左 45 右 40 kg」
+    func weightText(_ unit: LoadUnit) -> String {
+        guard let leftKg else { return unit.text(weightKg) }
+        return leftKg == weightKg ? "每边 \(unit.text(weightKg))" : "左 \(unit.number(leftKg)) 右 \(unit.text(weightKg))"
+    }
+
+    func loadText(_ unit: LoadUnit) -> String { "\(totalKg == 0 ? "自重" : weightText(unit)) × \(reps)" }
+
+    /// 分开记的，两边一起变。
+    func changingWeight(_ change: (Double) -> Double) -> PreviousSet {
+        var next = self
+        next.weightKg = change(weightKg)
+        next.leftKg = leftKg.map(change)
+        return next
+    }
 }
 
 extension Double {
@@ -243,7 +333,7 @@ extension SessionDraft {
     var totalSets: Int { exercises.reduce(0) { $0 + $1.sets.count } }
     var completedSets: Int { exercises.reduce(0) { $0 + $1.sets.count(where: \.isCompleted) } }
     var volumeKg: Double {
-        exercises.flatMap(\.sets).filter(\.isCompleted).reduce(0) { $0 + ($1.weightKg ?? 0) * Double($1.reps ?? 0) }
+        exercises.flatMap(\.sets).filter(\.isCompleted).reduce(0) { $0 + $1.totalKg * Double($1.reps ?? 0) }
     }
 
     /// 做完一组后这么久没动静，多半是练完忘了点完成。
@@ -268,7 +358,8 @@ extension SessionDraft {
             let set = exercise.sets[index]
             return NextSet(
                 setID: set.id, exerciseID: exercise.id, exerciseName: exercise.name, label: exercise.label(at: index),
-                position: exercise.position(at: index), set: set, isValid: exercise.isValid(set)
+                position: exercise.position(at: index), set: set, isValid: exercise.isValid(set),
+                unit: exercise.loadUnit, isSplit: exercise.isSided
             )
         }
         return nil
@@ -281,9 +372,9 @@ extension SessionDraft {
             guard done.contains(where: { !$0.isWarmup }) else { return nil }
             var history = [PastSession(date: now, sets: done)]
             if !exercise.previous.isEmpty { history.append(PastSession(date: now, sets: exercise.previous)) }
-            let plan = LoadRule.opening(history: history, step: exercise.step ?? 2.5, now: now)
-            guard let top = plan.sets.filter({ !$0.isWarmup }).max(by: { $0.weightKg < $1.weightKg }) else { return nil }
-            return .init(id: exercise.id, name: exercise.name, load: top.loadText, note: plan.note, gain: exercise.gain)
+            let plan = LoadRule.opening(history: history, step: exercise.stepAmount, unit: exercise.loadUnit, now: now)
+            guard let top = plan.sets.filter({ !$0.isWarmup }).max(by: { $0.heavierKg < $1.heavierKg }) else { return nil }
+            return .init(id: exercise.id, name: exercise.name, load: top.loadText(exercise.loadUnit), note: plan.note, gain: exercise.gain)
         }
     }
 
@@ -295,7 +386,8 @@ extension SessionDraft {
                 .map { index, set in
                     WorkoutSetInput(
                         exerciseId: exercise.id, setIndex: index + 1, reps: set.reps ?? 0,
-                        weightKg: set.weightKg ?? 0, rpe: set.effort.rpe, isWarmup: set.isWarmup
+                        weightKg: set.weightKg ?? 0, rpe: set.effort.rpe, isWarmup: set.isWarmup,
+                        leftWeightKg: exercise.isSided && set.totalKg > 0 ? set.leftKg ?? 0 : nil
                     )
                 }
         }
@@ -338,10 +430,13 @@ extension SessionDraft {
     }
 
     /// 改一组的数字，同一动作里后面没打勾、同为热身或同为正式的组跟着变。清空不算新数值。
-    mutating func setValue(_ value: Double?, for field: SetField, of setID: UUID) {
+    /// - Parameter bothSides: 左右分开记时，另一边也改成一样的。
+    mutating func setValue(_ value: Double?, for field: SetField, of setID: UUID, bothSides: Bool = false) {
         func apply(_ set: inout DraftSet) {
             switch field {
-            case .weight: set.weightKg = value
+            case .left, .weight:
+                if field == .left || bothSides { set.leftKg = value }
+                if field == .weight || bothSides { set.weightKg = value }
             case .reps: set.reps = value.map { Int($0) }
             }
         }
@@ -402,29 +497,31 @@ extension SessionDraft {
         var before = exercise.adjustment?.setID == setID ? exercise.adjustment?.before ?? [:] : [:]
         for index in open where before[exercise.sets[index].id] == nil {
             guard let reps = exercise.sets[index].reps else { continue }
-            before[exercise.sets[index].id] = PreviousSet(weightKg: exercise.sets[index].weightKg ?? 0, reps: reps, isWarmup: false)
+            before[exercise.sets[index].id] = PreviousSet(
+                weightKg: exercise.sets[index].weightKg ?? 0, reps: reps, isWarmup: false, leftKg: exercise.sets[index].leftKg
+            )
         }
         let targets = open.filter { before[exercise.sets[$0].id] != nil }
         let base = targets.compactMap { before[exercise.sets[$0].id] }
-        let step = exercise.step ?? 2.5
+        let (step, unit) = (exercise.stepAmount, exercise.loadUnit)
         let done = exercise.sets[at.set]
         var next = base
         var note: String?
         switch effort {
         case .normal: break
         case .easy:
-            if let lightest = base.map(\.weightKg).min(), lightest > (done.weightKg ?? 0) {
+            if let lightest = base.map(\.heavierKg).min(), lightest > done.heavierKg {
                 note = "后面本来就会加重"
-            } else if let raised = LoadRule.raise(base, step: step) { (next, note) = (raised.sets, "刚才轻松，\(raised.change)") }
+            } else if let raised = LoadRule.raise(base, step: step, unit: unit) { (next, note) = (raised.sets, "刚才轻松，\(raised.change)") }
         case .hard:
             let isShort = (done.reps ?? 0) < (done.goalReps ?? 0)
-            if isShort, base.allSatisfy({ $0.weightKg > step }) {
+            if isShort, base.allSatisfy({ unit.value($0.lighterKg) > step }) {
                 next = zip(targets, base).map { index, planned in
-                    PreviousSet(
-                        weightKg: planned.weightKg - step, reps: exercise.sets[index].goalReps ?? planned.reps, isWarmup: false
-                    )
+                    var lighter = planned.changingWeight { unit.adding(-step, to: $0) }
+                    lighter.reps = exercise.sets[index].goalReps ?? planned.reps
+                    return lighter
                 }
-                note = "刚才没做满，减 \(step.kg) kg"
+                note = "刚才没做满，减 \(step.kg) \(unit.rawValue)"
             } else {
                 note = "重量不变，多歇 \(Int(LoadRule.extraRestWhenHard)) 秒"
             }
@@ -432,10 +529,27 @@ extension SessionDraft {
         for (index, value) in zip(targets, next) {
             // 自重动作原来没填重量的，继续空着。
             if exercise.sets[index].weightKg != nil { exercise.sets[index].weightKg = value.weightKg }
+            if exercise.sets[index].leftKg != nil { exercise.sets[index].leftKg = value.leftKg }
             exercise.sets[index].reps = value.reps
         }
         exercise.adjustment = .init(setID: setID, before: before, note: open.isEmpty ? nil : note)
         exercises[at.exercise] = exercise
+    }
+
+    /// 只是换个单位看，重量本身不变。写着旧单位的说明就不留了。
+    mutating func setUnit(_ unit: LoadUnit, of exerciseID: String) {
+        guard let index = exercises.firstIndex(where: { $0.id == exerciseID }), exercises[index].loadUnit != unit else { return }
+        exercises[index].unit = unit
+        exercises[index].note = nil
+        exercises[index].adjustment?.note = nil
+    }
+
+    mutating func setSplit(_ isOn: Bool, of exerciseID: String) {
+        guard let index = exercises.firstIndex(where: { $0.id == exerciseID }), exercises[index].isSided != isOn else { return }
+        exercises[index].split(isOn)
+        // 调之前的数字里没有左边，改口时不能再从那里算。
+        exercises[index].adjustment = nil
+        isTouched = true
     }
 
     /// 器械被人占着：先练后面一个动作，这个排到它后面。

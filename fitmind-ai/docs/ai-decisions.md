@@ -1781,3 +1781,30 @@ Rejected:
   where the user can see and delete what is remembered.
 - Ending the turn when the connection drops: phones switch apps and networks
   all the time, and the answer would be lost.
+
+## [D68] Left and right are one extra column; pounds exist only on the phone
+
+- **Date**: 2026-12-25
+- **Status**: Accepted / implemented
+
+Some exercises load each side separately, and some machines are marked in
+pounds.
+
+- `sets.left_weight_kg` is nullable. When it has a value, the set was logged
+  per side and `weight_kg` is the right side. Older sets and older clients keep
+  working without a change.
+- Total volume adds both sides. The heaviest weight and the estimated 1RM use
+  the heavier side, because adding the sides would invent a record.
+- Weights are stored in kilograms only. The app converts for display and input
+  and remembers the unit per exercise on the phone, because the same gym mixes
+  both kinds of equipment.
+
+Rejected:
+
+- One row per side: it doubles the set count and breaks set numbering.
+- Storing the unit with each set: every total and comparison would have to
+  convert first.
+- One global unit setting: it is wrong for part of the exercises either way.
+
+A server without this column drops the left weight silently, so the server is
+deployed before the app that sends it.

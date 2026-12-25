@@ -59,6 +59,7 @@ const workoutSetRow = {
   set_index: 1,
   reps: 5,
   weight_kg: 100,
+  left_weight_kg: null,
   rpe: 8,
   is_warmup: false,
   notes: null,
@@ -79,6 +80,21 @@ const workoutDetailRow = {
 describe("workout-service", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("reads a set logged with its two sides apart", async () => {
+    mockedFindWorkoutByIdForUser.mockResolvedValueOnce({
+      ...workoutDetailRow,
+      // node-postgres hands NUMERIC back as text outside of JSON.
+      sets: [{ ...workoutSetRow, left_weight_kg: "102.50" as never }],
+    });
+
+    const { workout } = await getUserWorkout(workoutId, userId);
+
+    expect(workout.sets[0]).toMatchObject({
+      left_weight_kg: 102.5,
+      weight_kg: 100,
+    });
   });
 
   it("maps list results and preserves the next cursor", async () => {
