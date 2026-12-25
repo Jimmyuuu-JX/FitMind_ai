@@ -76,11 +76,12 @@ struct PrepareView: View {
     private var sourcePicker: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
+                // 放最前面：记录再多也不用滑着找。
+                source("从空白开始", detail: "自己加动作", id: nil)
                 if let advice { source(advice.title, detail: "教练安排的", id: Self.adviceID) }
                 ForEach(sources) { workout in
                     source(workout.title, detail: workout.performedAt.relativeDayLabel(), id: workout.id)
                 }
-                source("自己选", detail: "从空白开始", id: nil)
             }
         }
         .scrollIndicators(.hidden)

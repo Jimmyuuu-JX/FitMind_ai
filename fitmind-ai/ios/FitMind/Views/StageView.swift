@@ -172,7 +172,7 @@ struct StageView: View {
             VStack(spacing: 12) {
                 Spacer(minLength: 0)
                 if case .listening(let text) = listener.state {
-                    heard(text.isEmpty ? "说「八十公斤八个」，或者「做完了」" : text)
+                    heard(!text.isEmpty ? text : listener.isReady ? "说「八十公斤八个」，或者「做完了」" : "稍等")
                 } else if case .failed(let text, let isPermission) = listener.state {
                     Button {
                         if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
@@ -280,9 +280,17 @@ struct StageView: View {
                     .background(isReady ? Palette.onSun : isResting ? Palette.card : Palette.primary, in: .capsule)
             }
             .buttonStyle(PressStyle())
-            round(listener.isListening ? "waveform" : "mic.fill", label: listener.isListening ? "说完了" : "说一声就记下") {
-                listener.start { session.hear($0) }
+            round("mic.fill", label: listener.isListening ? "说完了" : "说一声就记下") {
+                if listener.isListening { listener.finish() } else { listener.start { session.hear($0) } }
             }
+            .overlay {
+                if listener.isListening {
+                    VoiceBars(listener: listener, color: Palette.ink)
+                        .frame(width: 66, height: 66).background(Palette.card, in: .circle)
+                        .allowsHitTesting(false).transition(.opacity)
+                }
+            }
+            .sensoryFeedback(trigger: listener.isReady) { _, isOn in isOn ? .impact(weight: .light) : nil }
         }
     }
 

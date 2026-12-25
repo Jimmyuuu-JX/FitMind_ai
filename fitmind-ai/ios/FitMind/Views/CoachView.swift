@@ -47,6 +47,7 @@ struct CoachView: View {
             .sheet(isPresented: $isShowingPast) { CoachSessionsView() }
             .onDisappear { listener.stop() }
             .onChange(of: coach.isAnswering) { if !coach.isAnswering { answeredAt = .now } }
+            .sensoryFeedback(trigger: listener.isReady) { _, isOn in isOn ? .impact(weight: .light) : nil }
             .sensoryFeedback(trigger: coach.isAnswering) { _, isAnswering in isAnswering ? nil : .impact(weight: .light) }
         }
     }
@@ -203,7 +204,7 @@ struct CoachView: View {
         isTyping = false
         // 先放进输入框，听错了还能改。
         listener.start(pause: 1.8) { text in
-            guard !text.isEmpty else { return }
+            guard !text.isEmpty else { return listener.fail("没听到声音，再说一次", isPermission: false) }
             coach.input = text
             isTyping = true
         }
@@ -245,10 +246,11 @@ struct CoachView: View {
         @Bindable var coach = coach
         return HStack(alignment: .bottom, spacing: 8) {
             if case .listening(let heard) = listener.state {
-                Text(heard.isEmpty ? "在听，说吧" : heard)
+                VoiceBars(listener: listener).frame(height: 44).padding(.leading, 16)
+                Text(!heard.isEmpty ? heard : listener.isReady ? "在听，说吧" : "稍等")
                     .font(.fmRow).foregroundStyle(heard.isEmpty ? Palette.ink3 : Palette.ink)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.leading, 16).padding(.vertical, 12)
+                    .padding(.vertical, 12)
             } else {
                 TextField("问教练", text: $coach.input, axis: .vertical)
                     .font(.fmRow).lineLimit(1...5).focused($isTyping)
@@ -267,7 +269,7 @@ struct CoachView: View {
             .accessibilityLabel(actionLabel)
         }
         .background(Palette.card, in: .rect(cornerRadius: 24))
-        .overlay { RoundedRectangle(cornerRadius: 24).strokeBorder(Palette.lineStrong) }
+        .overlay { RoundedRectangle(cornerRadius: 24).strokeBorder(listener.isListening ? Palette.primary : Palette.lineStrong) }
         .padding(.horizontal, 12).padding(.vertical, 8)
     }
 
