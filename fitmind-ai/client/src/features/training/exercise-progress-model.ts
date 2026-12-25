@@ -17,6 +17,9 @@ export const PLATEAU_MIN_SESSIONS = 3;
 /** …spanning at least this many days. */
 export const PLATEAU_MIN_DAYS = 21;
 
+/** The latest at or below this share of the peak is a drop, not a plateau. */
+export const DROPPED_RATIO = 0.9;
+
 /** Chart fallback when the 12-week window holds fewer than 2 sessions. */
 export const FALLBACK_SESSION_COUNT = 6;
 
@@ -26,6 +29,7 @@ export type ProgressStatus =
   | "none"
   | "single"
   | "gap"
+  | "dropped"
   | "plateau"
   | "rising"
   | "steady";
@@ -80,8 +84,8 @@ export interface ProgressModelInput {
  *
  * The metric is each session's heaviest set (`max_weight_kg`); an exercise
  * that never recorded a weight uses `max_reps` instead. States are checked in
- * order and the first match wins: lapsed (no session for 14+ days), plateau,
- * rising, otherwise the latest value. A single session draws no chart.
+ * order and the first match wins: lapsed (no session for 14+ days), dropped
+ * (10% or more below the peak), plateau, rising, otherwise the latest value. A single session draws no chart.
  *
  * @param input - Exercise name, its sessions and the reference dates
  * @returns Everything the card renders
@@ -162,6 +166,19 @@ export function buildProgressModel(input: ProgressModelInput): ProgressModel {
   const plateauDays = peakPoint
     ? daysBetweenKeys(peakPoint.dateKey, latestPoint.dateKey)
     : 0;
+
+  if (latestPoint.value <= peak * DROPPED_RATIO && latestPoint.value < peak) {
+    const conclusion = `最近一次 ${formatProgressValue(latestPoint.value)} ${unit}，之前到过 ${formatProgressValue(peak)} ${unit}`;
+
+    return {
+      ...base,
+      buttonLabel: "怎么练回来",
+      conclusion,
+      points,
+      question: `${name} ${conclusion}，怎么练回来？`,
+      status: "dropped",
+    };
+  }
 
   if (
     peakPoint &&

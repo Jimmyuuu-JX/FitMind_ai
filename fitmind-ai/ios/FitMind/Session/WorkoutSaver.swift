@@ -7,12 +7,15 @@ import Foundation
 struct WorkoutSaver: Sendable {
     let api: APIClient
 
-    func save(_ request: CreateWorkoutRequest, mayHaveLanded: Bool) async throws {
+    /// 返回存好的那次训练的 id。
+    @discardableResult
+    func save(_ request: CreateWorkoutRequest, mayHaveLanded: Bool) async throws -> String {
         if mayHaveLanded, let earlier = try await findEarlierCopy(startedAt: request.startedAt) {
-            if earlier.holds(request.sets) { return }
+            if earlier.holds(request.sets) { return earlier.id }
             try await delete(earlier)
         }
-        let _: Body = try await api.post("/api/workouts", body: request)
+        let body: Body = try await api.post("/api/workouts", body: request)
+        return body.workout.id
     }
 
     /// 放弃训练时用：把可能已经存下的那一条也删掉。

@@ -86,7 +86,8 @@ struct StageView: View {
             VStack(spacing: 6) {
                 Text(next.exerciseName).font(.system(.title2, weight: .bold)).foregroundStyle(colors.ink)
                     .multilineTextAlignment(.center).lineLimit(2)
-                Text(next.position).font(.fmRow).monospacedDigit().foregroundStyle(colors.soft)
+                Text([next.position, previous].compactMap(\.self).joined(separator: " · "))
+                    .font(.fmRow).monospacedDigit().foregroundStyle(colors.soft).lineLimit(1).minimumScaleFactor(0.75)
             }
             if isBodyweight {
                 number(reps, unit: "次", size: 128, colors).padding(.top, 12)
@@ -106,6 +107,13 @@ struct StageView: View {
         .padding(.horizontal, 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(.snappy(duration: 0.4), value: next)
+    }
+
+    /// 上次同一组做了多少，抬头就能比。
+    private var previous: String? {
+        guard let exercise = draft.exercises.first(where: { $0.id == next.exerciseID }),
+              let index = exercise.sets.firstIndex(where: { $0.id == next.setID }) else { return nil }
+        return exercise.previousSet(at: index).map { "上次 \($0.loadText)" }
     }
 
     private var reps: String { next.set.reps.map(String.init) ?? "–" }

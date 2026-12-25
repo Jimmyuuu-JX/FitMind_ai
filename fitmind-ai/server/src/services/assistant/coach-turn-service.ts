@@ -54,6 +54,7 @@ import {
   buildCoachAnswer,
   compactToolOutputForModel,
   splitFollowUps,
+  withoutToolMarkup,
   workoutDraftFrom,
   type CoachToolRun,
 } from "./coach-answer.js";
@@ -65,6 +66,15 @@ import {
 
 /** Model calls per turn, including the final answer. */
 const MAX_MODEL_CALLS = 6;
+/** Words that promise a workout under the answer. */
+const CLAIMS_WORKOUT =
+  /(?:排|安排|准备)好了|(?:已经|给你|帮你)(?:安排|排)了|照着练|(?:清单|安排|草稿)在下面|下面(?:是|有|这|给你)[^。\n]{0,12}(?:安排|排了|一套|一份|清单|草稿)/u;
+/** Said once when they come without a workout. */
+const LAY_IT_OUT = `你说安排好了，但这次还没有用 ${PROPOSE_WORKOUT_TOOL_NAME}，用户什么也看不到。先用它安排，再重新回答；如果说的不是这次的训练安排，照原意再答一遍就行。不要提这条提醒。`;
+/** Shown over a workout the model laid out without saying anything about it. */
+const WORKOUT_READY = "安排好了，可以直接照着练。";
+/** Said before the last call, which may not use tools. */
+const ANSWER_NOW = "查到这里为止，不能再调用工具。现在直接写给用户看的回答。";
 /** Latest messages (user and assistant) sent word for word. */
 const HISTORY_MESSAGE_LIMIT = 8;
 /** Messages before those, sent as one short line each. */
@@ -846,6 +856,7 @@ async function answerWithModel(context: {
   }
 
   let finalText: string | null = null;
+  let wasAskedForWorkout = false;
 
   for (let call = 0; call < MAX_MODEL_CALLS && !signal.aborted; call += 1) {
     if (call > 0 && guard.guardRealProviderAttempt().kind === "fallback") {
@@ -853,6 +864,11 @@ async function answerWithModel(context: {
     }
 
     const lastCall = call === MAX_MODEL_CALLS - 1;
+
+    if (lastCall) {
+      messages.push({ role: "system", content: ANSWER_NOW });
+    }
+
     const result = await callModelWithRetry(lastCall ? "none" : "auto");
 
     if (signal.aborted) {
@@ -875,7 +891,24 @@ async function answerWithModel(context: {
     }
 
     if (result.toolCalls.length === 0) {
-      finalText = result.content?.trim() ?? "";
+      finalText = withoutToolMarkup(result.content ?? "").trim();
+
+      if (
+        extras.canProposeWorkout &&
+        !lastCall &&
+        !wasAskedForWorkout &&
+        workoutDraftFrom(runs) === undefined &&
+        CLAIMS_WORKOUT.test(finalText)
+      ) {
+        wasAskedForWorkout = true;
+        await dropStreamed();
+        messages.push(
+          { role: "assistant", content: finalText },
+          { role: "system", content: LAY_IT_OUT },
+        );
+        continue;
+      }
+
       break;
     }
 
@@ -902,6 +935,16 @@ async function answerWithModel(context: {
   }
 
   const written = splitFollowUps(finalText ?? "");
+
+  // The workout is laid out and only the words are missing: hand it over.
+  if (
+    finalText !== null &&
+    written.text.trim() === "" &&
+    workoutDraftFrom(runs) !== undefined
+  ) {
+    written.text = WORKOUT_READY;
+  }
+
   const ended =
     written.text.trim() !== ""
       ? undefined

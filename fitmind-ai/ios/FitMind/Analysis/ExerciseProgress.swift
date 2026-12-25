@@ -6,6 +6,13 @@ struct ExerciseProgressResponse: Codable, Sendable {
         var performedAt: Date
         var maxWeightKg: Double?
         var maxReps: Int?
+        var estimatedOneRepMaxKg: Double?
+
+        private enum CodingKeys: String, CodingKey {
+            case workoutId, performedAt, maxWeightKg, maxReps
+            // 解码器把 estimated_1rm_kg 转成了这个样子。
+            case estimatedOneRepMaxKg = "estimated1RmKg"
+        }
     }
     struct Totals: Codable, Sendable { var workoutCount: Int }
 
@@ -21,11 +28,13 @@ struct ExerciseProgress: Equatable {
         var value: Double
     }
 
-    enum Status: Equatable { case none, single, gap, plateau, rising, steady }
+    enum Status: Equatable { case none, single, gap, dropped, plateau, rising, steady }
 
     static let longGapDays = 14
     static let plateauMinSessions = 3
     static let plateauMinDays = 21
+    /// 最近一次不到最好的九成，就是掉下来了，不算停住。
+    static let droppedRatio = 0.9
 
     var unit: String
     var status: Status
@@ -77,6 +86,11 @@ struct ExerciseProgress: Equatable {
             gapNote = "\(latest.date.dayLabel(now: now))之后没有记录"
             buttonLabel = "怎么补回来"
             question = "\(name) \(conclusion)，怎么补回来？"
+        } else if latest.value < peak, latest.value <= peak * Self.droppedRatio {
+            status = .dropped
+            conclusion = "最近一次 \(latest.value.kg) \(unit)，之前到过 \(peak.kg) \(unit)"
+            buttonLabel = "怎么练回来"
+            question = "\(name) \(conclusion)，怎么练回来？"
         } else if points.count - peakIndex >= Self.plateauMinSessions, plateauDays >= Self.plateauMinDays {
             status = .plateau
             conclusion = "\(Self.weeks(plateauDays)) 周停在 \(peak.kg) \(unit)"

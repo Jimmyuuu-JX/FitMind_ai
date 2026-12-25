@@ -42,6 +42,7 @@ export interface WorkoutSummaryRow {
   ended_at: string | null;
   duration_minutes: number | null;
   notes: string | null;
+  color: string | null;
   sets_count: number;
   total_volume: number;
   muscle_groups: string[];
@@ -56,6 +57,7 @@ export interface WorkoutDetailRow {
   ended_at: string | null;
   duration_minutes: number | null;
   notes: string | null;
+  color: string | null;
   sets: WorkoutSetRow[];
 }
 
@@ -83,6 +85,7 @@ export interface CreateWorkoutInput {
   ended_at?: string | null | undefined;
   duration_minutes?: number | undefined;
   notes?: string | undefined;
+  color?: string | null | undefined;
   sets: SetInput[];
 }
 
@@ -92,6 +95,7 @@ export interface UpdateWorkoutInput {
   ended_at?: string | null | undefined;
   duration_minutes?: number | undefined;
   notes?: string | undefined;
+  color?: string | null | undefined;
 }
 
 export interface UpdateSetInput {
@@ -179,6 +183,7 @@ export async function listWorkoutsByUser(
           w.ended_at,
           w.duration_minutes,
           w.notes,
+          w.color,
           COUNT(DISTINCT s.id)::int AS sets_count,
           COALESCE(
             (
@@ -358,8 +363,8 @@ export async function createWorkoutWithSets(
   return withTransaction(pool, async (client) => {
     const workoutResult = await client.query(
       `
-        INSERT INTO workouts (user_id, performed_at, started_at, ended_at, duration_minutes, notes)
-        VALUES ($1, $2, $3, $4, $5, $6)
+        INSERT INTO workouts (user_id, performed_at, started_at, ended_at, duration_minutes, notes, color)
+        VALUES ($1, $2, $3, $4, $5, $6, $7)
         RETURNING id
       `,
       [
@@ -369,6 +374,7 @@ export async function createWorkoutWithSets(
         input.ended_at ?? null,
         input.duration_minutes ?? null,
         input.notes ?? null,
+        input.color ?? null,
       ],
     );
 
@@ -467,6 +473,11 @@ export async function updateWorkoutByIdForUser(
     if (input.notes !== undefined) {
       fields.push(`notes = $${fields.length + 3}`);
       values.push(input.notes);
+    }
+
+    if (input.color !== undefined) {
+      fields.push(`color = $${fields.length + 3}`);
+      values.push(input.color);
     }
 
     if (fields.length === 0) {
@@ -858,6 +869,7 @@ async function loadWorkoutDetail(
         w.ended_at,
         w.duration_minutes,
         w.notes,
+        w.color,
         COALESCE(
           (
             SELECT json_agg(

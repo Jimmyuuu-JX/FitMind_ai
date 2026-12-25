@@ -29,6 +29,9 @@ struct Exercise: Codable, Identifiable, Equatable, Sendable {
     var equipment: String?
     var defaultRestSeconds: Double?
     var muscles: [Muscle]
+    var techniqueCuesZh: [String]?
+    var commonMistakesZh: [String]?
+    var equipmentNotesZh: String?
 }
 
 struct WorkoutSummary: Codable, Identifiable, Hashable, Sendable {
@@ -40,6 +43,8 @@ struct WorkoutSummary: Codable, Identifiable, Hashable, Sendable {
     var totalVolume: Double?
     var muscleGroups: [String]
     var exerciseIds: [String]?
+    /// 用户挑的颜色，见 `WorkoutColor`；没挑过是空的。
+    var color: String?
 }
 
 struct WorkoutSet: Codable, Equatable, Sendable {
@@ -78,6 +83,7 @@ struct CreateWorkoutRequest: Codable, Equatable, Sendable {
     var endedAt: Date
     var durationMinutes: Int?
     var notes: String?
+    var color: String?
     var sets: [WorkoutSetInput]
 }
 

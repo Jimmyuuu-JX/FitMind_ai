@@ -18,7 +18,7 @@ struct HistoryView: View {
                     case .failed:
                         RetryView(title: "没取到训练记录", detail: "你的记录都还在，再试一次就好。") { await library.load() }
                     case .loaded where library.recent.isEmpty:
-                        EmptyPage(title: "还没有训练记录", detail: "练完一次，日历上就会亮起来。", button: "去今天页开始") {
+                        EmptyPage(title: "还没有训练记录", detail: "练完一次，日历上就会写着练了什么。", button: "去今天页开始") {
                             router.tab = .today
                         }
                     case .loaded:
@@ -26,7 +26,7 @@ struct HistoryView: View {
                         list
                     }
                 }
-                .padding(20)
+                .padding(.horizontal, 12).padding(.vertical, 20)
             }
             .background(Palette.bg)
             .refreshable { await library.load() }
@@ -74,21 +74,23 @@ struct HistoryView: View {
                 arrow("chevron.left", "上个月") { turn(-1) }
                 arrow("chevron.right", "下个月") { turn(1) }.disabled(isCurrentMonth).opacity(isCurrentMonth ? 0.35 : 1)
             }
+            .padding(.horizontal, 16)
             HStack(spacing: 0) {
                 ForEach(["一", "二", "三", "四", "五", "六", "日"], id: \.self) {
                     Text($0).font(.fmSmall).foregroundStyle(Palette.ink3).frame(maxWidth: .infinity)
                 }
             }
+            .padding(.horizontal, 6)
             .accessibilityHidden(true)
             grid
+                .padding(.horizontal, 6)
                 .id(month)
                 .transition(.asymmetric(
                     insertion: .move(edge: movesForward ? .trailing : .leading).combined(with: .opacity),
                     removal: .move(edge: movesForward ? .leading : .trailing).combined(with: .opacity)
                 ))
-            if !workouts.isEmpty { legend }
         }
-        .padding(16)
+        .padding(.vertical, 16)
         .clipShape(.rect(cornerRadius: 20))
         .card()
         .contentShape(.rect)
@@ -107,12 +109,12 @@ struct HistoryView: View {
         let byDay = Dictionary(grouping: workouts) { $0.performedAt.startOfDay }
         let first = month.startOfWeek
         let rows = Int((Double(first.days(to: month.addingMonths(1))) / 7).rounded(.up))
-        return Grid(horizontalSpacing: 0, verticalSpacing: 0) {
+        return Grid(alignment: .top, horizontalSpacing: 0, verticalSpacing: 0) {
             ForEach(0..<rows, id: \.self) { row in
                 GridRow {
                     ForEach(0..<7, id: \.self) { column in
                         let day = first.addingDays(row * 7 + column)
-                        if day.startOfMonth == month { cell(day, byDay[day] ?? []) } else { Color.clear.frame(height: 44) }
+                        if day.startOfMonth == month { cell(day, byDay[day] ?? []) } else { Color.clear.frame(height: 1) }
                     }
                 }
             }
@@ -122,35 +124,42 @@ struct HistoryView: View {
     private func cell(_ day: Date, _ workouts: [WorkoutSummary]) -> some View {
         let isToday = day == Date.now.startOfDay
         return Button { router.detail = workouts.last } label: {
-            VStack(spacing: 4) {
+            VStack(spacing: 3) {
                 Text("\(Calendar.training.component(.day, from: day))")
-                    .font(.fmBody.weight(workouts.isEmpty ? .regular : .semibold)).monospacedDigit()
-                    .foregroundStyle(day > .now ? Palette.ink4 : workouts.isEmpty ? Palette.ink2 : Palette.ink)
-                HStack(spacing: 3) {
-                    ForEach(workouts.suffix(3)) { Circle().fill($0.type.color).frame(width: 6, height: 6) }
-                }
-                .frame(height: 6)
+                    .font(.fmBody.weight(workouts.isEmpty && !isToday ? .regular : .semibold)).monospacedDigit()
+                    .foregroundStyle(
+                        isToday ? Palette.onPrimary : day > .now ? Palette.ink4 : workouts.isEmpty ? Palette.ink2 : Palette.ink
+                    )
+                    .frame(width: 26, height: 26)
+                    .background { if isToday { Circle().fill(Palette.primary) } }
+                ForEach(workouts.suffix(2)) { tag($0) }
+                if workouts.count > 2 { Text("共 \(workouts.count) 次").font(.system(size: 10)).foregroundStyle(Palette.ink3) }
             }
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .overlay { if isToday { Circle().strokeBorder(Palette.primary, lineWidth: 1.5).frame(width: 42, height: 42) } }
+            .frame(maxWidth: .infinity, minHeight: 60, alignment: .top)
+            .padding(.vertical, 3)
             .contentShape(.rect)
         }
-        .buttonStyle(PressStyle(scale: 0.9))
+        .buttonStyle(PressStyle(scale: 0.94))
         .disabled(workouts.isEmpty)
         .accessibilityLabel(day.dayLabel() + (isToday ? "，今天" : ""))
-        .accessibilityValue(workouts.isEmpty ? "" : "练过 " + workouts.map(\.type.rawValue).joined(separator: "、"))
+        .accessibilityValue(workouts.isEmpty ? "" : "练过 " + workouts.map(\.title).joined(separator: "、"))
     }
 
-    private var legend: some View {
-        HStack(spacing: 16) {
-            ForEach(TrainingType.allCases.filter { type in workouts.contains { $0.type == type } }, id: \.self) { type in
-                HStack(spacing: 6) {
-                    Circle().fill(type.color).frame(width: 8, height: 8)
-                    Text(type.rawValue).font(.fmCaption).foregroundStyle(Palette.ink2)
-                }
+    /// 这天练的叫什么。格子窄，字号固定，最多三行。
+    private func tag(_ workout: WorkoutSummary) -> some View {
+        Text(workout.title)
+            .font(.system(size: 10.5, weight: .medium)).foregroundStyle(Palette.ink)
+            .lineLimit(3).multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, 6).padding(.trailing, 2).padding(.vertical, 3)
+            .background {
+                // 每天一块，圆角要一样大，不跟着卡片边缘变。
+                let shape = RoundedRectangle(cornerRadius: 4, style: .circular)
+                shape.fill(workout.tint.opacity(0.24))
+                    .overlay(alignment: .leading) { Rectangle().fill(workout.tint).frame(width: 3) }
+                    .mask(shape)
             }
-            Spacer(minLength: 0)
-        }
+            .padding(.horizontal, 1.5)
     }
 
     private var title: String {
@@ -172,7 +181,7 @@ struct HistoryView: View {
         } else if !workouts.isEmpty {
             WorkoutRows(workouts: workouts)
         } else if !isLoadingMonth {
-            DashedPlaceholder(text: "练过的日子会在日历上点亮")
+            DashedPlaceholder(text: "练过的日子会写在日历上")
         }
     }
 }

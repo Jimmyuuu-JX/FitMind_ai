@@ -18,6 +18,7 @@ struct ExercisePicker: View {
     @State private var query = ""
     @State private var part: BodyPart?
     @State private var chosen: [String] = []
+    @State private var shown: Exercise?
 
     init(purpose: PickerPurpose, present: Set<String>, part: BodyPart? = nil, onPick: @escaping ([String]) -> Void) {
         self.purpose = purpose
@@ -46,6 +47,7 @@ struct ExercisePicker: View {
                 }
                 .animation(.snappy, value: chosen.isEmpty)
         }
+        .sheet(item: $shown) { ExerciseDetailSheet(exercise: $0) }
         .presentationDragIndicator(.visible)
         .sensoryFeedback(.selection, trigger: chosen)
     }
@@ -102,29 +104,35 @@ struct ExercisePicker: View {
         ForEach(exercises) { exercise in
             let isPresent = present.contains(exercise.id)
             let isChosen = chosen.contains(exercise.id)
-            Button { choose(exercise.id) } label: {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(exercise.nameZh).font(.fmRow).foregroundStyle(isPresent ? Palette.ink3 : Palette.ink)
-                        Text([exercise.bodyPart.rawValue, exercise.equipmentLabel].compactMap(\.self).joined(separator: " · "))
-                            .font(.fmCaption).foregroundStyle(Palette.ink3)
+            HStack(spacing: 12) {
+                // 点图看怎么做，点其他地方就是选它。
+                Button { shown = exercise } label: { ExerciseFigure(exercise: exercise, size: 60) }
+                    .buttonStyle(.borderless).accessibilityLabel("看\(exercise.nameZh)怎么做")
+                Button { choose(exercise.id) } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(exercise.nameZh).font(.fmRow).foregroundStyle(isPresent ? Palette.ink3 : Palette.ink)
+                            Text([exercise.bodyPart.rawValue, exercise.equipmentLabel].compactMap(\.self).joined(separator: " · "))
+                                .font(.fmCaption).foregroundStyle(Palette.ink3)
+                        }
+                        Spacer()
+                        if isPresent {
+                            Text("已在训练里").font(.fmCaption).foregroundStyle(Palette.ink3)
+                        } else if purpose == .add {
+                            Image(systemName: isChosen ? "checkmark.circle.fill" : "plus.circle")
+                                .font(.system(size: 22))
+                                .foregroundStyle(isChosen ? Palette.primary : Palette.ink4)
+                                .contentTransition(.symbolEffect(.replace))
+                        }
                     }
-                    Spacer()
-                    if isPresent {
-                        Text("已在训练里").font(.fmCaption).foregroundStyle(Palette.ink3)
-                    } else if purpose == .add {
-                        Image(systemName: isChosen ? "checkmark.circle.fill" : "plus.circle")
-                            .font(.system(size: 22))
-                            .foregroundStyle(isChosen ? Palette.primary : Palette.ink4)
-                            .contentTransition(.symbolEffect(.replace))
-                    }
+                    .frame(minHeight: 60).contentShape(.rect)
                 }
-                .frame(minHeight: 44).contentShape(.rect)
+                .buttonStyle(.borderless)
+                .disabled(isPresent)
+                .accessibilityAddTraits(isChosen ? .isSelected : [])
             }
-            .buttonStyle(.plain)
-            .disabled(isPresent)
-            .accessibilityAddTraits(isChosen ? .isSelected : [])
         }
+        .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 16))
         .listRowBackground(Palette.card)
     }
 

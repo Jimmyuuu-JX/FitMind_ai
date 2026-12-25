@@ -1,3 +1,17 @@
+/**
+ * Colours a user can give a workout. The server stores the name; each client
+ * picks its own shades.
+ */
+export type WorkoutColor =
+  | "pink"
+  | "red"
+  | "orange"
+  | "yellow"
+  | "green"
+  | "teal"
+  | "blue"
+  | "purple";
+
 export interface WorkoutSetDto {
   id: string;
   exercise_id: string;
@@ -21,6 +35,8 @@ export interface WorkoutSummaryDto {
   ended_at: string | null;
   duration_minutes: number | null;
   notes: string | null;
+  /** Null when the user picked none. Absent on nested summaries. */
+  color?: WorkoutColor | null | undefined;
   sets_count: number;
   /** Present on APIs that include list-level volume aggregation. */
   total_volume?: number | undefined;
@@ -39,6 +55,7 @@ export interface WorkoutDetailDto {
   ended_at: string | null;
   duration_minutes: number | null;
   notes: string | null;
+  color?: WorkoutColor | null | undefined;
   sets: WorkoutSetDto[];
 }
 
@@ -62,6 +79,7 @@ export interface CreateWorkoutRequest {
   ended_at?: string | null | undefined;
   duration_minutes?: number | undefined;
   notes?: string | undefined;
+  color?: WorkoutColor | null | undefined;
   sets: WorkoutSetInput[];
 }
 
@@ -71,6 +89,8 @@ export interface UpdateWorkoutRequest {
   ended_at?: string | null | undefined;
   duration_minutes?: number | undefined;
   notes?: string | undefined;
+  /** Null clears the picked colour. */
+  color?: WorkoutColor | null | undefined;
 }
 
 export type AddWorkoutSetRequest = WorkoutSetInput;

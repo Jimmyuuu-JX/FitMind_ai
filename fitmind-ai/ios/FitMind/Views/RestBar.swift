@@ -26,7 +26,7 @@ struct RestBar: View {
                 } else {
                     button("−15", label: "少休息 15 秒") { session.adjustRest(by: -15) }
                     button("+15", label: "多休息 15 秒") { session.adjustRest(by: 15) }
-                    button("跳过", label: "跳过休息", action: session.endRest)
+                    button("不歇了", label: "不歇了", action: session.endRest)
                 }
             }
             if !isFinished {

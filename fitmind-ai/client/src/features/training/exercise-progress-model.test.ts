@@ -117,6 +117,39 @@ describe("lapsed: the latest session is 14 or more days ago", () => {
   });
 });
 
+describe("dropped", () => {
+  it("says the latest is far below the peak instead of calling it a plateau", () => {
+    const model = build([
+      session("2026-10-01", 75),
+      session("2026-10-20", 72.5),
+      session("2026-11-22", 40),
+    ]);
+
+    expect(model.status).toBe("dropped");
+    expect(model.conclusion).toBe("最近一次 40 kg，之前到过 75 kg");
+    expect(model.plateau).toBeNull();
+    expect(model.question).toBe(
+      "杠铃卧推 最近一次 40 kg，之前到过 75 kg，怎么练回来？",
+    );
+  });
+
+  it("starts at 10% below the peak", () => {
+    const at = build([
+      session("2026-10-01", 100),
+      session("2026-10-20", 100),
+      session("2026-11-22", 90),
+    ]);
+    const above = build([
+      session("2026-10-01", 100),
+      session("2026-10-20", 100),
+      session("2026-11-22", 92.5),
+    ]);
+
+    expect(at.status).toBe("dropped");
+    expect(above.status).toBe("plateau");
+  });
+});
+
 describe("plateau", () => {
   it("measures from the first time the top value appeared to the latest", () => {
     const model = build([

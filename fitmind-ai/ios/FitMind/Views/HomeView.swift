@@ -20,6 +20,8 @@ struct HomeView: View {
             .refreshable { await library.load() }
             .navigationTitle("\(greeting)，\(user.shownName)")
             .toolbar {
+                NavigationLink { ExerciseLibraryView() } label: { Image(systemName: "figure.strengthtraining.traditional") }
+                    .accessibilityLabel("动作库")
                 NavigationLink { ProfileView(user: user) } label: { Image(systemName: "person.crop.circle") }
                     .accessibilityLabel("我的")
             }

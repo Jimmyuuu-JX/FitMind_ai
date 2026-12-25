@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  AnswerStream,
   answerToHistoryText,
   buildCoachAnswer,
   coachIntentFor,
   compactToolOutputForModel,
   splitFollowUps,
+  withoutToolMarkup,
   type CoachToolRun,
 } from "./coach-answer.js";
 
@@ -149,5 +151,22 @@ describe("splitFollowUps", () => {
       text: "笑话。",
       followUps: [],
     });
+  });
+});
+
+describe("tool calls written out as text", () => {
+  const leaked =
+    '建议练胸。\n<｜｜DSML｜｜calls>\n<｜｜DSML｜｜invoke name="propose_workout">';
+
+  it("cuts the reply there", () => {
+    expect(withoutToolMarkup(leaked)).toBe("建议练胸。\n");
+    expect(withoutToolMarkup("RPE < 8 就加重量")).toBe("RPE < 8 就加重量");
+  });
+
+  it("never streams any of it, one character at a time", () => {
+    const stream = new AnswerStream();
+    const sent = [...leaked].map((piece) => stream.push(piece)).join("");
+
+    expect(sent).toBe("建议练胸。");
   });
 });

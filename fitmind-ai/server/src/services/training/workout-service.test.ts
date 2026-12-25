@@ -72,6 +72,7 @@ const workoutDetailRow = {
   ended_at: "2026-05-01T11:15:00.000Z",
   duration_minutes: 75,
   notes: "leg day",
+  color: null,
   sets: [workoutSetRow],
 };
 
@@ -90,6 +91,7 @@ describe("workout-service", () => {
           ended_at: "2026-05-01T11:15:00.000Z",
           duration_minutes: 75,
           notes: "leg day",
+          color: null,
           sets_count: 3,
           total_volume: 1500,
           muscle_groups: ["legs", "glutes"],
@@ -110,6 +112,7 @@ describe("workout-service", () => {
           ended_at: "2026-05-01T11:15:00.000Z",
           duration_minutes: 75,
           notes: "leg day",
+          color: null,
           sets_count: 3,
           total_volume: 1500,
           muscle_groups: ["legs", "glutes"],

@@ -43,6 +43,7 @@ export type {
   DeleteEntityResponseData,
   UpdateWorkoutRequest,
   UpdateWorkoutSetRequest,
+  WorkoutColor,
   WorkoutDetailDto,
   WorkoutDetailResponseData,
   WorkoutListResponseData,

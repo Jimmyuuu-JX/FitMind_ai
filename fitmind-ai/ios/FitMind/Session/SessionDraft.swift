@@ -5,6 +5,8 @@ struct SessionDraft: Codable, Equatable, Sendable {
     var startedAt: Date
     var exercises: [DraftExercise] = []
     var note = ""
+    /// 照着练的那次挑过颜色，这次跟着用。
+    var color: String?
     var rest: RestState?
     /// 正在练的动作；空就从头找第一组没做的。
     var focusID: String?
@@ -194,9 +196,14 @@ extension DraftExercise {
     /// 「上次 100 kg × 5 × 3」；各组不同就逐组列出。
     var previousSummary: String? { Self.summary(of: previous) }
 
-    private static func summary(of sets: [PreviousSet]) -> String? {
-        let working = sets.filter { !$0.isWarmup }
-        let shown = working.isEmpty ? sets : working
+    private static func summary(of sets: [PreviousSet]) -> String? { sets.summary }
+}
+
+extension [PreviousSet] {
+    /// 「100 kg × 5 × 3」；各组不同就逐组列出。有正式组就不写热身。
+    var summary: String? {
+        let working = filter { !$0.isWarmup }
+        let shown = working.isEmpty ? self : working
         guard let first = shown.first else { return nil }
         if shown.allSatisfy({ $0.weightKg == first.weightKg && $0.reps == first.reps }) {
             return shown.count > 1 ? "\(first.loadText) × \(shown.count)" : first.loadText
@@ -262,15 +269,13 @@ extension SessionDraft {
     /// 练完就把下次定好：这次做的加上之前那次，按同一套规则算。
     func nextTimes(now: Date) -> [SessionStore.NextTime] {
         exercises.compactMap { exercise in
-            let done = exercise.sets.filter { $0.isCompleted && exercise.isValid($0) }.map {
-                PreviousSet(weightKg: $0.weightKg ?? 0, reps: $0.reps ?? 0, isWarmup: $0.isWarmup, rpe: $0.effort.rpe)
-            }
+            let done = exercise.done
             guard done.contains(where: { !$0.isWarmup }) else { return nil }
             var history = [PastSession(date: now, sets: done)]
             if !exercise.previous.isEmpty { history.append(PastSession(date: now, sets: exercise.previous)) }
             let plan = LoadRule.opening(history: history, step: exercise.step ?? 2.5, now: now)
             guard let top = plan.sets.filter({ !$0.isWarmup }).max(by: { $0.weightKg < $1.weightKg }) else { return nil }
-            return .init(id: exercise.id, name: exercise.name, load: top.loadText, note: plan.note)
+            return .init(id: exercise.id, name: exercise.name, load: top.loadText, note: plan.note, gain: exercise.gain)
         }
     }
 
@@ -293,7 +298,7 @@ extension SessionDraft {
             performedAt: startedAt, startedAt: startedAt,
             endedAt: max(endedAt, startedAt.addingTimeInterval(1)),
             durationMinutes: minutes > 0 ? minutes : nil,
-            notes: trimmed.isEmpty ? nil : trimmed, sets: sets
+            notes: trimmed.isEmpty ? nil : trimmed, color: color, sets: sets
         )
     }
 }

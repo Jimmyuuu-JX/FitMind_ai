@@ -39,7 +39,9 @@ struct SessionDraftTests {
         draft.exercises.append(DraftExercise(
             id: "b", name: "俯卧撑", allowsBlankWeight: true, sets: [DraftSet(reps: 12, isCompleted: true)]
         ))
+        draft.color = "purple"
         let request = try #require(draft.makeRequest(endedAt: draft.startedAt.addingTimeInterval(3000)))
+        #expect(request.color == "purple")
         #expect(request.sets.map(\.setIndex) == [1, 2, 1])
         #expect(request.sets.map(\.weightKg) == [100, 90, 0])
         #expect(request.sets.map(\.rpe) == [8, 9, 8])

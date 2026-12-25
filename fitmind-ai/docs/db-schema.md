@@ -146,6 +146,7 @@ CREATE TABLE workouts (
   performed_at    TIMESTAMPTZ NOT NULL,           -- 训练发生时间
   duration_minutes INT,
   notes           TEXT,
+  color           TEXT,          -- 用户挑的颜色，CHECK 限定八个名字；空表示没挑过
   created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

@@ -146,6 +146,21 @@ export function cleanAnswerText(text: string): string {
     .join("\n");
 }
 
+const TOOL_MARKUP = /<\/?\s*[|｜]/u;
+
+/**
+ * Cuts a reply at the first tool call written out as text. A model that is not
+ * allowed another call sometimes does that, and none of it is for the user.
+ *
+ * @param text - The model's reply, whole or the part received so far.
+ * @returns The part before it.
+ */
+export function withoutToolMarkup(text: string): string {
+  const index = text.search(TOOL_MARKUP);
+
+  return index === -1 ? text : text.slice(0, index);
+}
+
 const FOLLOW_UP_LABEL = "追问";
 /** Without the colon the model is talking about the line, which is dropped. */
 const FOLLOW_UP_LINE = /^\s*追问(?:\s*[:：]\s*(.*)|.*)$/u;
@@ -188,22 +203,22 @@ export function splitFollowUps(reply: string): {
 
 /** The part of an unfinished reply that is certain to stay as it is. */
 function settledText(raw: string): string {
-  const { text } = splitFollowUps(raw);
+  const { text } = splitFollowUps(withoutToolMarkup(raw));
   const lastBreak = text.lastIndexOf("\n");
   const lastLine = text.slice(lastBreak + 1).trim();
   const mayBeLabel = lastLine !== "" && FOLLOW_UP_LABEL.startsWith(lastLine);
 
   return cleanAnswerText(
     mayBeLabel ? text.slice(0, Math.max(0, lastBreak)) : text,
-  ).replace(/[*#\s]+$/u, "");
+  ).replace(/[*#\s</]+$/u, "");
 }
 
 /**
  * Passes a reply on while it is being written.
  *
  * What it sends is always the beginning of the cleaned final text, so the
- * pieces add up to the stored answer. Marks that may still turn into bold or a
- * heading, or into the line with follow-up questions, are held back until the
+ * pieces add up to the stored answer. Marks that may still turn into bold, a
+ * heading or a tool call, or into the line with follow-up questions, are held back until the
  * next piece decides.
  */
 export class AnswerStream {

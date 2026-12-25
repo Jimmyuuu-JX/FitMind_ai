@@ -8,6 +8,10 @@ import type { AiToolDefinition } from "./tool-types.js";
 
 export const PROPOSE_WORKOUT_TOOL_NAME = "propose_workout";
 
+type Exercise = Awaited<
+  ReturnType<typeof searchDictionaryExercises>
+>["items"][number];
+
 const argsSchema = z
   .object({
     title: z.string().trim().min(1).max(20),
@@ -39,7 +43,8 @@ export interface WorkoutProposal {
     reps: number;
   }>;
   /**
-   * Names left out: unknown, or ruled out by the user's equipment or injuries.
+   * Names left out: unknown, or ruled out by the user's equipment or injuries
+   * with nothing similar to take their place.
    * The reason is not given, because the result goes to the model provider and
    * injury data must stay on this server.
    */
@@ -58,6 +63,9 @@ export interface WorkoutProposalContext {
 /**
  * Resolves the proposed exercise names against the dictionary.
  *
+ * An exercise the user cannot do is swapped here for one they can, not by asking
+ * the model again: its calls per turn are limited.
+ *
  * It writes nothing. Loads are left out on purpose: the app sets them from the
  * user's records with fixed rules, so the model cannot invent a weight here.
  *
@@ -71,6 +79,11 @@ export async function proposeWorkout(
   context: WorkoutProposalContext,
 ): Promise<WorkoutProposal> {
   const dictionary = await searchDictionaryExercises({});
+  // Bodyweight needs nothing, whatever equipment the user listed.
+  const equipment =
+    context.availableEquipment.length === 0
+      ? []
+      : [...context.availableEquipment, "bodyweight"];
   const allowed = new Set(
     dictionary.items
       .filter((exercise) =>
@@ -82,7 +95,7 @@ export async function proposeWorkout(
               .filter((muscle) => muscle.is_primary)
               .map((muscle) => muscle.code),
           },
-          context.availableEquipment,
+          equipment,
           context.injuries,
         ),
       )
@@ -91,22 +104,64 @@ export async function proposeWorkout(
   const setsLately = (id: string): number => context.recentSets.get(id) ?? 0;
   const chosen = new Map<string, WorkoutProposal["exercises"][number]>();
   const leftOut: string[] = [];
+  const byId = new Map(dictionary.items.map((item) => [item.id, item]));
 
-  for (const { name, sets, reps } of args.exercises) {
-    const best = matchExercise(name, dictionary.items)
-      .candidate_exercises.filter((item) => allowed.has(item.exercise_id))
-      .sort((a, b) => setsLately(b.exercise_id) - setsLately(a.exercise_id))[0];
+  const wanted = args.exercises.map(({ name, sets, reps }) => {
+    const candidates = matchExercise(
+      name,
+      dictionary.items,
+    ).candidate_exercises.flatMap((item) => byId.get(item.exercise_id) ?? []);
+
+    return {
+      name,
+      sets,
+      reps,
+      closest: candidates[0],
+      match: candidates
+        .filter((item) => allowed.has(item.id))
+        .sort((a, b) => setsLately(b.id) - setsLately(a.id))[0],
+    };
+  });
+  const matched = new Set(wanted.map((item) => item.match?.id));
+
+  for (const { name, sets, reps, closest, match } of wanted) {
+    const best = match ?? similarTo(closest);
 
     if (best === undefined) {
       leftOut.push(name);
-    } else if (!chosen.has(best.exercise_id)) {
-      chosen.set(best.exercise_id, {
-        exercise_id: best.exercise_id,
-        exercise_name: best.exercise_name,
+    } else if (!chosen.has(best.id)) {
+      chosen.set(best.id, {
+        exercise_id: best.id,
+        exercise_name: best.name_zh,
         sets,
         reps,
       });
     }
+  }
+
+  /** An allowed exercise for the same main muscle, the same movement first. */
+  function similarTo(closest: Exercise | undefined): Exercise | undefined {
+    if (closest === undefined) {
+      return undefined;
+    }
+
+    const muscles = new Set(mainMusclesOf(closest));
+    const isSameMovement = (item: Exercise): boolean =>
+      item.movement_pattern === closest.movement_pattern;
+
+    return dictionary.items
+      .filter(
+        (item) =>
+          allowed.has(item.id) &&
+          !chosen.has(item.id) &&
+          !matched.has(item.id) &&
+          mainMusclesOf(item).some((code) => muscles.has(code)),
+      )
+      .sort(
+        (a, b) =>
+          Number(isSameMovement(b)) - Number(isSameMovement(a)) ||
+          setsLately(b.id) - setsLately(a.id),
+      )[0];
   }
 
   if (chosen.size === 0) {
@@ -119,6 +174,12 @@ export async function proposeWorkout(
     exercises: [...chosen.values()],
     left_out: leftOut,
   };
+}
+
+function mainMusclesOf(exercise: Exercise): string[] {
+  return exercise.muscles
+    .filter((muscle) => muscle.is_primary)
+    .map((muscle) => muscle.code);
 }
 
 /** Builds the tool; the caller supplies how to read recent training. */

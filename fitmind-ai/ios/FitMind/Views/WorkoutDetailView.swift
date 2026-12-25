@@ -8,6 +8,8 @@ struct WorkoutDetailView: View {
     @State private var isDeleting = false
     @State private var deleteFailed = false
     @State private var edit: WorkoutEdit?
+    @State private var shown: Exercise?
+    @State private var colorFailed = false
     @Environment(WorkoutLibrary.self) private var library
     @Environment(SessionStore.self) private var session
     @Environment(Router.self) private var router
@@ -23,6 +25,7 @@ struct WorkoutDetailView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     if sameDay.count > 1 { dayPicker }
                     facts
+                    colors
                     if let detail {
                         ForEach(detail.groups(order: workout.exerciseIds ?? [])) { group($0) }
                     } else if hasFailed {
@@ -53,6 +56,12 @@ struct WorkoutDetailView: View {
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(28)
         .task(id: workout.id) { await load() }
+        .sheet(item: $shown) { ExerciseDetailSheet(exercise: $0) }
+        .alert("颜色没存上", isPresented: $colorFailed) {
+            Button("好") {}
+        } message: {
+            Text("已经变回原来的，稍后再试。")
+        }
         .sheet(item: $edit) { edit in
             WorkoutEditView(edit) { show($0) }
         }
@@ -118,6 +127,46 @@ struct WorkoutDetailView: View {
         .card()
     }
 
+    /// 日历和列表里用什么颜色。第一个是不挑，按练的部位来。
+    private var colors: some View {
+        HStack(spacing: 0) {
+            swatch(nil)
+            ForEach(WorkoutColor.allCases, id: \.self, content: swatch)
+        }
+        .padding(.horizontal, 8).padding(.vertical, 4)
+        .card()
+        .sensoryFeedback(.selection, trigger: workout.color)
+    }
+
+    private func swatch(_ color: WorkoutColor?) -> some View {
+        let isOn = workout.color == color?.rawValue
+        return Button { paint(color) } label: {
+            Circle().fill(color?.color ?? workout.type.color).frame(width: 26, height: 26)
+                .overlay {
+                    if color == nil { Text("默认").font(.system(size: 10, weight: .bold)).foregroundStyle(Palette.card) }
+                }
+                .padding(4)
+                .overlay { Circle().strokeBorder(Palette.ink, lineWidth: 2).opacity(isOn ? 1 : 0) }
+                .frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
+        }
+        .buttonStyle(PressStyle(scale: 0.88))
+        .accessibilityLabel(color?.label ?? "默认颜色")
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+
+    private func paint(_ color: WorkoutColor?) {
+        let before = workout.color
+        guard color?.rawValue != before else { return }
+        workout.color = color?.rawValue
+        let id = workout.id
+        Task {
+            do { try await library.setColor(color, of: id) } catch {
+                if workout.id == id { workout.color = before }
+                colorFailed = true
+            }
+        }
+    }
+
     private func fact(_ value: String, _ label: String) -> some View {
         VStack(spacing: 4) {
             Text(value).font(.fmHeading).monospacedDigit().foregroundStyle(Palette.ink)
@@ -136,7 +185,11 @@ struct WorkoutDetailView: View {
             return "\(number)"
         }
         return VStack(alignment: .leading, spacing: 8) {
-            HStack {
+            HStack(spacing: 12) {
+                if let exercise = library.exercises[group.id] {
+                    Button { shown = exercise } label: { ExerciseFigure(exercise: exercise, size: 48) }
+                        .buttonStyle(PressStyle()).accessibilityLabel("看\(exercise.nameZh)怎么做")
+                }
                 Text(library.exercises[group.id]?.nameZh ?? "未知动作").font(.fmHeading).foregroundStyle(Palette.ink)
                 Spacer()
                 if group.volume > 0 {

@@ -36,6 +36,14 @@ struct ExerciseProgressTests {
         #expect(result.best?.id == "1")
     }
 
+    @Test func aDropIsNotAPlateau() {
+        let result = progress([(60, 75), (36, 72.5), (1, 40)])
+        #expect(result.status == .dropped)
+        #expect(result.conclusion == "最近一次 40 kg，之前到过 75 kg")
+        #expect(result.plateau == nil)
+        #expect(progress([(60, 100), (36, 100), (1, 92.5)]).status == .plateau)
+    }
+
     @Test func gapComesBeforeEverythingElse() {
         let result = progress([(60, 70), (45, 77.5), (22, 77.5)])
         #expect(result.status == .gap)

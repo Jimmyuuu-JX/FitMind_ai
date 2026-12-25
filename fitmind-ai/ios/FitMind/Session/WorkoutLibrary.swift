@@ -114,16 +114,62 @@ final class WorkoutLibrary {
         }
     }
 
+    /// 改颜色先在手机上变，没存上再变回去。
+    func setColor(_ color: WorkoutColor?, of workoutID: String) async throws {
+        guard let index = recent.firstIndex(where: { $0.id == workoutID }) else { return }
+        let before = recent[index].color
+        recent[index].color = color?.rawValue
+        do {
+            try await api.patch("/api/workouts/\(workoutID)", body: WorkoutColorPatch(color: color))
+        } catch {
+            if let index = recent.firstIndex(where: { $0.id == workoutID }) { recent[index].color = before }
+            if error as? APIError == .unauthorized { onUnauthorized() }
+            throw error
+        }
+    }
+
+    /// 这次破了哪些纪录，按训练里的顺序，最多三个。
+    func newRecords(in exercises: [DraftExercise], workoutID: String) async -> [NewRecord] {
+        var records: [NewRecord] = []
+        for exercise in exercises where !exercise.done.isEmpty && !exercise.previous.isEmpty {
+            guard records.count < NewRecord.limit else { break }
+            let response: ExerciseProgressResponse? = try? await analysis(
+                "exercise-progress", from: Date(timeIntervalSince1970: 946_728_000), extra: ["exercise_id": exercise.id]
+            )
+            guard let response, let record = NewRecord(exercise: exercise, sessions: response.sessions, workoutID: workoutID)
+            else { continue }
+            records.append(record)
+        }
+        return records
+    }
+
     /// 按最近两次练它的情况，定好这次每组做多少。
     func prepared(_ exercise: Exercise) async throws -> DraftExercise {
-        var ids = recent.filter { $0.exerciseIds?.contains(exercise.id) == true }.prefix(2).map(\.id)
+        DraftExercise(exercise, history: try await history(of: exercise, limit: 2))
+    }
+
+    func lastSession(of exercise: Exercise) async throws -> PastSession? {
+        try await history(of: exercise, limit: 1).first
+    }
+
+    private func history(of exercise: Exercise, limit: Int) async throws -> [PastSession] {
+        var ids = recent.filter { $0.exerciseIds?.contains(exercise.id) == true }.prefix(limit).map(\.id)
         if ids.isEmpty, let older = try await latestWorkout(with: exercise.id) { ids = [older] }
         var history: [PastSession] = []
         for id in ids {
             let detail = try await detail(id)
             history.append(PastSession(date: detail.performedAt, sets: detail.previousSets(of: exercise.id)))
         }
-        return DraftExercise(exercise, history: history)
+        return history
+    }
+
+    /// 常练的动作，练得多的在前，一样多的看谁更近。
+    var usualExerciseIDs: [String] {
+        let recency = recentExerciseIDs
+        let counts = Dictionary(recent.prefix(60).flatMap { $0.exerciseIds ?? [] }.map { ($0, 1) }, uniquingKeysWith: +)
+        return recency.enumerated()
+            .sorted { (-(counts[$0.element] ?? 0), $0.offset) < (-(counts[$1.element] ?? 0), $1.offset) }
+            .map(\.element)
     }
 
     /// 最近练过的动作，新的在前。

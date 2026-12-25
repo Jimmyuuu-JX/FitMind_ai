@@ -34,4 +34,12 @@ describe("workout schemas", () => {
       }),
     ).toThrow();
   });
+
+  it("takes a known colour, and null to clear it", () => {
+    expect(updateWorkoutSchema.parse({ color: "purple" })).toEqual({
+      color: "purple",
+    });
+    expect(updateWorkoutSchema.parse({ color: null })).toEqual({ color: null });
+    expect(() => updateWorkoutSchema.parse({ color: "#ff0000" })).toThrow();
+  });
 });

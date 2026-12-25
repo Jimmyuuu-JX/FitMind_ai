@@ -19,6 +19,9 @@ struct SummaryView: View {
                     }
                     .lineLimit(1).minimumScaleFactor(0.5)
                     Text("\(max(1, Int(summary.duration / 60))) 分钟 · \(summary.sets) 组").font(.fmRow).monospacedDigit()
+                    if let comparison = summary.comparison {
+                        Text(comparison).font(.fmHeading).monospacedDigit().padding(.top, 8)
+                    }
                     if let end = summary.countedUntil {
                         Text("时长算到最后一组：\(end.momentLabel())").font(.fmCaption).opacity(0.8)
                     }
@@ -29,9 +32,11 @@ struct SummaryView: View {
                 .foregroundStyle(Palette.onSun)
                 .accessibilityElement(children: .combine)
                 .padding(.top, 72)
+                if !summary.records.isEmpty { records.transition(.scale(scale: 0.9).combined(with: .opacity)) }
                 if !summary.next.isEmpty { nextTime }
             }
             .padding(20)
+            .animation(.bouncy(duration: 0.45), value: summary.records)
         }
         .scrollBounceBehavior(.basedOnSize)
         .safeAreaInset(edge: .bottom) {
@@ -54,6 +59,25 @@ struct SummaryView: View {
             ? (String(format: "%.1f", shownVolume / 1000), "吨") : ("\(Int(shownVolume.rounded()))", "kg")
     }
 
+    private var records: some View {
+        VStack(spacing: 8) {
+            ForEach(summary.records) { record in
+                HStack(spacing: 10) {
+                    Image(systemName: "trophy.fill").foregroundStyle(Palette.sun).accessibilityHidden(true)
+                    Text(record.name).font(.fmRow.weight(.semibold))
+                    Spacer(minLength: 8)
+                    Text(record.load).font(.fmHeading).monospacedDigit()
+                    Text("新纪录").font(.fmCaption).foregroundStyle(Palette.sun)
+                }
+                .lineLimit(1).minimumScaleFactor(0.75)
+                .foregroundStyle(.white)
+                .padding(.horizontal, 16).frame(minHeight: 52)
+                .background(Palette.onSun, in: .rect(cornerRadius: 16))
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
     private var nextTime: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("下次").font(.fmHeading).foregroundStyle(Palette.ink).padding(.bottom, 8)
@@ -61,6 +85,7 @@ struct SummaryView: View {
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.name).font(.fmRow).foregroundStyle(Palette.ink)
+                        if let gain = item.gain { Text("这次\(gain)").font(.fmCaption).monospacedDigit().foregroundStyle(Palette.ok) }
                         if let note = item.note { Text(note).font(.fmCaption).foregroundStyle(Palette.primary) }
                     }
                     Spacer()

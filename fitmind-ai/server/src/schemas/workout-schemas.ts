@@ -1,5 +1,19 @@
 import { z } from "zod";
 
+/** Same names as the CHECK on `workouts.color`. */
+export const WORKOUT_COLORS = [
+  "pink",
+  "red",
+  "orange",
+  "yellow",
+  "green",
+  "teal",
+  "blue",
+  "purple",
+] as const;
+
+export type WorkoutColor = (typeof WORKOUT_COLORS)[number];
+
 const isoDatetimeSchema = z.string().datetime({ offset: true });
 
 const optionalTrimmedStringSchema = z.string().trim().max(2000).optional();
@@ -25,6 +39,7 @@ export const createWorkoutSchema = z
     ended_at: isoDatetimeSchema.nullable().optional(),
     duration_minutes: positiveIntegerSchema.optional(),
     notes: optionalTrimmedStringSchema,
+    color: z.enum(WORKOUT_COLORS).nullable().optional(),
     sets: z.array(setInputSchema).min(1),
   })
   .refine(hasValidTimeRange, {
@@ -39,6 +54,7 @@ export const updateWorkoutSchema = z
     ended_at: isoDatetimeSchema.nullable().optional(),
     duration_minutes: positiveIntegerSchema.optional(),
     notes: optionalTrimmedStringSchema,
+    color: z.enum(WORKOUT_COLORS).nullable().optional(),
   })
   .refine((value) => Object.keys(value).length > 0, {
     message: "At least one field is required",

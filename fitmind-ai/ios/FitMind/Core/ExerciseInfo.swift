@@ -16,6 +16,31 @@ enum BodyPart: String, CaseIterable, Sendable {
     }
 }
 
+extension Exercise.Muscle {
+    var label: String? {
+        switch code {
+        case "chest": "胸"
+        case "upper_chest": "上胸"
+        case "back": "背"
+        case "lats": "背阔肌"
+        case "upper_back": "上背"
+        case "legs": "腿"
+        case "quads": "股四头"
+        case "hamstrings": "腘绳肌"
+        case "glutes": "臀"
+        case "calves": "小腿"
+        case "shoulders": "肩"
+        case "front_delts": "肩前束"
+        case "side_delts": "肩中束"
+        case "rear_delts": "肩后束"
+        case "biceps": "二头"
+        case "triceps": "三头"
+        case "core": "核心"
+        default: nil
+        }
+    }
+}
+
 extension Exercise {
     var bodyPart: BodyPart {
         let muscle = muscles.first(where: \.isPrimary) ?? muscles.first

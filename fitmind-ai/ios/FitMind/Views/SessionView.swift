@@ -29,6 +29,7 @@ private struct ActiveSessionView: View {
     @Environment(SessionStore.self) private var session
     @Environment(WorkoutLibrary.self) private var library
     @State private var picker: PickerPurpose?
+    @State private var shown: Exercise?
     @State private var isNoteOpen = false
     @State private var isConfirmingDiscard = false
     @State private var isConfirmingFinish = false
@@ -65,6 +66,7 @@ private struct ActiveSessionView: View {
                 }
             }
         }
+        .sheet(item: $shown) { ExerciseDetailSheet(exercise: $0) }
         .sheet(isPresented: $isNoteOpen) { NoteEditor(text: draft.note) }
     }
 
@@ -77,7 +79,9 @@ private struct ActiveSessionView: View {
             ScrollViewReader { proxy in
                 List {
                     ForEach(draft.exercises) { exercise in
-                        ExerciseSection(exercise: exercise, draft: draft) { picker = .replace(exercise.id) }
+                        ExerciseSection(exercise: exercise, draft: draft, onShow: { shown = library.exercises[exercise.id] }) {
+                            picker = .replace(exercise.id)
+                        }
                     }
                     Section {
                         Button { picker = .add } label: {
@@ -93,6 +97,7 @@ private struct ActiveSessionView: View {
                                 .font(.fmCaption).foregroundStyle(Palette.ink3)
                         }
                     }
+                    if draft.exercises.isEmpty { UsualExercises(present: []) { session.add([$0]) } }
                 }
                 .listStyle(.insetGrouped)
                 .listSectionSpacing(12)
@@ -157,6 +162,9 @@ private struct ActiveSessionView: View {
         ToolbarItem(placement: .topBarTrailing) {
             Menu("本次训练", systemImage: "ellipsis") {
                 if !showsAll, let next = draft.current {
+                    Button("看动作怎么做", systemImage: "figure.strengthtraining.traditional") {
+                        shown = library.exercises[next.exerciseID]
+                    }
                     Button("器械被占，先练别的", systemImage: "arrow.uturn.right") { session.postpone(next.exerciseID) }
                         .disabled(draft.exercises.count { !$0.isDone } < 2)
                     Button("换个动作", systemImage: "arrow.left.arrow.right") { picker = .replace(next.exerciseID) }
@@ -243,8 +251,10 @@ private struct ProgressLine: View {
 private struct ExerciseSection: View {
     let exercise: DraftExercise
     let draft: SessionDraft
+    var onShow: () -> Void
     var onReplace: () -> Void
     @Environment(SessionStore.self) private var session
+    @Environment(WorkoutLibrary.self) private var library
 
     var body: some View {
         Section {
@@ -270,7 +280,11 @@ private struct ExerciseSection: View {
     }
 
     private var header: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
+            if let known = library.exercises[exercise.id] {
+                Button(action: onShow) { ExerciseFigure(exercise: known, size: 44) }
+                    .buttonStyle(PressStyle()).accessibilityLabel("看\(exercise.name)怎么做")
+            }
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(exercise.name).font(.fmHeading).foregroundStyle(Palette.ink)
@@ -300,6 +314,7 @@ private struct ExerciseSection: View {
             }
             .accessibilityLabel("\(exercise.name) 的更多操作")
         }
+        .padding(.bottom, 8)
         .animation(.snappy, value: exercise.isDone)
         .modifier(PlainRow(top: 8))
     }

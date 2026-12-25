@@ -581,6 +581,7 @@ describe("coach turn", () => {
     const calls = toolChat.runOpenAiCompatibleToolChat.mock.calls;
     expect(calls).toHaveLength(6);
     expect(calls.at(-1)![0].toolChoice).toBe("none");
+    expect(calls.at(-1)![0].messages.at(-1)).toMatchObject({ role: "system" });
     expect(
       calls.slice(0, -1).every(([request]) => request.toolChoice === "auto"),
     ).toBe(true);
@@ -910,6 +911,59 @@ describe("what the client can show", () => {
       workout_draft: DRAFT,
       follow_ups: ["换成哑铃呢", "只有 30 分钟呢"],
     });
+  });
+
+  it("has a promised workout laid out before answering", async () => {
+    toolChat.runOpenAiCompatibleToolChat
+      .mockImplementationOnce(typed(["今天练胸，我已经排好了一套。"]))
+      .mockResolvedValueOnce(
+        reply({
+          toolCalls: [{ id: "c1", name: "propose_workout", arguments: "{}" }],
+        }),
+      )
+      .mockImplementationOnce(typed(["胸练得少，", "今天补上。"]));
+    executor.executeAiTool.mockResolvedValue(DRAFT);
+
+    const { events, response } = await eventsOf({
+      client_features: ["workout_draft"],
+    });
+
+    expect(events.some((event) => event.type === "answer_reset")).toBe(true);
+    expect(response).toMatchObject({
+      answer: { text: "胸练得少，今天补上。" },
+      workout_draft: DRAFT,
+    });
+  });
+
+  it("asks only once for a promised workout", async () => {
+    toolChat.runOpenAiCompatibleToolChat.mockImplementation(
+      typed(["照着练就行。"]),
+    );
+
+    const { response } = await eventsOf({ client_features: ["workout_draft"] });
+
+    expect(toolChat.runOpenAiCompatibleToolChat).toHaveBeenCalledTimes(2);
+    expect(response).toMatchObject({ answer: { text: "照着练就行。" } });
+  });
+
+  it("hands the workout over when the words are only a leaked tool call", async () => {
+    toolChat.runOpenAiCompatibleToolChat
+      .mockResolvedValueOnce(
+        reply({
+          toolCalls: [{ id: "c1", name: "propose_workout", arguments: "{}" }],
+        }),
+      )
+      .mockImplementationOnce(
+        typed(["<｜｜DSML｜｜", 'invoke name="propose_workout">']),
+      );
+    executor.executeAiTool.mockResolvedValue(DRAFT);
+
+    const { events, response } = await eventsOf({
+      client_features: ["workout_draft"],
+    });
+
+    expect(shown(events)).toBe("安排好了，可以直接照着练。");
+    expect(response).toMatchObject({ workout_draft: DRAFT });
   });
 
   it("does not take the proposed sets for something the user did", async () => {

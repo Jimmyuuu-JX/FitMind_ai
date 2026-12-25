@@ -43,11 +43,12 @@ struct PrepareView: View {
                     }
                 } footer: {
                     Text(exercises.isEmpty
-                        ? "先选几个动作，也可以空着开始、边练边加。"
+                        ? "也可以空着开始，边练边加。"
                         : planned.count < exercises.count || planned != exercises
                             ? "时间不够，从最后面减了几组。" : "练的时候随时能改。按住动作可以拖动换顺序，左滑删掉。")
                 }
                 .listRowBackground(Palette.card)
+                if sourceID == nil { UsualExercises(present: Set(exercises.map(\.id))) { add([$0]) } }
             }
             .listSectionSpacing(12)
             .contentMargins(.top, 8, for: .scrollContent)
@@ -62,7 +63,7 @@ struct PrepareView: View {
                 if advice != nil || !sources.isEmpty { sourcePicker.background(Palette.bg) }
             }
             .safeAreaInset(edge: .bottom) {
-                FilledButton(title: "开始训练", icon: "play.fill") { session.start(planned) }
+                FilledButton(title: "开始训练", icon: "play.fill") { session.start(planned, color: library.recent.first { $0.id == sourceID }?.color) }
                     .padding(.horizontal, 20).padding(.vertical, 8)
             }
         }

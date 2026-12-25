@@ -30,7 +30,7 @@ struct WorkoutRows: View {
 
     private func row(_ workout: WorkoutSummary) -> some View {
         HStack(spacing: 12) {
-            Circle().fill(workout.type.color).frame(width: 8, height: 8).accessibilityHidden(true)
+            Circle().fill(workout.tint).frame(width: 8, height: 8).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(workout.title).font(.fmRow.weight(.semibold)).foregroundStyle(Palette.ink)
                 Text(names(workout)).font(.fmCaption).foregroundStyle(Palette.ink2)

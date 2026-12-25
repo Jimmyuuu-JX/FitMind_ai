@@ -29,6 +29,7 @@ SwiftUI 写的原生 app，和网页版共用同一个服务端与账号。为�
 - `FitMind/Core/`：网络、登录、契约类型
 - `FitMind/Session/`：准备、进行中和已存的训练：重量规则、存档、保存、修改、休息提醒、说话记录、锁屏按钮
 - `FitMind/Today/`：今天该练什么
+- `FitMind/Figure/`：动作图。每个动作的起止姿势和器械写在 `ExerciseMotions.swift`，键是动作的 `code`；服务端动作库加了动作要在这里补一条，`FigureTests` 会查漏
 - `FitMind/Analysis/`：进展页的计算
 - `FitMind/Coach/`：教练对话
 - `FitMind/Profile/`：训练档案、身体数据和健康同意；其中的隐私政策版本由 `client/src/features/profile/ios-policy-version.test.ts` 与服务端比对

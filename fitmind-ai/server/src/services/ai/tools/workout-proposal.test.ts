@@ -49,6 +49,14 @@ vi.mock("../../training/dictionary-service.js", () => ({
         "squat",
         "quads",
       ),
+      exercise(
+        "pushup",
+        "push_up_bodyweight",
+        "俯卧撑",
+        "bodyweight",
+        "horizontal_push",
+        "chest",
+      ),
     ],
   }),
 }));
@@ -94,11 +102,57 @@ describe("propose_workout", () => {
       injuryConstraints: ["左膝旧伤"],
     });
 
-    const result = await propose(["杠铃深蹲", "哑铃卧推", "杠铃卧推"]);
+    const result = await propose(["杠铃深蹲", "杠铃卧推", "哑铃卧推"]);
 
-    expect(result.exercises.map((item) => item.exercise_id)).toEqual(["bench"]);
-    expect(result.left_out).toEqual(["杠铃深蹲", "哑铃卧推"]);
+    // 哑铃卧推 becomes 俯卧撑: no equipment, same muscle. Nothing replaces 深蹲.
+    expect(result.exercises.map((item) => item.exercise_id)).toEqual([
+      "bench",
+      "pushup",
+    ]);
+    expect(result.left_out).toEqual(["杠铃深蹲"]);
     expect(JSON.stringify(result)).not.toMatch(/膝|伤|injur/iu);
+  });
+
+  it("allows bodyweight exercises whatever equipment is listed", async () => {
+    profile.getAthleteProfile.mockResolvedValue({
+      availableEquipment: ["barbell"],
+      injuryConstraints: [],
+    });
+
+    const result = await propose(["杠铃卧推", "俯卧撑"]);
+
+    expect(result.exercises.map((item) => item.exercise_id)).toEqual([
+      "bench",
+      "pushup",
+    ]);
+  });
+
+  it("does not swap in an exercise that is also on the list", async () => {
+    profile.getAthleteProfile.mockResolvedValue({
+      availableEquipment: ["barbell"],
+      injuryConstraints: [],
+    });
+
+    const result = await propose(["哑铃卧推", "杠铃卧推"]);
+
+    expect(result.exercises.map((item) => item.exercise_id)).toEqual([
+      "pushup",
+      "bench",
+    ]);
+  });
+
+  it("keeps the sets and reps on a swap, and never repeats an exercise", async () => {
+    profile.getAthleteProfile.mockResolvedValue({
+      availableEquipment: ["bodyweight"],
+      injuryConstraints: [],
+    });
+
+    const result = await propose(["杠铃卧推", "哑铃卧推"]);
+
+    expect(result.exercises).toEqual([
+      { exercise_id: "pushup", exercise_name: "俯卧撑", sets: 4, reps: 8 },
+    ]);
+    expect(result.left_out).toEqual(["哑铃卧推"]);
   });
 
   it("fails when nothing is left, and when the profile cannot be read", async () => {

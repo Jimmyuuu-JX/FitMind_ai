@@ -11,6 +11,10 @@ import {
   updateSetByIdForUser,
   updateWorkoutByIdForUser,
 } from "../../db/repositories/workouts-repository.js";
+import {
+  WORKOUT_COLORS,
+  type WorkoutColor,
+} from "../../schemas/workout-schemas.js";
 import { HttpError } from "../../utils/http-error.js";
 
 const isoDateStringSchema = z.preprocess((value) => {
@@ -50,6 +54,7 @@ export interface WorkoutSummaryDto {
   ended_at: string | null;
   duration_minutes: number | null;
   notes: string | null;
+  color: WorkoutColor | null;
   sets_count: number;
   total_volume: number;
   muscle_groups: string[];
@@ -63,6 +68,7 @@ export interface WorkoutDetailDto {
   ended_at: string | null;
   duration_minutes: number | null;
   notes: string | null;
+  color: WorkoutColor | null;
   sets: WorkoutSetDto[];
 }
 
@@ -72,6 +78,7 @@ export interface CreateWorkoutRequest {
   ended_at?: string | null | undefined;
   duration_minutes?: number | undefined;
   notes?: string | undefined;
+  color?: WorkoutColor | null | undefined;
   sets: AddWorkoutSetRequest[];
 }
 
@@ -81,6 +88,7 @@ export interface UpdateWorkoutRequest {
   ended_at?: string | null | undefined;
   duration_minutes?: number | undefined;
   notes?: string | undefined;
+  color?: WorkoutColor | null | undefined;
 }
 
 export interface AddWorkoutSetRequest {
@@ -142,6 +150,7 @@ const workoutSummaryDtoSchema = z.object({
   ended_at: isoDateStringSchema.nullable(),
   duration_minutes: z.number().int().positive().nullable(),
   notes: z.string().nullable(),
+  color: z.enum(WORKOUT_COLORS).nullable(),
   sets_count: z.number().int().nonnegative(),
   total_volume: z.preprocess(normalizeNumericValue, z.number().nonnegative()),
   muscle_groups: z.array(z.string()),
@@ -155,6 +164,7 @@ const workoutDetailDtoSchema = z.object({
   ended_at: isoDateStringSchema.nullable(),
   duration_minutes: z.number().int().positive().nullable(),
   notes: z.string().nullable(),
+  color: z.enum(WORKOUT_COLORS).nullable(),
   sets: z.array(workoutSetDtoSchema),
 });
 

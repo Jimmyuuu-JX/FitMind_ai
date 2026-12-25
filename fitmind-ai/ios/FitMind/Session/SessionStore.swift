@@ -24,6 +24,9 @@ final class SessionStore {
         var sets: Int
         var volumeKg: Double
         var skippedSets: Int
+        /// 「比上次多 320 kg」；没有能比的就是空的。
+        var comparison: String?
+        var records: [NewRecord] = []
         /// 每个动作下次做多少。
         var next: [NextTime]
     }
@@ -33,6 +36,8 @@ final class SessionStore {
         var name: String
         var load: String
         var note: String?
+        /// 这次比上次好在哪。
+        var gain: String?
     }
 
     struct Preparation: Equatable {
@@ -99,10 +104,11 @@ final class SessionStore {
         isPresented = true
     }
 
-    func start(_ exercises: [DraftExercise]) {
+    func start(_ exercises: [DraftExercise], color: String? = nil) {
         guard draft == nil else { return resume() }
         var next = SessionDraft(startedAt: .now)
         next.exercises = exercises
+        next.color = color
         draft = next
         preparation = nil
         startedTick += 1
@@ -159,16 +165,20 @@ final class SessionStore {
         self.draft?.saveMayHaveLanded = true
         persistNow()
         do {
-            try await saver.save(request, mayHaveLanded: mayHaveLanded)
+            let workoutID = try await saver.save(request, mayHaveLanded: mayHaveLanded)
             summary = Summary(
                 duration: request.endedAt.timeIntervalSince(draft.startedAt), countedUntil: idleSince,
                 sets: request.sets.count,
                 volumeKg: draft.volumeKg, skippedSets: draft.totalSets - draft.completedSets,
-                next: draft.nextTimes(now: now)
+                comparison: draft.comparison, next: draft.nextTimes(now: now)
             )
             notice = nil
             close()
+            // 纪录要问服务端，晚一点补上；没取到就不提。
+            async let records = library.newRecords(in: draft.exercises, workoutID: workoutID)
             await library.load()
+            let found = await records
+            if !found.isEmpty { summary?.records = found }
         } catch {
             rejectedTick += 1
             notice = Notice(text: Self.message(for: error), isError: true)
