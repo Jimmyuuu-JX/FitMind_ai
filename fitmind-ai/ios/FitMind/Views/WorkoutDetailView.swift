@@ -23,6 +23,10 @@ struct WorkoutDetailView: View {
     @State private var deleteFailed = false
     @State private var shown: Exercise?
     @State private var colorFailed = false
+    /// 补记时发出过、没收到结果的请求。
+    @State private var attempt: CreateWorkoutRequest?
+    @State private var savedTick = 0
+    @FocusState private var isWriting: Bool
     @Environment(WorkoutLibrary.self) private var library
     @Environment(SessionStore.self) private var session
     @Environment(\.dismiss) private var dismiss
@@ -31,13 +35,22 @@ struct WorkoutDetailView: View {
         _workout = State(initialValue: workout)
     }
 
+    /// 补记漏掉的一次：同一张页面，从空的开始填。
+    init(missedAt start: Date) {
+        _workout = State(initialValue: WorkoutSummary(id: "", performedAt: start, setsCount: 0, muscleGroups: []))
+        let blank = WorkoutEdit(missedAt: start)
+        _page = State(initialValue: blank)
+        _before = State(initialValue: blank)
+    }
+
+    private var isNew: Bool { workout.id.isEmpty }
     private var isEditing: Bool { before != nil }
     private var isChanged: Bool { before != nil && page != before || saveFailed }
 
     var body: some View {
         ScrollViewReader { proxy in
             List {
-                if isEditing { time } else { overview }
+                if isEditing { time.id(Self.top) } else { overview }
                 if let page {
                     ForEach(page.groups) { section($0) }
                     if isEditing { editingExtras }
@@ -59,10 +72,12 @@ struct WorkoutDetailView: View {
                 reveal(proxy)
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in reveal(proxy) }
+            // 存好了从头看起，不停在底下。
+            .onChange(of: savedTick) { withAnimation(.snappy) { proxy.scrollTo(Self.top, anchor: .top) } }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { bottomPanels }
         .formMessage(message)
-        .navigationTitle(isEditing ? "修改训练" : workout.title).navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(isNew ? "补记训练" : isEditing ? "修改训练" : workout.title).navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(isEditing || isDeleting)
         .toolbar(.hidden, for: .tabBar)
         .toolbar { toolbar }
@@ -73,7 +88,7 @@ struct WorkoutDetailView: View {
         .sheet(item: $shown) { ExerciseDetailSheet(exercise: $0) }
         .sheet(isPresented: $isPicking) {
             ExercisePicker(purpose: .add, present: Set(page?.groups.map(\.id) ?? [])) { ids in
-                page?.add(ids.compactMap { library.exercises[$0] })
+                add(ids)
             }
         }
         .alert("颜色没存上", isPresented: $colorFailed) {
@@ -210,6 +225,8 @@ struct WorkoutDetailView: View {
             .pickerStyle(.segmented)
             .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
         }
+        // 名字已经在标题上了。
+        let note = page?.id == workout.id ? page?.note.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" : ""
         Section {
             HStack(spacing: 8) {
                 fact(workout.totalVolume.map(tonnage) ?? "—", "总重量")
@@ -221,12 +238,25 @@ struct WorkoutDetailView: View {
             .alignmentGuide(.listRowSeparatorLeading) { _ in 16 }
             .alignmentGuide(.listRowSeparatorTrailing) { $0.width - 16 }
             colors
+            if !note.isEmpty {
+                Text(note).font(.fmRow).foregroundStyle(Palette.ink2).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(16)
+            }
         }
+        .id(Self.top)
         .listRowInsets(EdgeInsets()).listRowBackground(Palette.card).listRowSeparatorTint(Palette.line)
     }
 
+    private static let top = "top"
+
     private var time: some View {
         Section {
+            HStack(spacing: 16) {
+                Text("名字")
+                TextField("不写就按练的部位叫", text: Binding { page?.name ?? "" } set: { page?.name = $0 })
+                    .multilineTextAlignment(.trailing).focused($isWriting)
+            }
+            .frame(minHeight: 44)
             DatePicker("开始", selection: started, in: ...max(.now, before?.startedAt ?? .now))
                 .environment(\.locale, Locale(identifier: "zh_CN"))
             HStack {
@@ -379,16 +409,30 @@ struct WorkoutDetailView: View {
             .listRowInsets(EdgeInsets())
         }
         .listRowBackground(Palette.card)
+        if isNew, page?.groups.isEmpty == true { UsualExercises(present: []) { add([$0]) } }
         Section("备注") {
             TextField("没有备注", text: Binding { page?.note ?? "" } set: { page?.note = $0 }, axis: .vertical)
-                .font(.fmRow).lineLimit(1...6).frame(minHeight: 44)
+                .font(.fmRow).lineLimit(1...6).frame(minHeight: 44).focused($isWriting)
         }
         .listRowBackground(Palette.card)
     }
 
     // MARK: - 存取
 
+    /// 补记时先按最近一次练它的填好，改几个数就行。
+    private func add(_ ids: [String]) {
+        let added = ids.compactMap { library.exercises[$0] }
+        page?.add(added)
+        guard isNew else { return }
+        Task {
+            for exercise in added {
+                if let last = try? await library.lastSession(of: exercise) { page?.fill(exercise.id, from: last.sets) }
+            }
+        }
+    }
+
     private func load() async {
+        guard !isNew else { return }
         hasFailed = false
         let id = workout.id
         do {
@@ -405,8 +449,13 @@ struct WorkoutDetailView: View {
     }
 
     private func save() async {
-        guard let page else { return }
         target = nil
+        if isWriting {
+            // 先收键盘，等还在拼的字落进来再存。
+            isWriting = false
+            try? await Task.sleep(for: .milliseconds(80))
+        }
+        guard let page, !isSaving else { return }
         if let problem = page.problem {
             message = problem
             return
@@ -414,7 +463,9 @@ struct WorkoutDetailView: View {
         isSaving = true
         defer { isSaving = false }
         do {
+            if isNew { return try await create(page.newWorkout) }
             await finish(with: try await library.save(page, isRetry: saveFailed))
+            savedTick += 1
         } catch {
             saveFailed = true
             message = if case .network? = error as? APIError { "网络不太稳，没存完。改的都还在，再点一次保存" }
@@ -422,9 +473,21 @@ struct WorkoutDetailView: View {
         }
     }
 
+    /// 补记存好就回到日历，那天已经写上了。
+    private func create(_ request: CreateWorkoutRequest) async throws {
+        let earlier = attempt
+        // 先记下：没收到结果时，再点保存要先查有没有存上。
+        attempt = request
+        try await library.create(request, after: earlier)
+        session.notice = .init(text: "\(request.performedAt.dayLabel())的训练补上了")
+        dismiss()
+    }
+
     /// 不要这次的修改。存到一半的，已经存上的部分以服务端为准，要看到真实的样子。
     private func leave() {
         target = nil
+        isWriting = false
+        if isNew { return dismiss() }
         if saveFailed, let id = page?.id {
             Task { await finish(with: try? await library.reload(id)) }
         } else {
@@ -440,6 +503,7 @@ struct WorkoutDetailView: View {
         } else if let saved {
             workout.performedAt = saved.performedAt
             workout.durationMinutes = saved.durationMinutes
+            workout.name = saved.name
             workout.notes = saved.notes
             workout.setsCount = saved.sets.count
             workout.totalVolume = saved.sets.reduce(0) { $0 + $1.volumeKg }

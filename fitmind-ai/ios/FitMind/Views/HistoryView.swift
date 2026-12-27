@@ -4,6 +4,8 @@ struct HistoryView: View {
     @Environment(WorkoutLibrary.self) private var library
     @Environment(Router.self) private var router
     @State private var opened: WorkoutSummary?
+    /// 要补记的那天。
+    @State private var missed: Date?
     @State private var month = Date.now.startOfMonth
     @State private var movesForward = false
     @State private var hasFailed = false
@@ -34,6 +36,7 @@ struct HistoryView: View {
             .safeAreaInset(edge: .bottom, spacing: 0) { SessionShortcut() }
             .navigationTitle("记录")
             .navigationDestination(item: $opened) { WorkoutDetailView(workout: $0) }
+            .navigationDestination(item: $missed) { WorkoutDetailView(missedAt: $0) }
         }
         .task(id: month) { await loadMonth() }
     }
@@ -91,6 +94,7 @@ struct HistoryView: View {
                     insertion: .move(edge: movesForward ? .trailing : .leading).combined(with: .opacity),
                     removal: .move(edge: movesForward ? .leading : .trailing).combined(with: .opacity)
                 ))
+            Text("点空白的日子，可以补记漏掉的训练").font(.fmCaption).foregroundStyle(Palette.ink3)
         }
         .padding(.vertical, 16)
         .clipShape(.rect(cornerRadius: 20))
@@ -125,7 +129,9 @@ struct HistoryView: View {
 
     private func cell(_ day: Date, _ workouts: [WorkoutSummary]) -> some View {
         let isToday = day == Date.now.startOfDay
-        return Button { opened = workouts.last } label: {
+        return Button {
+            if let last = workouts.last { opened = last } else { missed = usualStart(on: day) }
+        } label: {
             VStack(spacing: 3) {
                 Text("\(Calendar.training.component(.day, from: day))")
                     .font(.fmBody.weight(workouts.isEmpty && !isToday ? .regular : .semibold)).monospacedDigit()
@@ -142,9 +148,17 @@ struct HistoryView: View {
             .contentShape(.rect)
         }
         .buttonStyle(PressStyle(scale: 0.94))
-        .disabled(workouts.isEmpty)
+        .disabled(workouts.isEmpty && day > .now)
         .accessibilityLabel(day.dayLabel() + (isToday ? "，今天" : ""))
         .accessibilityValue(workouts.isEmpty ? "" : "练过 " + workouts.map(\.title).joined(separator: "、"))
+        .accessibilityHint(workouts.isEmpty && day <= .now ? "补记这天的训练" : "")
+    }
+
+    /// 补记先按平时开练的钟点填，不会晚于现在。
+    private func usualStart(on day: Date) -> Date {
+        let times = library.recent.prefix(20).map { $0.performedAt.timeIntervalSince($0.performedAt.startOfDay) }.sorted()
+        let usual = times.isEmpty ? 18 * 3600 : (times[times.count / 2] / 300).rounded(.down) * 300
+        return min(day.addingTimeInterval(usual), SessionDraft.wholeSecond(.now))
     }
 
     /// 这天练的叫什么。格子窄，字号固定，最多三行。

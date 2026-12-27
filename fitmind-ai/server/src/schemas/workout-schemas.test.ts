@@ -48,6 +48,17 @@ describe("workout schemas", () => {
     expect(parse(-1).success).toBe(false);
   });
 
+  it("tells an unnamed workout from one that predates names", () => {
+    expect(updateWorkoutSchema.parse({ name: " 腿日 " })).toEqual({
+      name: "腿日",
+    });
+    expect(updateWorkoutSchema.parse({ name: "" })).toEqual({ name: "" });
+    expect(updateWorkoutSchema.parse({ name: null })).toEqual({ name: null });
+    expect(() =>
+      updateWorkoutSchema.parse({ name: "长".repeat(61) }),
+    ).toThrow();
+  });
+
   it("takes a known colour, and null to clear it", () => {
     expect(updateWorkoutSchema.parse({ color: "purple" })).toEqual({
       color: "purple",

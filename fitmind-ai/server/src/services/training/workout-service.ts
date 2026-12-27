@@ -54,6 +54,7 @@ export interface WorkoutSummaryDto {
   started_at: string | null;
   ended_at: string | null;
   duration_minutes: number | null;
+  name: string | null;
   notes: string | null;
   color: WorkoutColor | null;
   sets_count: number;
@@ -68,6 +69,7 @@ export interface WorkoutDetailDto {
   started_at: string | null;
   ended_at: string | null;
   duration_minutes: number | null;
+  name: string | null;
   notes: string | null;
   color: WorkoutColor | null;
   sets: WorkoutSetDto[];
@@ -78,6 +80,7 @@ export interface CreateWorkoutRequest {
   started_at?: string | null | undefined;
   ended_at?: string | null | undefined;
   duration_minutes?: number | undefined;
+  name?: string | null | undefined;
   notes?: string | undefined;
   color?: WorkoutColor | null | undefined;
   sets: AddWorkoutSetRequest[];
@@ -88,6 +91,7 @@ export interface UpdateWorkoutRequest {
   started_at?: string | null | undefined;
   ended_at?: string | null | undefined;
   duration_minutes?: number | undefined;
+  name?: string | null | undefined;
   notes?: string | undefined;
   color?: WorkoutColor | null | undefined;
 }
@@ -155,6 +159,7 @@ const workoutSummaryDtoSchema = z.object({
   started_at: isoDateStringSchema.nullable(),
   ended_at: isoDateStringSchema.nullable(),
   duration_minutes: z.number().int().positive().nullable(),
+  name: z.string().nullable(),
   notes: z.string().nullable(),
   color: z.enum(WORKOUT_COLORS).nullable(),
   sets_count: z.number().int().nonnegative(),
@@ -169,6 +174,7 @@ const workoutDetailDtoSchema = z.object({
   started_at: isoDateStringSchema.nullable(),
   ended_at: isoDateStringSchema.nullable(),
   duration_minutes: z.number().int().positive().nullable(),
+  name: z.string().nullable(),
   notes: z.string().nullable(),
   color: z.enum(WORKOUT_COLORS).nullable(),
   sets: z.array(workoutSetDtoSchema),

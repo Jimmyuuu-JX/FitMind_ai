@@ -26,7 +26,7 @@ enum LoadRule {
         guard let last = history.first else { return Plan(sets: []) }
         let days = last.date.days(to: now)
         if days >= longGapDays, let top = topWeight(last), top > 0 {
-            let sets = last.sets.map { set in
+            let sets = refilled(last.sets).map { set in
                 set.changingWeight { reduced(unit.value($0), step: step, unit: unit) }
             }
             return Plan(sets: sets, note: "\(days / 7) 周没练，先轻一成")
@@ -38,8 +38,28 @@ enum LoadRule {
         } else {
             nil
         }
-        guard let reason, let raised = raise(last.sets, step: step, unit: unit) else { return Plan(sets: last.sets) }
+        guard let reason, let raised = raise(refilled(last.sets), step: step, unit: unit) else {
+            return Plan(sets: refilled(last.sets))
+        }
         return Plan(sets: raised.sets, note: "\(reason)，\(raised.change)")
+    }
+
+    /// 有几组没做满的，这次还按原来的次数来：同样重量前面做到过几次、或者多数组做了几次，就是几次。
+    /// 少了一半以上的多半是有意安排，不动。
+    static func refilled(_ sets: [PreviousSet]) -> [PreviousSet] {
+        var best: [[Double?]: Int] = [:]
+        for (load, same) in Dictionary(grouping: sets.filter { !$0.isWarmup }, by: { [$0.weightKg, $0.leftKg] }) {
+            let counts = Dictionary(grouping: same, by: \.reps).mapValues(\.count).filter { $0.value > 1 }
+            best[load] = counts.max { ($0.value, $0.key) < ($1.value, $1.key) }?.key
+        }
+        return sets.map { set in
+            guard !set.isWarmup else { return set }
+            var next = set
+            let load = [set.weightKg, set.leftKg]
+            if let reps = best[load], set.reps < reps, set.reps * 2 > reps { next.reps = reps }
+            best[load] = max(best[load] ?? 0, next.reps)
+            return next
+        }
     }
 
     /// 只动正式组。一步超过一成的小重量改为多做一次，免得一下子跳太多。
@@ -70,11 +90,11 @@ enum LoadRule {
         return working(session).filter { $0.heavierKg == top }
     }
 
-    /// 最重的那几组次数没往下掉，也没有一组喊吃力。
+    /// 最重的那几组都做到了目标次数，也没有一组喊吃力。
     private static func wasFull(_ session: PastSession) -> Bool {
         let top = topSets(session)
         guard let first = top.first else { return false }
-        return top.allSatisfy { $0.reps >= first.reps } && working(session).allSatisfy { ($0.rpe ?? 8) < 9 }
+        return top.allSatisfy { $0.reps >= first.reps } && refilled(top) == top && working(session).allSatisfy { ($0.rpe ?? 8) < 9 }
     }
 
     private static func wasEasy(_ session: PastSession) -> Bool {

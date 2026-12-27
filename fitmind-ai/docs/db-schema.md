@@ -145,6 +145,7 @@ CREATE TABLE workouts (
   user_id         UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   performed_at    TIMESTAMPTZ NOT NULL,           -- 训练发生时间
   duration_minutes INT,
+  name            TEXT,          -- 训练名字，最多 60 字；空字符串是没起名，NULL 是有这一列之前的，备注就是名字
   notes           TEXT,
   color           TEXT,          -- 用户挑的颜色，CHECK 限定八个名字；空表示没挑过
   created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),

@@ -23,13 +23,13 @@ struct WorkoutSaver: Sendable {
         if let earlier = try await findEarlierCopy(startedAt: startedAt) { try await delete(earlier) }
     }
 
-    private func delete(_ workout: WorkoutDetail) async throws {
+    func delete(_ workout: WorkoutDetail) async throws {
         do { try await api.delete("/api/workouts/\(workout.id)") } catch APIError.notFound {}
     }
 
     private struct Body: Decodable, Sendable { var workout: WorkoutDetail }
 
-    private func findEarlierCopy(startedAt: Date) async throws -> WorkoutDetail? {
+    func findEarlierCopy(startedAt: Date) async throws -> WorkoutDetail? {
         let instant = startedAt.formatted(APIClient.iso8601)
         let found: Items<WorkoutSummary> = try await api.get(
             "/api/workouts", query: ["from": instant, "to": instant, "limit": "1"]

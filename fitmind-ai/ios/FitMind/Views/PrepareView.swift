@@ -6,7 +6,17 @@ struct PrepareView: View {
     @Environment(WorkoutLibrary.self) private var library
     /// 照着哪次练；空就是自己选动作。
     @State private var sourceID: String?
-    @State private var exercises: [DraftExercise] = []
+    /// 还没开始的训练：改数字、加减组和训练中是同一套规则。
+    @State private var plan = SessionDraft(startedAt: .now)
+    /// 点开了哪个动作的各组。
+    @State private var openID: String?
+    @State private var editing: SessionStore.Cell?
+    /// 左右本来一样重时，调左边右边跟着变。
+    @State private var movesBothSides = false
+    /// 用户改过的动作，历史晚到时不再换掉。
+    @State private var changed = Set<String>()
+    /// 点了「还按上次」的动作，原来建议的留着，能换回来。
+    @State private var suggested: [String: DraftExercise] = [:]
     @State private var isPicking = false
     /// 今天只有这么多分钟；空就是不赶时间。
     @State private var minutes: Int?
@@ -19,16 +29,20 @@ struct PrepareView: View {
         _sourceID = State(initialValue: preparation.advice == nil ? preparation.workoutID : Self.adviceID)
     }
 
+    private var exercises: [DraftExercise] { plan.exercises }
+
     var body: some View {
         NavigationStack {
+            ScrollViewReader { proxy in
             List {
                 Section {
                     ForEach(planned) { row($0) }
                         .onDelete { offsets in
                             let ids = offsets.map { planned[$0].id }
-                            exercises.removeAll { ids.contains($0.id) }
+                            editing = nil
+                            plan.exercises.removeAll { ids.contains($0.id) }
                         }
-                        .onMove { exercises.move(fromOffsets: $0, toOffset: $1) }
+                        .onMove { plan.exercises.move(fromOffsets: $0, toOffset: $1) }
                     Button { isPicking = true } label: {
                         AddExerciseLabel()
                     }
@@ -44,7 +58,7 @@ struct PrepareView: View {
                     Text(exercises.isEmpty
                         ? "也可以空着开始，边练边加。"
                         : planned.count < exercises.count || planned != exercises
-                            ? "时间不够，从最后面减了几组。" : "练的时候随时能改。按住动作可以拖动换顺序，左滑删掉。")
+                            ? "时间不够，从最后面减了几组。" : "点动作改重量和次数，练的时候也随时能改。按住拖动换顺序，左滑删掉。")
                 }
                 .listRowBackground(Palette.card)
                 if sourceID == nil { UsualExercises(present: Set(exercises.map(\.id))) { add([$0]) } }
@@ -53,7 +67,18 @@ struct PrepareView: View {
             .contentMargins(.top, 8, for: .scrollContent)
             .scrollContentBackground(.hidden)
             .background(Palette.bg)
-            .animation(.snappy(duration: 0.3), value: planned.map(\.id))
+            .animation(.snappy(duration: 0.3), value: planned.flatMap { [$0.id] + $0.sets.map(\.id.uuidString) })
+            .animation(.snappy(duration: 0.3), value: openID)
+            .onChange(of: editing) {
+                movesBothSides = canMoveBothSides
+                // 等拨盘升起来，再把正在改的动作让到露出来的部分。
+                guard editing != nil, let openID else { return }
+                Task {
+                    try? await Task.sleep(for: .milliseconds(80))
+                    withAnimation(.snappy) { proxy.scrollTo(openID, anchor: .center) }
+                }
+            }
+            }
             .navigationTitle("今天练什么").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { BackButton() }
@@ -62,8 +87,7 @@ struct PrepareView: View {
                 if advice != nil || !sources.isEmpty { sourcePicker.background(Palette.bg) }
             }
             .safeAreaInset(edge: .bottom) {
-                FilledButton(title: "开始训练", icon: "play.fill") { session.start(planned, color: library.recent.first { $0.id == sourceID }?.color) }
-                    .padding(.horizontal, 20).padding(.vertical, 8).fadesContentBehind()
+                bottomPanel.animation(.snappy(duration: 0.32), value: editing == nil)
             }
         }
         .task(id: sourceID) { await load() }
@@ -106,26 +130,164 @@ struct PrepareView: View {
     }
 
     private func row(_ exercise: DraftExercise) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(exercise.name).font(.fmCaption).foregroundStyle(Palette.ink2)
-                Text(exercise.plannedSummary ?? "第一次练，边练边定").font(.fmHeading).monospacedDigit()
-                    .foregroundStyle(Palette.ink).lineLimit(3)
-                    .contentTransition(.numericText())
-                if let note = exercise.note {
-                    Text(note).font(.fmCaption).foregroundStyle(Palette.primary)
+        let isOpen = openID == exercise.id
+        return VStack(spacing: 4) {
+            HStack(spacing: 12) {
+                Button { toggle(exercise) } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(exercise.name).font(.fmCaption).foregroundStyle(Palette.ink2)
+                        Text(exercise.plannedSummary ?? "边练边定").font(.fmHeading).monospacedDigit()
+                            .foregroundStyle(Palette.ink).lineLimit(3)
+                            .contentTransition(.numericText())
+                        if let note = suggested[exercise.id] == nil ? exercise.note : "和上次一样" {
+                            Text(note).font(.fmCaption).foregroundStyle(Palette.primary)
+                        }
+                    }
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)
                 }
+                .buttonStyle(PressStyle(scale: 0.98))
+                .accessibilityHint(isOpen ? "收起各组" : "改重量和次数")
+                if exercise.note != nil || suggested[exercise.id] != nil {
+                    Button(suggested[exercise.id] == nil ? "还按上次" : "用建议的") { swapSuggestion(exercise) }
+                        .font(.fmCaption.weight(.semibold)).buttonStyle(.borderless).frame(minHeight: 44)
+                }
+                Image(systemName: "chevron.down").font(.fmSmall.bold()).foregroundStyle(Palette.ink4)
+                    .rotationEffect(.degrees(isOpen ? 180 : 0)).accessibilityHidden(true)
             }
-            Spacer(minLength: 0)
-            if exercise.note != nil {
-                Button("还按上次") {
-                    guard let index = exercises.firstIndex(where: { $0.id == exercise.id }) else { return }
-                    withAnimation(.snappy) { exercises[index].repeatPrevious() }
+            if isOpen {
+                ForEach(Array(exercise.sets.enumerated()), id: \.element.id) { index, set in
+                    setRow(set, number: exercise.number(at: index), label: exercise.label(at: index), of: exercise)
                 }
-                .font(.fmCaption.weight(.semibold)).buttonStyle(.borderless).frame(minHeight: 44)
+                AddSetButton { edit(exercise.id) { $0.addSet(to: exercise.id) } }
             }
         }
-        .frame(minHeight: 48)
+        .id(exercise.id)
+    }
+
+    private func setRow(_ set: DraftSet, number: Int?, label: String, of exercise: DraftExercise) -> some View {
+        HStack(spacing: exercise.isSided ? 6 : 8) {
+            SetNumber(label: number.map(String.init) ?? "热").accessibilityHidden(true)
+            ForEach(SetField.all(isSplit: exercise.isSided), id: \.self) { field in
+                let cell = SessionStore.Cell(setID: set.id, field: field)
+                ValueCell(
+                    field: field, value: value(of: cell), loadUnit: exercise.loadUnit, isSplit: exercise.isSided,
+                    allowsBlankWeight: exercise.allowsBlankWeight, owner: "\(exercise.name) \(label)", isEditing: editing == cell,
+                    isFollowing: field == .weight && movesBothSides && editing == .init(setID: set.id, field: .left)
+                ) { editing = editing == cell ? nil : cell }
+            }
+            if !exercise.isSided { Spacer(minLength: 0) }
+            Menu {
+                Button(set.isWarmup ? "改成正式组" : "改成热身组", systemImage: "flame") {
+                    edit(exercise.id) { $0.updateSet(set.id) { $0.isWarmup.toggle() } }
+                }
+                Button("复制这一组", systemImage: "plus.square.on.square") { edit(exercise.id) { $0.duplicateSet(set.id) } }
+                if exercise.sets.count > 1 {
+                    Button("删除", systemImage: "trash", role: .destructive) {
+                        if editing?.setID == set.id { editing = nil }
+                        edit(exercise.id) { _ = $0.removeSet(set.id) }
+                    }
+                }
+            } label: { MoreLabel() }
+                .accessibilityLabel("\(exercise.name) \(label)的更多操作")
+        }
+    }
+
+    // MARK: - 改数字
+
+    /// 点开就能改：直接打开第一组正式组的重量。
+    private func toggle(_ exercise: DraftExercise) {
+        if openID == exercise.id {
+            openID = nil
+            editing = nil
+        } else {
+            openID = exercise.id
+            editing = firstCell(of: exercise)
+        }
+    }
+
+    private func firstCell(of exercise: DraftExercise) -> SessionStore.Cell? {
+        let first = exercise.sets.first { !$0.isWarmup } ?? exercise.sets.first
+        return first.map { .init(setID: $0.id, field: exercise.isSided ? .left : .weight) }
+    }
+
+    private func edit(_ exerciseID: String, _ change: (inout SessionDraft) -> Void) {
+        // 按时间减掉的组就此定下来，不然刚加的一组又会被减掉。
+        if minutes != nil {
+            plan.exercises = planned
+            minutes = nil
+        }
+        change(&plan)
+        changed.insert(exerciseID)
+        suggested[exerciseID] = nil
+        if let index = exercises.firstIndex(where: { $0.id == exerciseID }) { plan.exercises[index].note = nil }
+    }
+
+    private func swapSuggestion(_ exercise: DraftExercise) {
+        guard let index = exercises.firstIndex(where: { $0.id == exercise.id }) else { return }
+        editing = nil
+        withAnimation(.snappy) {
+            if let before = suggested.removeValue(forKey: exercise.id) {
+                plan.exercises[index] = before
+            } else {
+                suggested[exercise.id] = plan.exercises[index]
+                plan.exercises[index].repeatPrevious()
+            }
+        }
+        changed.insert(exercise.id)
+    }
+
+    private func value(of cell: SessionStore.Cell) -> Double? {
+        guard let set = plan.set(cell.setID) else { return nil }
+        return switch cell.field {
+        case .left: set.leftKg
+        case .weight: set.weightKg
+        case .reps: set.reps.map(Double.init)
+        }
+    }
+
+    private var canMoveBothSides: Bool {
+        guard let editing, let set = plan.set(editing.setID), plan.exercise(owning: editing.setID)?.isSided == true else { return false }
+        return editing.field == .left && set.leftKg == set.weightKg || editing.field == .weight && set.leftKg == nil
+    }
+
+    @ViewBuilder private var bottomPanel: some View {
+        if let cell = editing, let exercise = plan.exercise(owning: cell.setID),
+           let index = exercise.sets.firstIndex(where: { $0.id == cell.setID }) {
+            let next = cell.field.next(isSplit: exercise.isSided)
+            DialPanel(
+                kind: .init(cell.field, unit: exercise.loadUnit),
+                title: "\(exercise.name) · \(exercise.label(at: index))"
+                    + SideNote.text(cell.field, isSplit: exercise.isSided, movesBoth: movesBothSides),
+                id: cell,
+                value: Binding { value(of: cell) } set: { new in
+                    guard value(of: cell) != new else { return }
+                    edit(exercise.id) { $0.setValue(new, for: cell.field, of: cell.setID, bothSides: movesBothSides) }
+                },
+                switchTo: next.name(isSplit: exercise.isSided),
+                onSwitch: { editing = .init(setID: cell.setID, field: next) },
+                load: cell.field == .reps ? nil : .init(
+                    isSplit: exercise.isSided,
+                    setUnit: { unit in
+                        library.setUnit(unit, of: exercise.id)
+                        edit(exercise.id) { $0.setUnit(unit, of: exercise.id) }
+                    },
+                    setSplit: { isOn in
+                        edit(exercise.id) { $0.setSplit(isOn, of: exercise.id) }
+                        editing = .init(setID: cell.setID, field: isOn ? .left : .weight)
+                        movesBothSides = canMoveBothSides
+                    }
+                )
+            ) { editing = nil }
+                .padding(.horizontal, 12).padding(.bottom, 8)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else {
+            FilledButton(title: "开始训练", icon: "play.fill") {
+                session.start(planned, like: library.recent.first { $0.id == sourceID })
+            }
+            .padding(.horizontal, 20).padding(.vertical, 8).fadesContentBehind()
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
     }
 
     private var planned: [DraftExercise] { minutes.map { exercises.trimmed(toMinutes: $0) } ?? exercises }
@@ -158,8 +320,9 @@ struct PrepareView: View {
     }
 
     private func load() async {
+        (openID, editing, changed, suggested) = (nil, nil, [], [:])
         guard let sourceID else {
-            exercises = []
+            plan.exercises = []
             return
         }
         let ids: [String]
@@ -171,7 +334,7 @@ struct PrepareView: View {
             ids = (try? await library.detail(sourceID))?.groups(order: []).map(\.id) ?? []
         }
         guard !Task.isCancelled else { return }
-        exercises = ids.compactMap { library.exercises[$0] }.map { following(advice, DraftExercise($0, unit: library.unit(of: $0.id))) }
+        plan.exercises = ids.compactMap { library.exercises[$0] }.map { following(advice, DraftExercise($0, unit: library.unit(of: $0.id))) }
         await fillHistory(ids)
     }
 
@@ -183,7 +346,7 @@ struct PrepareView: View {
     }
 
     private func add(_ ids: [String]) {
-        exercises += ids.compactMap { library.exercises[$0] }.map { DraftExercise($0, unit: library.unit(of: $0.id)) }
+        plan.exercises += ids.compactMap { library.exercises[$0] }.map { DraftExercise($0, unit: library.unit(of: $0.id)) }
         Task { await fillHistory(ids) }
     }
 
@@ -192,7 +355,12 @@ struct PrepareView: View {
         for id in ids {
             guard let exercise = library.exercises[id], let prepared = try? await library.prepared(exercise),
                   !Task.isCancelled, let index = exercises.firstIndex(where: { $0.id == id }) else { continue }
-            exercises[index] = following(advice, prepared)
+            if changed.contains(id) {
+                plan.exercises[index].previous = prepared.previous
+            } else {
+                plan.exercises[index] = following(advice, prepared)
+                if openID == id, editing != nil { editing = firstCell(of: plan.exercises[index]) }
+            }
         }
     }
 }

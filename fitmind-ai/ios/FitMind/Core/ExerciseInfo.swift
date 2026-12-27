@@ -73,8 +73,8 @@ extension Exercise {
     }
 
     func matches(_ query: String) -> Bool {
-        let words = query.lowercased().split(separator: " ")
-        let text = [nameZh, nameEn, equipmentLabel ?? "", bodyPart.rawValue].joined(separator: " ").lowercased()
-        return words.allSatisfy { text.contains($0) }
+        let muscles = muscles.filter(\.isPrimary).compactMap(\.label)
+        let text = ([nameZh, nameEn, equipmentLabel ?? "", bodyPart.rawValue] + muscles).joined(separator: " ").lowercased()
+        return ExerciseSearch.terms(query).allSatisfy { $0.contains(where: text.contains) }
     }
 }

@@ -43,15 +43,15 @@ private struct ActiveSessionView: View {
             Group {
                 if showsAll || draft.exercises.isEmpty {
                     list.transition(.move(edge: .bottom).combined(with: .opacity))
-                } else if let next = draft.current {
+                } else if let next = shownSet {
                     StageView(draft: draft, next: next, onShowAll: { showsAll = true }) { picker = .replace(next.exerciseID) }
                         .transition(.opacity)
                 } else {
-                    AllDoneView(draft: draft, onAdd: { picker = .add }, onFinish: finish).transition(.opacity)
+                    AllDoneView(draft: draft) { picker = .add }.transition(.opacity)
                 }
             }
             .animation(.smooth(duration: 0.35), value: showsAll)
-            .animation(.smooth(duration: 0.35), value: draft.current == nil)
+            .animation(.smooth(duration: 0.35), value: shownSet == nil)
             .safeAreaInset(edge: .bottom, spacing: 0) { bottomPanels }
             .toolbar { toolbar }
             .toolbarBackground(.hidden, for: .navigationBar)
@@ -69,8 +69,18 @@ private struct ActiveSessionView: View {
             }
         }
         .sheet(item: $shown) { ExerciseDetailSheet(exercise: $0) }
-        .sheet(isPresented: $isNoteOpen) { NoteEditor(text: draft.note) }
+        .sheet(isPresented: $isNoteOpen) { NoteEditor(name: draft.name ?? "", note: draft.note) }
         .sheet(isPresented: $isStartOpen) { StartTimeEditor(draft: draft) }
+    }
+
+    /// 主画面上是哪一组。在改刚才那组时，大数字就是那组的。
+    private var shownSet: NextSet? { draft.shown(editing: session.editing?.setID) }
+
+    /// 先练这个，回到主画面。
+    private func practise(_ exerciseID: String) {
+        session.editing = nil
+        session.focus(on: exerciseID)
+        showsAll = false
     }
 
     /// 换动作时先列同一部位的。
@@ -82,9 +92,10 @@ private struct ActiveSessionView: View {
             ScrollViewReader { proxy in
                 List {
                     ForEach(draft.exercises) { exercise in
-                        ExerciseSection(exercise: exercise, draft: draft, onShow: { shown = library.exercises[exercise.id] }) {
-                            picker = .replace(exercise.id)
-                        }
+                        ExerciseSection(
+                            exercise: exercise, draft: draft, onShow: { shown = library.exercises[exercise.id] },
+                            onPractise: { practise(exercise.id) }
+                        ) { picker = .replace(exercise.id) }
                     }
                     Section {
                         Button { picker = .add } label: {
@@ -96,12 +107,18 @@ private struct ActiveSessionView: View {
                         if draft.exercises.isEmpty {
                             Text("先加一个动作。练过的会按上次的重量和次数填好。")
                                 .font(.fmCaption).foregroundStyle(Palette.ink3)
+                        } else if draft.exercises.count > 1, draft.current != nil {
+                            Text("点动作的名字，就先练它。").font(.fmCaption).foregroundStyle(Palette.ink3)
                         }
                     }
                     if draft.exercises.isEmpty { UsualExercises(present: []) { session.add([$0]) } }
                 }
                 .cardList()
                 .animation(.snappy(duration: 0.3), value: structure)
+                .onAppear {
+                    // 从正在练的动作看起，不用每次从头滑。
+                    if let next = draft.current { proxy.scrollTo(next.exerciseID, anchor: .top) }
+                }
                 .onChange(of: session.editing) { revealEditedRow(proxy) }
                 .onChange(of: draft.exercises.map(\.id)) { old, new in
                     guard let added = new.first(where: { !old.contains($0) }) else { return }
@@ -144,7 +161,8 @@ private struct ActiveSessionView: View {
                 DialPanel(
                     kind: .init(cell.field, unit: exercise.loadUnit), title: title(of: cell, in: exercise), id: cell,
                     value: Binding { session.value(of: cell) } set: { session.setValue($0, of: cell) },
-                    rest: draft.isPaused ? nil : draft.rest,
+                    // 主画面上面已经有倒计时了。
+                    rest: draft.isPaused || !showsAll ? nil : draft.rest,
                     switchTo: cell.field.next(isSplit: exercise.isSided).name(isSplit: exercise.isSided),
                     onSwitch: { session.editing = .init(setID: cell.setID, field: cell.field.next(isSplit: exercise.isSided)) },
                     load: cell.field == .reps ? nil : .init(
@@ -175,6 +193,9 @@ private struct ActiveSessionView: View {
         }
         ToolbarItem(placement: .topBarTrailing) {
             Menu("本次训练", systemImage: "ellipsis") {
+                if !showsAll, let extra = draft.extraSetExercise {
+                    Button("再来一组\(extra.name)", systemImage: "plus.square.on.square", action: session.addExtraSet)
+                }
                 if !showsAll, let next = draft.current {
                     Button("看动作怎么做", systemImage: "figure.strengthtraining.traditional") {
                         shown = library.exercises[next.exerciseID]
@@ -185,7 +206,7 @@ private struct ActiveSessionView: View {
                     Button("加动作", systemImage: "plus") { picker = .add }
                     Divider()
                 }
-                Button("写备注", systemImage: "square.and.pencil") { isNoteOpen = true }
+                Button("名字和备注", systemImage: "square.and.pencil") { isNoteOpen = true }
                 Button("放弃这次训练", systemImage: "trash", role: .destructive) {
                     if draft.isTouched { isConfirmingDiscard = true } else { session.discard() }
                 }
@@ -220,7 +241,7 @@ private struct ActiveSessionView: View {
 
     /// 该上了，或者都做完了：整屏是黄的，标题要用深色。
     private var isYellow: Bool {
-        !showsAll && !draft.exercises.isEmpty && (draft.current == nil || draft.rest != nil && session.isRestFinished)
+        !showsAll && !draft.exercises.isEmpty && (shownSet == nil || draft.rest != nil && session.isRestFinished)
     }
 
     private func finish() { Task { await session.finish() } }
@@ -258,6 +279,7 @@ private struct ExerciseSection: View {
     let exercise: DraftExercise
     let draft: SessionDraft
     var onShow: () -> Void
+    var onPractise: () -> Void
     var onReplace: () -> Void
     @Environment(SessionStore.self) private var session
     @Environment(WorkoutLibrary.self) private var library
@@ -267,7 +289,7 @@ private struct ExerciseSection: View {
             header.id(exercise.id)
             ForEach(Array(exercise.sets.enumerated()), id: \.element.id) { index, set in
                 SetRow(
-                    set: set, label: exercise.number(at: index).map(String.init) ?? "热",
+                    set: set, label: exercise.number(at: index).map(String.init) ?? "热", spokenLabel: exercise.label(at: index),
                     previous: exercise.previousSet(at: index), exercise: exercise
                 )
                 .id(set.id)
@@ -284,10 +306,11 @@ private struct ExerciseSection: View {
         ExerciseCardHeader(
             exercise: library.exercises[exercise.id], name: exercise.name,
             caption: exercise.previousSummary.map { "上次 \($0)" } ?? "第一次练这个动作",
-            isDone: exercise.isDone, onShow: onShow
+            isDone: exercise.isDone, isCurrent: exercise.id == draft.current?.exerciseID, onShow: onShow,
+            onTap: exercise.isDone ? nil : onPractise
         ) {
             Menu {
-                if !exercise.isDone { Button("现在练这个", systemImage: "scope") { session.focus(on: exercise.id) } }
+                if !exercise.isDone { Button("现在练这个", systemImage: "scope", action: onPractise) }
                 Button("换动作", systemImage: "arrow.left.arrow.right", action: onReplace)
                 if exercise.id != draft.exercises.first?.id {
                     Button("上移", systemImage: "arrow.up") { session.move(exercise.id, by: -1) }
@@ -307,6 +330,8 @@ private struct ExerciseSection: View {
 private struct SetRow: View {
     let set: DraftSet
     let label: String
+    /// 「第 2 组」或「热身」
+    let spokenLabel: String
     let previous: PreviousSet?
     let exercise: DraftExercise
     @Environment(SessionStore.self) private var session
@@ -347,7 +372,7 @@ private struct SetRow: View {
         } label: {
             SetNumber(label: label, change: exercise.isSided ? change : nil)
         }
-        .accessibilityLabel("第 \(label) 组的更多操作")
+        .accessibilityLabel("\(spokenLabel)的更多操作")
     }
 
     private func cell(_ field: SetField) -> some View {
@@ -355,7 +380,7 @@ private struct SetRow: View {
         let isEditing = session.editing == target
         return ValueCell(
             field: field, value: session.value(of: target), loadUnit: unit, isSplit: exercise.isSided,
-            allowsBlankWeight: exercise.allowsBlankWeight, owner: "\(exercise.name) 第 \(label) 组", isEditing: isEditing,
+            allowsBlankWeight: exercise.allowsBlankWeight, owner: "\(exercise.name) \(spokenLabel)", isEditing: isEditing,
             isFollowing: field == .weight && session.movesBothSides && session.editing?.setID == set.id
         ) { session.editing = isEditing ? nil : target }
     }
@@ -370,7 +395,7 @@ private struct SetRow: View {
                 .frame(width: 44, height: 44).contentShape(.rect)
         }
         .buttonStyle(PressStyle(scale: 0.85))
-        .accessibilityLabel("\(exercise.name) 第 \(label) 组")
+        .accessibilityLabel("\(exercise.name) \(spokenLabel)")
         .accessibilityValue(set.isCompleted ? "已完成" : "未完成")
     }
 
@@ -417,26 +442,33 @@ struct NoticeBar: View {
 }
 
 private struct NoteEditor: View {
-    @State var text: String
+    @State var name: String
+    @State var note: String
     @Environment(SessionStore.self) private var session
     @Environment(\.dismiss) private var dismiss
-    @FocusState private var isFocused: Bool
+    @FocusState private var isWriting: Bool
 
     var body: some View {
         NavigationStack {
-            TextEditor(text: $text)
-                .font(.fmRow).scrollContentBackground(.hidden).padding(16)
-                .background(Palette.bg)
-                .focused($isFocused)
-                .navigationTitle("训练备注").navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("好") { dismiss() }
-                    }
+            Form {
+                Section("名字") {
+                    TextField("比如「腿日」，不写就按练的部位叫", text: $name).font(.fmRow).frame(minHeight: 44)
                 }
+                .listRowBackground(Palette.card)
+                Section("备注") {
+                    TextField("哪里不舒服，下次注意什么", text: $note, axis: .vertical)
+                        .font(.fmRow).lineLimit(3...10).focused($isWriting)
+                }
+                .listRowBackground(Palette.card)
+            }
+            .scrollContentBackground(.hidden).background(Palette.bg)
+            .navigationTitle("名字和备注").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("好") { dismiss() } }
+            }
         }
         .presentationDetents([.medium, .large])
-        .onAppear { isFocused = true }
-        .onDisappear { session.setNote(String(text.prefix(2000))) }
+        .onAppear { isWriting = true }
+        .onDisappear { session.describe(name: WorkoutName.trimmed(name), note: String(note.prefix(2000))) }
     }
 }

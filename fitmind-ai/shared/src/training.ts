@@ -39,6 +39,11 @@ export interface WorkoutSummaryDto {
   started_at: string | null;
   ended_at: string | null;
   duration_minutes: number | null;
+  /**
+   * Null on workouts from before names existed: the note doubles as the name.
+   * Empty when the user left it unnamed. Absent on nested summaries.
+   */
+  name?: string | null | undefined;
   notes: string | null;
   /** Null when the user picked none. Absent on nested summaries. */
   color?: WorkoutColor | null | undefined;
@@ -59,6 +64,7 @@ export interface WorkoutDetailDto {
   started_at: string | null;
   ended_at: string | null;
   duration_minutes: number | null;
+  name?: string | null | undefined;
   notes: string | null;
   color?: WorkoutColor | null | undefined;
   sets: WorkoutSetDto[];
@@ -85,6 +91,7 @@ export interface CreateWorkoutRequest {
   started_at?: string | null | undefined;
   ended_at?: string | null | undefined;
   duration_minutes?: number | undefined;
+  name?: string | null | undefined;
   notes?: string | undefined;
   color?: WorkoutColor | null | undefined;
   sets: WorkoutSetInput[];
@@ -95,6 +102,7 @@ export interface UpdateWorkoutRequest {
   started_at?: string | null | undefined;
   ended_at?: string | null | undefined;
   duration_minutes?: number | undefined;
+  name?: string | null | undefined;
   notes?: string | undefined;
   /** Null clears the picked colour. */
   color?: WorkoutColor | null | undefined;

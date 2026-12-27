@@ -360,7 +360,8 @@ When exceeded, both endpoints return:
 {
   "performed_at": "2026-05-01T10:00:00Z",
   "duration_minutes": 75,
-  "notes": "腿日 状态一般",
+  "name": "腿日",
+  "notes": "状态一般",
   "color": "purple",
   "sets": [
     {
@@ -376,6 +377,8 @@ When exceeded, both endpoints return:
   ]
 }
 ```
+
+`name` 可不传，最多 60 个字符。空字符串是没起名字；`null` 或不传表示这条来自没有名字的时候，各端把 `notes` 当名字显示。
 
 `color` 可不传，取值 `pink` / `red` / `orange` / `yellow` / `green` / `teal` / `blue` / `purple`；`null` 或不传表示用户没挑过，由各端按练的部位显示。
 
@@ -412,6 +415,7 @@ When exceeded, both endpoints return:
         "id": "uuid",
         "performed_at": "...",
         "duration_minutes": 75,
+        "name": "...",
         "notes": "...",
         "color": null,
         "sets_count": 12,
@@ -431,7 +435,7 @@ When exceeded, both endpoints return:
 
 ### PATCH /api/workouts/:id
 
-修改训练（部分字段）。`color` 传 `null` 是去掉颜色。
+修改训练（部分字段）。`name` 传空字符串是不要名字。`color` 传 `null` 是去掉颜色。
 
 ### DELETE /api/workouts/:id
 

@@ -18,6 +18,9 @@ const isoDatetimeSchema = z.string().datetime({ offset: true });
 
 const optionalTrimmedStringSchema = z.string().trim().max(2000).optional();
 
+/** Null means "from before names": the note then doubles as the name. */
+const workoutNameSchema = z.string().trim().max(60).nullable().optional();
+
 const positiveIntegerSchema = z.number().int().positive();
 
 const nonNegativeNumberSchema = z.number().nonnegative();
@@ -42,6 +45,7 @@ export const createWorkoutSchema = z
     started_at: isoDatetimeSchema.nullable().optional(),
     ended_at: isoDatetimeSchema.nullable().optional(),
     duration_minutes: positiveIntegerSchema.optional(),
+    name: workoutNameSchema,
     notes: optionalTrimmedStringSchema,
     color: z.enum(WORKOUT_COLORS).nullable().optional(),
     sets: z.array(setInputSchema).min(1),
@@ -57,6 +61,7 @@ export const updateWorkoutSchema = z
     started_at: isoDatetimeSchema.nullable().optional(),
     ended_at: isoDatetimeSchema.nullable().optional(),
     duration_minutes: positiveIntegerSchema.optional(),
+    name: workoutNameSchema,
     notes: optionalTrimmedStringSchema,
     color: z.enum(WORKOUT_COLORS).nullable().optional(),
   })

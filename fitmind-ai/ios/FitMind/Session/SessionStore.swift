@@ -72,6 +72,8 @@ final class SessionStore {
     private let saver: WorkoutSaver
     private let alerts: RestAlerts?
     private let onUnauthorized: () -> Void
+    /// 大按钮上一次在手指底下换意思的时间：点了它，或者休息自己结束。
+    private var mainActionSince = Date.distantPast
     private var pendingWrite: Task<Void, Never>?
     private var restEnd: Task<Void, Never>?
 
@@ -106,11 +108,12 @@ final class SessionStore {
         isPresented = true
     }
 
-    func start(_ exercises: [DraftExercise], color: String? = nil) {
+    func start(_ exercises: [DraftExercise], like source: WorkoutSummary? = nil) {
         guard draft == nil else { return resume() }
         var next = SessionDraft(startedAt: .now)
         next.exercises = exercises
-        next.color = color
+        next.color = source?.color
+        next.name = source.map(WorkoutName.carried)
         draft = next
         preparation = nil
         startedTick += 1
@@ -157,7 +160,8 @@ final class SessionStore {
         editing = nil
         let now = Date.now
         let idleSince = draft.idleSince(now)
-        guard let request = draft.makeRequest(endedAt: draft.endedAt(now)) else {
+        let end = draft.endedAt(now)
+        guard let request = draft.makeRequest(endedAt: end) else {
             rejectedTick += 1
             notice = Notice(text: "还没有完成的组，打个勾再点完成")
             return
@@ -172,7 +176,7 @@ final class SessionStore {
             for start in draft.formerStarts ?? [] { try await saver.removeEarlierCopy(startedAt: start) }
             let workoutID = try await saver.save(request, mayHaveLanded: mayHaveLanded)
             summary = Summary(
-                duration: draft.activeSeconds(from: draft.startedAt, to: request.endedAt), countedUntil: idleSince,
+                duration: draft.activeSeconds(from: draft.startedAt, to: end), countedUntil: idleSince,
                 sets: request.sets.count,
                 volumeKg: draft.volumeKg, skippedSets: draft.totalSets - draft.completedSets,
                 comparison: draft.comparison, next: draft.nextTimes(now: now)
@@ -217,10 +221,7 @@ final class SessionStore {
     func toggle(_ setID: UUID) {
         guard let draft, let exercise = draft.exercise(owning: setID), let set = draft.set(setID) else { return }
         if set.isCompleted {
-            change { draft in
-                draft.updateSet(setID) { $0.isCompleted = false }
-                if draft.rest?.sourceSetID == setID { draft.rest = nil }
-            }
+            change { $0.uncomplete(setID) }
             return
         }
         guard exercise.isValid(set) else {
@@ -237,9 +238,49 @@ final class SessionStore {
         change { $0.complete(setID, now: .now) }
     }
 
-    /// 大按钮：做完当前这组。缺数字就打开那个数字。
+    /// 做完当前这组。缺数字就打开那个数字。
     func completeCurrent() {
         if let current = draft?.current { toggle(current.setID) }
+    }
+
+    /// 主画面的大按钮同一个位置会换意思。
+    enum MainAction { case resume, skipRest, complete, finish }
+
+    static let mainActionDelay: TimeInterval = 1.2
+
+    var mainAction: MainAction {
+        guard let draft else { return .finish }
+        if draft.isPaused { return .resume }
+        if draft.rest != nil, !isRestFinished { return .skipRest }
+        return draft.current == nil ? .finish : .complete
+    }
+
+    /// 还要等多久，点大按钮的位置才算数。
+    func mainActionWait(now: Date = .now) -> TimeInterval { Self.mainActionDelay - now.timeIntervalSince(mainActionSince) }
+
+    /// 刚换意思那一下，手指点的还是上一个意思，不算。
+    func pressMain(now: Date = .now) {
+        guard mainActionWait(now: now) <= 0 else { return }
+        let action = mainAction
+        defer { if mainAction != action { mainActionSince = .now } }
+        switch action {
+        case .resume: unpause()
+        case .skipRest: endRest()
+        case .complete: completeCurrent()
+        case .finish: Task { await finish() }
+        }
+    }
+
+    /// 撤回刚做完的那组。
+    func takeBack() {
+        guard let set = draft?.justDone else { return }
+        ratedTick += 1
+        change { $0.uncomplete(set.id) }
+    }
+
+    func addExtraSet() {
+        guard let exercise = draft?.extraSetExercise else { return }
+        change { $0.addExtraSet(to: exercise.id) }
     }
 
     func rate(as effort: Effort) {
@@ -380,8 +421,10 @@ final class SessionStore {
         if let before = notice.before { change { $0 = before } }
     }
 
-    func setNote(_ note: String) {
+    func describe(name: String, note: String) {
         change { draft in
+            guard draft.note != note || (draft.name ?? "") != name else { return }
+            draft.name = name
             draft.note = note
             draft.isTouched = true
         }
@@ -436,6 +479,7 @@ final class SessionStore {
             try? await Task.sleep(for: .seconds(seconds))
             guard !Task.isCancelled else { return }
             self?.isRestFinished = true
+            self?.mainActionSince = .now
         }
     }
 

@@ -42,7 +42,7 @@ export async function getRecentWorkoutsForRecommendationContext(
         SELECT
           w.id AS workout_id,
           w.performed_at,
-          w.notes,
+          NULLIF(CONCAT_WS(' · ', NULLIF(w.name, ''), NULLIF(w.notes, '')), '') AS notes,
           COUNT(s.id)::int AS set_count,
           COALESCE(
             SUM((COALESCE(s.weight_kg, 0) + COALESCE(s.left_weight_kg, 0)) * COALESCE(s.reps, 0)),
@@ -53,7 +53,7 @@ export async function getRecentWorkoutsForRecommendationContext(
         WHERE w.user_id = $1
           AND w.performed_at >= $2::date
           AND w.performed_at < ($3::date + INTERVAL '1 day')
-        GROUP BY w.id, w.performed_at, w.notes
+        GROUP BY w.id, w.performed_at, w.name, w.notes
         ORDER BY w.performed_at DESC, w.id DESC
         LIMIT 5
       `,

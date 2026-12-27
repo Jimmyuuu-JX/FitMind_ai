@@ -1808,3 +1808,29 @@ Rejected:
 
 A server without this column drops the left weight silently, so the server is
 deployed before the app that sends it.
+
+## [D69] A workout's name is its own column; old notes are not moved
+
+- **Date**: 2026-12-27
+- **Status**: Accepted / implemented
+
+The note doubled as the title, so writing "knee felt tight" renamed the
+workout, and a body part mentioned in the note changed which day it counted as.
+
+- `workouts.name` is nullable with three states. Null means the row predates
+  names, and the note is still shown as the name. An empty string means the
+  user gave no name. Anything else is the name.
+- Old rows are split only when the user edits the name or the note of one.
+- Clients written before the column send no name, so their workouts keep the
+  old behaviour until those clients are updated.
+
+Rejected:
+
+- Moving every old note into the name in the migration: imported notes are
+  mostly names but not all of them, a wrong guess could not be told apart
+  afterwards, and rolling the column back would lose them.
+- Guessing from the length or wording of the note: the title would change
+  while the user types.
+
+A server without this column drops the name silently, so the server is deployed
+before the app that sends it.

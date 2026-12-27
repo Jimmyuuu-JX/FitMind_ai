@@ -58,7 +58,7 @@ export function formatExerciseSummary(names: readonly string[]): string | null {
  * @returns "腿 · 杠铃深蹲等 3 个动作", or just "腿" before the names arrive
  */
 export function formatWorkoutRowTitle(
-  workout: Pick<WorkoutSummaryDto, "muscle_groups" | "notes">,
+  workout: Pick<WorkoutSummaryDto, "muscle_groups" | "name" | "notes">,
   names: readonly string[],
 ): string {
   const label = TRAINING_TYPE_LABELS[getWorkoutTrainingType(workout)];

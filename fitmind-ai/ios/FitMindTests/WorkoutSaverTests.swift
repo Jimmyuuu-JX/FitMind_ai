@@ -119,4 +119,35 @@ struct WorkoutSaverTests {
         try await saver.removeEarlierCopy(startedAt: draft.startedAt)
         #expect(FakeServer.state.stored.isEmpty)
     }
+
+    // MARK: - 补记
+
+    private func missed(_ weight: Double) -> CreateWorkoutRequest {
+        var edit = WorkoutEdit(missedAt: Date(timeIntervalSince1970: 1_790_000_000))
+        edit.groups = [.init(id: "a", name: "深蹲", allowsBlankWeight: false, sets: [.init(weightKg: weight, reps: 5)])]
+        return edit.newWorkout
+    }
+
+    @Test func fillingInAMissedDayTwiceKeepsOne() async throws {
+        FakeServer.state.dropNextCreateReply = true
+        let request = missed(100)
+        await #expect(throws: (any Error).self) { try await saver.create(request, after: nil) }
+        _ = try await saver.create(request, after: request)
+        #expect(FakeServer.state.stored.count == 1)
+    }
+
+    @Test func aMissedDayChangedAfterAFailureReplacesTheFirstCopy() async throws {
+        FakeServer.state.dropNextCreateReply = true
+        await #expect(throws: (any Error).self) { try await saver.create(missed(100), after: nil) }
+        _ = try await saver.create(missed(105), after: missed(100))
+        #expect(FakeServer.state.stored.count == 1)
+        #expect((FakeServer.state.stored[0].body["sets"] as? [[String: Any]])?.first?["weight_kg"] as? Double == 105)
+    }
+
+    /// 时间正好一样、内容不同的是别的训练，不能删。
+    @Test func fillingInNeverDeletesAnotherWorkout() async throws {
+        _ = try await saver.create(missed(60), after: nil)
+        _ = try await saver.create(missed(105), after: missed(100))
+        #expect(FakeServer.state.stored.count == 2)
+    }
 }

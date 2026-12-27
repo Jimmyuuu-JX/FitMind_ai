@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   getBodyPartForMuscleCode,
   getWorkoutBodyPart,
+  getWorkoutName,
   getWorkoutTrainingType,
 } from "./body-part";
 
@@ -123,5 +124,24 @@ describe("getWorkoutTrainingType", () => {
     expect(
       getWorkoutTrainingType({ muscle_groups: ["forearms"], notes: "拉伸" }),
     ).toBe("other");
+  });
+});
+
+describe("getWorkoutName", () => {
+  it("reads the name from the note only on workouts that predate names", () => {
+    expect(getWorkoutName({ notes: " 腿日 " })).toBe("腿日");
+    expect(getWorkoutName({ name: null, notes: "腿日" })).toBe("腿日");
+    expect(getWorkoutName({ name: "", notes: "膝盖有点紧" })).toBe("");
+    expect(getWorkoutName({ name: "腿日", notes: "膝盖有点紧" })).toBe("腿日");
+  });
+
+  it("does not sort a workout by a body part its note mentions", () => {
+    expect(
+      getWorkoutTrainingType({
+        muscle_groups: ["quads"],
+        name: "",
+        notes: "背有点酸",
+      }),
+    ).toBe("leg");
   });
 });

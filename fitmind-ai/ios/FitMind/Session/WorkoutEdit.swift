@@ -59,6 +59,7 @@ struct WorkoutEdit: Equatable, Identifiable, Sendable {
 
     var startedAt: Date
     var minutes: Int?
+    var name: String
     var note: String
     var groups: [Group]
     /// 打开时服务端的样子。只删这里面有过的组，别处新加的不碰。
@@ -69,7 +70,9 @@ struct WorkoutEdit: Equatable, Identifiable, Sendable {
         original = workout
         startedAt = workout.start
         minutes = workout.durationMinutes
-        note = workout.notes ?? ""
+        name = WorkoutName.of(name: workout.name, notes: workout.notes)
+        // 以前的名字写在备注里，挪上去就不再当备注显示。
+        note = workout.name == nil ? "" : workout.notes ?? ""
         groups = workout.groups(order: order).map { group in
             let exercise = exercises[group.id]
             var result = Group(
@@ -85,8 +88,16 @@ struct WorkoutEdit: Equatable, Identifiable, Sendable {
         }
     }
 
+    /// 补记一次漏掉的训练：从空的开始，还没有存过。
+    init(missedAt start: Date) {
+        self.init(WorkoutDetail(id: "", performedAt: start, startedAt: start, name: "", sets: []), order: [], exercises: [:])
+    }
+
+    var isNew: Bool { original.id.isEmpty }
+
     /// 为什么现在不能存；空就是可以。
     var problem: String? {
+        if isNew, groups.allSatisfy(\.sets.isEmpty) { return "先加一个动作" }
         if groups.allSatisfy(\.sets.isEmpty) { return "至少留一组。整次都不要的话，先取消修改，再删除这次训练" }
         if let group = groups.first(where: { group in group.sets.contains { !group.isValid($0) } }) {
             return "「\(group.name)」有一组没填完"
@@ -169,7 +180,26 @@ struct WorkoutEdit: Equatable, Identifiable, Sendable {
         }
     }
 
+    /// 补记时按最近一次练它的数字填好，用户没动过才填。
+    mutating func fill(_ exerciseID: String, from sets: [PreviousSet]) {
+        guard !sets.isEmpty, let index = groups.firstIndex(where: { $0.id == exerciseID }),
+              groups[index].sets.allSatisfy({ $0.weightKg == nil && $0.reps == nil }), groups[index].sets.count == 1 else { return }
+        groups[index].sets = sets.map { EditSet(weightKg: $0.weightKg, reps: $0.reps, isWarmup: $0.isWarmup, leftKg: $0.leftKg) }
+        if sets.contains(where: { $0.leftKg != nil }) { groups[index].split(true) }
+    }
+
     // MARK: - 要发的请求
+
+    /// 补记时整次一起存。
+    var newWorkout: CreateWorkoutRequest {
+        let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        // 秒以下去掉，存完再读回来时间才对得上。
+        let start = SessionDraft.wholeSecond(startedAt)
+        return CreateWorkoutRequest(
+            performedAt: start, startedAt: start, endedAt: minutes.map { start.addingTimeInterval(Double($0) * 60) },
+            durationMinutes: minutes, name: WorkoutName.trimmed(name), notes: note.isEmpty ? nil : note, sets: inputs.map(\.1)
+        )
+    }
 
     /// 把 `base` 变成现在这样要发的请求。
     func writes(from base: WorkoutDetail) -> [Write] {
@@ -224,8 +254,14 @@ struct WorkoutEdit: Equatable, Identifiable, Sendable {
             patch.startedAt = startedAt
             patch.endedAt = startedAt.addingTimeInterval(Double(minutes) * 60)
         }
-        let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
-        if note != (base.notes ?? "").trimmingCharacters(in: .whitespacesAndNewlines) { patch.notes = note }
+        let (name, note) = (WorkoutName.trimmed(name), note.trimmingCharacters(in: .whitespacesAndNewlines))
+        if base.name == nil {
+            // 名字还存在备注里的旧训练：改了其中一样，两样一起分开存。
+            if !note.isEmpty || name != WorkoutName.trimmed(base.notes ?? "") { (patch.name, patch.notes) = (name, note) }
+        } else {
+            if name != base.name { patch.name = name }
+            if note != (base.notes ?? "").trimmingCharacters(in: .whitespacesAndNewlines) { patch.notes = note }
+        }
         return patch == WorkoutPatch() ? nil : patch
     }
 }
@@ -236,6 +272,7 @@ struct WorkoutPatch: Codable, Equatable, Sendable {
     var startedAt: Date?
     var endedAt: Date?
     var durationMinutes: Int?
+    var name: String?
     var notes: String?
 }
 
@@ -251,6 +288,16 @@ private extension WorkoutSet {
 }
 
 extension WorkoutSaver {
+    /// 补记一次，返回新训练的 id。
+    /// - Parameter earlier: 上一次没收到结果的请求。它可能已经存下了：一样的就不再存，改过的先删掉那一条。
+    func create(_ request: CreateWorkoutRequest, after earlier: CreateWorkoutRequest?) async throws -> String {
+        if let earlier, let found = try await findEarlierCopy(startedAt: earlier.startedAt), found.holds(earlier.sets) {
+            if request == earlier { return found.id }
+            try await delete(found)
+        }
+        return try await save(request, mayHaveLanded: false)
+    }
+
     /// - Parameter isRetry: 上一次没存完。
     func save(_ edit: WorkoutEdit, isRetry: Bool) async throws {
         var edit = edit

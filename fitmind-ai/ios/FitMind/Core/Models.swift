@@ -38,6 +38,8 @@ struct WorkoutSummary: Codable, Identifiable, Hashable, Sendable {
     var id: String
     var performedAt: Date
     var durationMinutes: Int?
+    /// 见 `WorkoutName`。
+    var name: String?
     var notes: String?
     var setsCount: Int
     var totalVolume: Double?
@@ -68,6 +70,7 @@ struct WorkoutDetail: Codable, Identifiable, Equatable, Sendable {
     var startedAt: Date?
     var endedAt: Date?
     var durationMinutes: Int?
+    var name: String?
     var notes: String?
     var sets: [WorkoutSet]
 }
@@ -98,8 +101,10 @@ struct WorkoutSetInput: Codable, Equatable, Sendable {
 struct CreateWorkoutRequest: Codable, Equatable, Sendable {
     var performedAt: Date
     var startedAt: Date
-    var endedAt: Date
+    /// 补记时可能不记得练了多久。
+    var endedAt: Date?
     var durationMinutes: Int?
+    var name: String?
     var notes: String?
     var color: String?
     var sets: [WorkoutSetInput]

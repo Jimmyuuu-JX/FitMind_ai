@@ -15,7 +15,7 @@ import { MOTION, usePrefersReducedMotion } from "../../components/motion";
 import { Skeleton } from "../../components/Skeleton";
 import { SlideUpPage } from "../../components/SlideUpPage";
 import { useTheme } from "../../theme/ThemeContext";
-import { getWorkoutTrainingType } from "./body-part";
+import { getWorkoutName, getWorkoutTrainingType } from "./body-part";
 import { TRAINING_TYPE_LABELS } from "./today-model";
 import { SKELETON_DELAY_MS, useDelayedFlag } from "./use-delayed-flag";
 import {
@@ -85,7 +85,7 @@ export function WorkoutDetailSheet(props: WorkoutDetailSheetProps) {
   const minutes = shownDetail ? getWorkoutMinutes(shownDetail) : null;
   const performedAt = workout ? new Date(workout.performed_at) : null;
   const title = workout
-    ? workout.notes?.trim() ||
+    ? getWorkoutName(workout) ||
       `${TRAINING_TYPE_LABELS[type]} · ${formatWorkoutRowDate(workout.performed_at)}`
     : "训练记录";
 
@@ -257,6 +257,20 @@ export function WorkoutDetailSheet(props: WorkoutDetailSheetProps) {
               }
             />
           </div>
+          {typeof workout?.name === "string" && workout.notes?.trim() ? (
+            <p
+              style={{
+                color: theme.colors.ink2,
+                fontSize: 15,
+                lineHeight: 1.5,
+                margin: 0,
+                overflowWrap: "anywhere",
+                whiteSpace: "pre-wrap",
+              }}
+            >
+              {workout.notes.trim()}
+            </p>
+          ) : null}
         </header>
 
         {props.loadFailed ? (

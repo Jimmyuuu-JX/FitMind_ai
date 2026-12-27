@@ -135,6 +135,7 @@ describe("prepareTrainingSessionSave", () => {
       request: {
         duration_minutes: 61,
         ended_at: "2026-08-11T09:01:30.000Z",
+        name: "",
         notes: "strong session",
         performed_at: "2026-08-11T08:00:00.000Z",
         sets: [

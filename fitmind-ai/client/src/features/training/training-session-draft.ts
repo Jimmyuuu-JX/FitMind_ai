@@ -244,6 +244,8 @@ export function buildWorkoutRequestFromDraft(input: {
   const durationMinutes =
     input.durationMinutes ?? Math.floor(input.elapsedSeconds / 60);
   const request: CreateWorkoutRequest = {
+    // Unnamed, so the note stays a note and is not taken for the name.
+    name: "",
     performed_at: input.performedAt.toISOString(),
     sets: assignSetIndexes(preparedSets),
   };

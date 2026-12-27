@@ -129,10 +129,10 @@ struct TodaySuggestionTests {
     }
 
     @Test func noteDecidesTheType() {
-        #expect(TrainingType(muscleCodes: ["quads"], note: "背和二头") == .pull)
-        #expect(TrainingType(muscleCodes: ["chest", "lats"], note: nil) == .upper)
-        #expect(TrainingType(muscleCodes: ["quads", "chest"], note: "") == .leg)
-        #expect(TrainingType(muscleCodes: ["core"], note: nil) == .other)
+        #expect(TrainingType(muscleCodes: ["quads"], name: "背和二头") == .pull)
+        #expect(TrainingType(muscleCodes: ["chest", "lats"], name: nil) == .upper)
+        #expect(TrainingType(muscleCodes: ["quads", "chest"], name: "") == .leg)
+        #expect(TrainingType(muscleCodes: ["core"], name: nil) == .other)
     }
 }
 

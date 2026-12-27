@@ -8,7 +8,11 @@ struct ExerciseCardHeader<Actions: View>: View {
     let name: String
     let caption: String
     var isDone = false
+    /// 正在练的就是它。
+    var isCurrent = false
     var onShow: () -> Void
+    /// 点名字做什么；空就不能点。
+    var onTap: (() -> Void)?
     @ViewBuilder var actions: Actions
 
     var body: some View {
@@ -17,9 +21,28 @@ struct ExerciseCardHeader<Actions: View>: View {
                 Button(action: onShow) { ExerciseFigure(exercise: exercise, size: 44) }
                     .buttonStyle(PressStyle()).accessibilityLabel("看\(name)怎么做")
             }
+            if let onTap {
+                Button(action: onTap) { text.contentShape(.rect) }.buttonStyle(PressStyle(scale: 0.98))
+                    .accessibilityHint("先练这个动作")
+            } else {
+                text
+            }
+            actions
+        }
+        .padding(.bottom, 8)
+        .animation(.snappy, value: isDone)
+        .modifier(PlainRow(top: 8))
+    }
+
+    private var text: some View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(name).font(.fmHeading).foregroundStyle(Palette.ink)
+                    if isCurrent {
+                        Text("在练").font(.fmSmall.weight(.semibold)).foregroundStyle(Palette.primary)
+                            .padding(.horizontal, 7).padding(.vertical, 2).background(Palette.primarySoft, in: .capsule)
+                            .fixedSize()
+                    }
                     if isDone {
                         Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.ok)
                             .transition(.scale.combined(with: .opacity))
@@ -28,12 +51,8 @@ struct ExerciseCardHeader<Actions: View>: View {
                 }
                 Text(caption).font(.fmCaption).monospacedDigit().foregroundStyle(Palette.ink3).lineLimit(2)
             }
-            Spacer(minLength: 0)
-            actions
-        }
-        .padding(.bottom, 8)
-        .animation(.snappy, value: isDone)
-        .modifier(PlainRow(top: 8))
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

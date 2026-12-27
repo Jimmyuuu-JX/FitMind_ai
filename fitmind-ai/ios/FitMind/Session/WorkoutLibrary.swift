@@ -103,12 +103,46 @@ final class WorkoutLibrary {
         return try? await reload(edit.original.id)
     }
 
+    /// 补记一次以前的训练。
+    func create(_ request: CreateWorkoutRequest, after earlier: CreateWorkoutRequest?) async throws {
+        let id: String
+        do {
+            id = try await WorkoutSaver(api: api).create(request, after: earlier)
+        } catch APIError.unauthorized {
+            onUnauthorized()
+            throw APIError.unauthorized
+        }
+        _ = try? await reload(id)
+    }
+
     /// 重新取一次训练，列表和统计跟着更新。
     func reload(_ workoutID: String) async throws -> WorkoutDetail {
         details[workoutID] = nil
         revision += 1
         await load()
-        return try await detail(workoutID)
+        let detail = try await detail(workoutID)
+        // 列表没换成新的，下次打开也会好，不算没存上。
+        try? await refreshSummary(workoutID, at: detail.performedAt)
+        return detail
+    }
+
+    /// 很早以前的训练不在第一页里，单独把它那一行换成新的。
+    private func refreshSummary(_ workoutID: String, at date: Date) async throws {
+        // 导入的时间带着零头，前后放宽一秒。
+        let (from, to) = (date - 1, date + 1)
+        let found: Items<WorkoutSummary> = try await api.get("/api/workouts", query: [
+            "from": from.formatted(APIClient.iso8601), "to": to.formatted(APIClient.iso8601), "limit": "10",
+        ])
+        guard let summary = found.items.first(where: { $0.id == workoutID }) else { return }
+        // 比已经翻出来的都早，等翻到那个月自然会有。
+        if olderCursor != nil, let oldest = recent.last, date < oldest.performedAt {
+            recent.removeAll { $0.id == workoutID }
+            return
+        }
+        guard recent.first(where: { $0.id == workoutID }) != summary else { return }
+        recent.removeAll { $0.id == workoutID }
+        recent.insert(summary, at: recent.firstIndex { $0.performedAt < date } ?? recent.endIndex)
+        revision += 1
     }
 
     /// 进展页的几份统计。

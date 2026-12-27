@@ -36,7 +36,7 @@ const sqlBaselines = {
   },
   "workouts-repository.ts": {
     blocks: 12,
-    sha256: "52c33ab90b6aeb663ae220bd62a6fd177e4d3bc6ecc00f0ad573f900fdfb881a",
+    sha256: "aed5b4cf7b0909994a50086046bd0e66f793954c22430d251a5f8f1ec5a556cd",
   },
 } as const;
 

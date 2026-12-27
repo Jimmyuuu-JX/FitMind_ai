@@ -129,7 +129,12 @@ struct StageView: View {
     private func text(_ kilograms: Double?) -> String { kilograms.map(next.unit.number) ?? "–" }
 
     @ViewBuilder private func weight(_ colors: Colors) -> some View {
-        if isUneven {
+        if next.set.weightKg == nil, next.set.leftKg == nil {
+            Text("点这里填重量").font(.system(size: 34, weight: .bold, design: .rounded)).foregroundStyle(colors.ink)
+                .padding(.horizontal, 24).frame(height: 88)
+                .overlay { RoundedRectangle(cornerRadius: 24).strokeBorder(colors.track, style: .init(lineWidth: 2, dash: [7, 6])) }
+                .frame(height: 153)
+        } else if isUneven {
             let sides = [("左", text(next.set.leftKg)), ("右", text(next.set.weightKg))]
             // 两边用同一个字号，看位数多的那个能放多大。
             let size: CGFloat = switch sides.map(\.1.count).max() ?? 0 { case ...3: 72; case 4: 64; default: 54 }
@@ -188,6 +193,8 @@ struct StageView: View {
 
     /// 数字为什么是这个。刚答完感觉的优先。
     private var note: String? {
+        // 回头改做完的那组时，说的是后面几组，不写。
+        if next.set.isCompleted { return nil }
         let exercise = draft.exercises.first { $0.id == next.exerciseID }
         if let adjustment = exercise?.adjustment {
             // 又做完一组后，「刚才」说的就不是它了。
@@ -230,14 +237,14 @@ struct StageView: View {
                         if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                     } label: { heard(text) }
                     .buttonStyle(PressStyle()).disabled(!isPermission)
-                } else if let rated = draft.ratable {
-                    efforts(rated)
+                } else if let done = draft.justDone {
+                    JustDoneBar(set: done, draft: draft)
                 }
                 actions
             }
             .padding(.horizontal, 16).padding(.bottom, 12)
             .animation(.snappy(duration: 0.28), value: listener.state)
-            .animation(.snappy(duration: 0.28), value: draft.ratable?.id)
+            .animation(.snappy(duration: 0.28), value: draft.justDone?.id)
         }
         .opacity(session.editing == nil ? 1 : 0)
         .animation(.snappy(duration: 0.2), value: session.editing == nil)
@@ -280,43 +287,6 @@ struct StageView: View {
         .accessibilityHint("点一下修改")
     }
 
-    /// 刚做完的那组可能是上一个动作的。
-    private var ratedUnit: LoadUnit { draft.ratable.flatMap { draft.exercise(owning: $0.id) }?.loadUnit ?? .kg }
-
-    private func efforts(_ rated: DraftSet) -> some View {
-        HStack(spacing: 8) {
-            // 做少了、记错了，点这里改刚才那组。
-            Button { session.editing = .init(setID: rated.id, field: .reps) } label: {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("刚才").font(.fmSmall).foregroundStyle(Palette.ink3)
-                    HStack(spacing: 3) {
-                        Text(rated.shortLoadText(ratedUnit)).font(.fmBody.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.ink)
-                        Image(systemName: "pencil").font(.fmSmall).foregroundStyle(Palette.ink3)
-                    }
-                    .lineLimit(1).minimumScaleFactor(0.7)
-                }
-                .frame(width: 104, alignment: .leading).frame(minHeight: 44).contentShape(.rect)
-            }
-            .buttonStyle(PressStyle())
-            .accessibilityLabel("刚才那组，\(rated.loadText(ratedUnit))")
-            .accessibilityHint("点一下修改")
-            ForEach(Effort.allCases, id: \.self) { effort in
-                let isOn = rated.isRated == true && rated.effort == effort
-                Button { session.rate(as: effort) } label: {
-                    Text(effort.label).font(.fmRow.weight(.semibold))
-                        .foregroundStyle(isOn ? Palette.onSun : Palette.ink)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(isOn ? Palette.sun : Palette.sunk, in: .capsule)
-                }
-                .buttonStyle(PressStyle(scale: 0.93))
-                .accessibilityAddTraits(isOn ? .isSelected : [])
-            }
-        }
-        .padding(.leading, 16).padding(.trailing, 8).padding(.vertical, 8)
-        .background(Palette.card, in: .capsule)
-        .transition(.move(edge: .bottom).combined(with: .opacity))
-    }
-
     private func heard(_ text: String) -> some View {
         Text(text).font(.fmHeading).foregroundStyle(Palette.ink)
             .frame(maxWidth: .infinity, minHeight: 60).padding(.horizontal, 16)
@@ -337,7 +307,7 @@ struct StageView: View {
                     Button("换动作", systemImage: "arrow.left.arrow.right", action: onReplace)
                 }
             Button {
-                if draft.isPaused { session.unpause() } else if isResting { session.endRest() } else { session.completeCurrent() }
+                session.pressMain()
             } label: {
                 Text(draft.isPaused ? "继续" : isResting ? "不歇了" : "做完了").font(.system(.title3, weight: .bold))
                     .foregroundStyle(mainColors.text)
@@ -371,12 +341,70 @@ struct StageView: View {
     }
 }
 
+/// 刚做完的那组：改数字、说感觉，点错了就撤回。
+private struct JustDoneBar: View {
+    let set: DraftSet
+    let draft: SessionDraft
+    @Environment(SessionStore.self) private var session
+
+    /// 刚做完的那组可能是上一个动作的。
+    private var unit: LoadUnit { draft.exercise(owning: set.id)?.loadUnit ?? .kg }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Button(action: session.takeBack) {
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.uturn.backward").font(.fmBody.weight(.semibold))
+                    if set.isWarmup { Text("撤回").font(.fmRow.weight(.semibold)) }
+                }
+                .foregroundStyle(Palette.ink)
+                .padding(.horizontal, set.isWarmup ? 14 : 0)
+                .frame(minWidth: 44, minHeight: 44).background(Palette.sunk, in: .capsule)
+            }
+            .buttonStyle(PressStyle(scale: 0.92))
+            .accessibilityLabel("撤回刚才那组")
+            Button { session.editing = .init(setID: set.id, field: .reps) } label: {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(set.isWarmup ? "刚才 · 热身" : "刚才").font(.fmSmall).foregroundStyle(Palette.ink3)
+                    HStack(spacing: 3) {
+                        Text(set.shortLoadText(unit)).font(.fmBody.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.ink)
+                        Image(systemName: "pencil").font(.fmSmall).foregroundStyle(Palette.ink3)
+                    }
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                }
+                .padding(.leading, 4)
+                .frame(maxWidth: .infinity, alignment: .leading).frame(minHeight: 44).contentShape(.rect)
+            }
+            .buttonStyle(PressStyle())
+            .accessibilityLabel("刚才那组，\(set.loadText(unit))")
+            .accessibilityHint("点一下修改")
+            if !set.isWarmup {
+                ForEach(Effort.allCases, id: \.self) { effort in
+                    let isOn = set.isRated == true && set.effort == effort
+                    Button { session.rate(as: effort) } label: {
+                        Text(effort.label).font(.fmRow.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                            .foregroundStyle(isOn ? Palette.onSun : Palette.ink)
+                            .frame(width: 58).frame(minHeight: 44)
+                            .background(isOn ? Palette.sun : Palette.sunk, in: .capsule)
+                    }
+                    .buttonStyle(PressStyle(scale: 0.93))
+                    .accessibilityAddTraits(isOn ? .isSelected : [])
+                }
+            }
+        }
+        .padding(8)
+        .background(Palette.card, in: .capsule)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
+}
+
 /// 全部做完：只剩保存。
 struct AllDoneView: View {
     let draft: SessionDraft
     var onAdd: () -> Void
-    var onFinish: () -> Void
     @Environment(SessionStore.self) private var session
+    /// 「做完了」原来的位置现在是别的按钮，紧跟着的第二下不能点到它们。
+    @State private var isSettled = false
 
     var body: some View {
         VStack(spacing: 8) {
@@ -384,7 +412,9 @@ struct AllDoneView: View {
             Text("都做完了").font(.fmTitle)
             Text("\(draft.completedSets) 组 · \(tonnage(draft.volumeKg))").font(.fmRow).monospacedDigit().opacity(0.8)
             Spacer()
-            Button(action: onFinish) {
+            // 最后一组也能改、能说感觉、能撤回。
+            if let done = draft.justDone { JustDoneBar(set: done, draft: draft).padding(.bottom, 4) }
+            Button { session.pressMain() } label: {
                 Group {
                     if session.saveState == .saving { ProgressView().tint(Palette.sun) } else { Text("保存这次训练") }
                 }
@@ -393,11 +423,22 @@ struct AllDoneView: View {
             }
             .buttonStyle(PressStyle())
             .disabled(session.saveState == .saving)
-            Button("再加一个动作", action: onAdd).font(.fmHeading).foregroundStyle(Palette.onSun).frame(minHeight: 52)
+            HStack(spacing: 0) {
+                if draft.extraSetExercise != nil {
+                    Button("再来一组", action: session.addExtraSet).frame(maxWidth: .infinity, minHeight: 52)
+                }
+                Button("加动作", action: onAdd).frame(maxWidth: .infinity, minHeight: 52)
+            }
+            .font(.fmHeading).foregroundStyle(Palette.onSun)
         }
         .foregroundStyle(Palette.onSun)
         .padding(20)
         .frame(maxWidth: .infinity)
         .background(Palette.sun.ignoresSafeArea())
+        .allowsHitTesting(isSettled)
+        .task {
+            try? await Task.sleep(for: .seconds(max(0, session.mainActionWait())))
+            isSettled = true
+        }
     }
 }

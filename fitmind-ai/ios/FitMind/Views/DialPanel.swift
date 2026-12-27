@@ -17,6 +17,10 @@ struct DialPanel: View {
             case .minutes: Double(WorkoutEdit.longestMinutes)
             }
         }
+        /// 还没填时刻度停在哪，免得从 0 拨起。
+        var start: Double {
+            switch self { case .weight(let unit): unit == .kg ? 20 : 45; case .reps: 10; case .minutes: 60 }
+        }
         /// 隔几格写一个数。
         var majorEvery: Int { switch self { case .weight: 4; case .reps: 5; case .minutes: 6 } }
     }
@@ -74,7 +78,7 @@ struct DialPanel: View {
                 number.frame(maxWidth: .infinity)
                 stepButton("plus", label: "增加") { nudge(kind.step) }
             }
-            Ruler(value: shown ?? 0, step: kind.step, limit: kind.limit, majorEvery: kind.majorEvery) { set($0) }
+            Ruler(value: shown ?? kind.start, step: kind.step, limit: kind.limit, majorEvery: kind.majorEvery) { set($0) }
                 .id([id, AnyHashable(kind.unit)])
             if let load { options(load) }
         }
@@ -180,10 +184,11 @@ struct DialPanel: View {
     private func nudge(_ delta: Double) {
         typed = nil
         stepTick += 1
-        var next = (shown ?? 0) + delta
+        guard let shown else { return set(kind.start) }
+        var next = shown + delta
         // 换算出来的零头先凑到整格，再一格一格走。
         if (next * 2).rounded() != next * 2 {
-            let grid = (shown ?? 0) / kind.step
+            let grid = shown / kind.step
             next = (delta > 0 ? grid.rounded(.up) : grid.rounded(.down)) * kind.step
         }
         set(next)

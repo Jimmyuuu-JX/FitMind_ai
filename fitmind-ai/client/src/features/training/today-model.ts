@@ -8,7 +8,7 @@ import type {
   PlannedWorkoutWithAdherence,
 } from "../assistant/planned-workout-api";
 import { startOfWeek } from "./analysis-range";
-import { getWorkoutTrainingType } from "./body-part";
+import { getWorkoutName, getWorkoutTrainingType } from "./body-part";
 import { toWorkoutLocalDateKey } from "./workout-calendar-model";
 import {
   formatWorkoutDuration,
@@ -112,7 +112,7 @@ export function sortLatestFirst(
 
 /** The suggested types a session counts as having trained; upper is both. */
 export function getCoveredTypes(
-  workout: Pick<WorkoutSummaryDto, "muscle_groups" | "notes">,
+  workout: Pick<WorkoutSummaryDto, "muscle_groups" | "name" | "notes">,
 ): SuggestedType[] {
   const type = getWorkoutTrainingType(workout);
 
@@ -483,7 +483,7 @@ export function buildRecentWorkouts(
         subtitle: duration
           ? `${workout.sets_count} 组 · ${duration}`
           : `${workout.sets_count} 组`,
-        title: workout.notes?.trim() || TRAINING_TYPE_LABELS[type],
+        title: getWorkoutName(workout) || TRAINING_TYPE_LABELS[type],
         type,
       };
     });

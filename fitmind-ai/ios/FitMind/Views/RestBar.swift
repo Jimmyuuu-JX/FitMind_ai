@@ -48,8 +48,7 @@ struct RestBar: View {
 
     private var caption: String {
         if isFinished { return next?.summary ?? "可以继续了" }
-        guard let load = next?.loadText, !load.isEmpty else { return "休息" }
-        return "休息 · 下一组 \(load)"
+        return next.map { "休息 · 接着 \($0.exerciseName) \($0.label)" } ?? "休息"
     }
 
     private func button(_ title: String, label: String, action: @escaping () -> Void) -> some View {

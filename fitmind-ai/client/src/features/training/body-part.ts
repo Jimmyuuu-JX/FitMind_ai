@@ -81,9 +81,11 @@ export function getBodyPartForMuscleCode(code: string): BodyPart | null {
  */
 export function getWorkoutBodyPart(workout: {
   muscle_groups: string[];
+  name?: string | null | undefined;
   notes: string | null;
 }): BodyPart | null {
-  const note = workout.notes?.trim() ?? "";
+  // Before names existed the note was the name; after that it is only a note.
+  const note = getWorkoutName(workout);
 
   if (note) {
     let firstMatch: { index: number; part: BodyPart } | null = null;
@@ -224,10 +226,12 @@ export function getTrainingTypeForMuscleCode(
  */
 export function getWorkoutTrainingType(workout: {
   muscle_groups: string[];
+  name?: string | null | undefined;
   notes: string | null;
 }): TrainingTypeKey {
   const notePart = getWorkoutBodyPart({
     muscle_groups: [],
+    name: workout.name,
     notes: workout.notes,
   });
 
@@ -258,4 +262,18 @@ export function getWorkoutTrainingType(workout: {
   }
 
   return sides.has("push") ? "push" : "pull";
+}
+
+/**
+ * What the user calls a workout. Workouts from before names existed carry the
+ * name in the note.
+ *
+ * @param workout - Workout name and note
+ * @returns The name, or an empty string when it has none
+ */
+export function getWorkoutName(workout: {
+  name?: string | null | undefined;
+  notes: string | null;
+}): string {
+  return (workout.name ?? workout.notes)?.trim() ?? "";
 }

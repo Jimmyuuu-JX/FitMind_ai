@@ -42,6 +42,7 @@ export interface WorkoutSummaryRow {
   started_at: string | null;
   ended_at: string | null;
   duration_minutes: number | null;
+  name: string | null;
   notes: string | null;
   color: string | null;
   sets_count: number;
@@ -57,6 +58,7 @@ export interface WorkoutDetailRow {
   started_at: string | null;
   ended_at: string | null;
   duration_minutes: number | null;
+  name: string | null;
   notes: string | null;
   color: string | null;
   sets: WorkoutSetRow[];
@@ -86,6 +88,7 @@ export interface CreateWorkoutInput {
   started_at?: string | null | undefined;
   ended_at?: string | null | undefined;
   duration_minutes?: number | undefined;
+  name?: string | null | undefined;
   notes?: string | undefined;
   color?: string | null | undefined;
   sets: SetInput[];
@@ -96,6 +99,7 @@ export interface UpdateWorkoutInput {
   started_at?: string | null | undefined;
   ended_at?: string | null | undefined;
   duration_minutes?: number | undefined;
+  name?: string | null | undefined;
   notes?: string | undefined;
   color?: string | null | undefined;
 }
@@ -185,6 +189,7 @@ export async function listWorkoutsByUser(
           w.started_at,
           w.ended_at,
           w.duration_minutes,
+          w.name,
           w.notes,
           w.color,
           COUNT(DISTINCT s.id)::int AS sets_count,
@@ -370,8 +375,8 @@ export async function createWorkoutWithSets(
   return withTransaction(pool, async (client) => {
     const workoutResult = await client.query(
       `
-        INSERT INTO workouts (user_id, performed_at, started_at, ended_at, duration_minutes, notes, color)
-        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        INSERT INTO workouts (user_id, performed_at, started_at, ended_at, duration_minutes, name, notes, color)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         RETURNING id
       `,
       [
@@ -380,6 +385,7 @@ export async function createWorkoutWithSets(
         input.started_at ?? null,
         input.ended_at ?? null,
         input.duration_minutes ?? null,
+        input.name ?? null,
         input.notes ?? null,
         input.color ?? null,
       ],
@@ -477,6 +483,11 @@ export async function updateWorkoutByIdForUser(
     if (input.duration_minutes !== undefined) {
       fields.push(`duration_minutes = $${fields.length + 3}`);
       values.push(input.duration_minutes);
+    }
+
+    if (input.name !== undefined) {
+      fields.push(`name = $${fields.length + 3}`);
+      values.push(input.name);
     }
 
     if (input.notes !== undefined) {
@@ -889,6 +900,7 @@ async function loadWorkoutDetail(
         w.started_at,
         w.ended_at,
         w.duration_minutes,
+        w.name,
         w.notes,
         w.color,
         COALESCE(
